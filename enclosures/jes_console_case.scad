@@ -1,195 +1,263 @@
 // ============================================================================
-// Joki Entertainment System (JES) Phase 0 Rev 0.4 — 3D-Printable Console Case
-// Matches hardware/build_jes_phase0_pcb.py (136.0 x 86.0 mm, 4x M3 mounts)
+// Joki Entertainment System (JES) Phase 0 Rev 0.4 — Mid-1980s Console Shell
+// Inspired by 1985 NES-001 (Lance Barr stepped two-tone plinth + recessed
+// black vent trench + crimson pinstripe) & 1986 Sega Master System Mk1 bevels.
 //
-// Features:
-//   - Twin DIP-40 W65C02S + Z84C00 top exhibition showcase window (with acrylic lip)
-//   - Rear cutouts for J_USB (PWR/DBG), J_ACC (USB-C Host), and J_HDMI (Type-A)
-//   - Front push-push microSD slot + RESET / BT PAIR / BOOTSEL access + LED viewports
-//   - Retro ribbed cooling vents over RP2350B & ESP32-WROOM-32E
+// Exact PCB alignment: hardware/build_jes_phase0_pcb.py (136.0 x 86.0 mm)
+//   - 4x M3 mounts: H1(4.5,81.5), H2(132.2,74.5), H3(4.5,4.5), H4(132.2,4.5)
+//   - Rear: J_USB(22.5), J_ACC(44.5), J_HDMI(82.0)
+//   - Front: J_SD(118.0), SW1 RESET(71.0,6.2), SW2 PAIR(82.0,6.2), SW3 BOOT(96.5,6.2)
+//   - Twin DIP-40 Showcase Bay: U1A W65C02S + U1B Z84C00 (X=8.5..59.0, Y=6.5..64.0)
 //
-// Render parts via -D 'PART="bottom"' | 'PART="top"' | 'PART="assembly"'
+// Printable Parts (-D 'PART="..."'):
+//   "bottom"   -> Dark charcoal stepped lower plinth
+//   "top"      -> 1985 warm retro-gray chamfered upper console deck
+//   "trim"     -> Snap-in crimson racing stripe + twin-CPU frame accent (print in red!)
+//   "assembly" -> Full multi-tone preview
 // ============================================================================
 
-PART = "assembly"; // "bottom", "top", or "assembly"
-$fn = 48;
+PART = "assembly";
+$fn = 36;
 
-// Exact PCB dimensions & tolerances
+// Exact PCB dimensions
 pcb_w = 136.0;
 pcb_h = 86.0;
 pcb_t = 1.6;
-clr   = 0.45;  // radial PCB fit clearance
+clr   = 0.45;
 wall  = 2.6;
 floor_t = 2.4;
-standoff_h = 5.0; // space under PCB for DIP-40 solder tails (3.5mm)
-lid_h = 20.5;     // total height above PCB bottom (clears DIP-40 sockets + seated CPUs)
+standoff_h = 5.2;  // generous clearance for DIP-40 solder tails
 
-outer_w = pcb_w + 2 * (wall + clr);
-outer_h = pcb_h + 2 * (wall + clr);
-outer_r = 5.5;
-base_h  = floor_t + standoff_h + pcb_t + 3.0; // split line above PCB deck
-total_h = floor_t + standoff_h + lid_h;
+// Iconic 1985 Stepped Two-Tier Geometry:
+// Lower dark plinth matches PCB + wall; upper deck overhangs slightly with sharp 45° chamfer!
+plinth_w = pcb_w + 2 * (wall + clr);       // 142.1 mm
+plinth_h = pcb_h + 2 * (wall + clr);       // 92.1 mm
+deck_overhang = 2.4;                        // classic NES-001 stepped upper overhang!
+deck_w = plinth_w + 2 * deck_overhang;      // 146.9 mm
+deck_h = plinth_h + 2 * deck_overhang;      // 96.9 mm
 
-// PCB origin inside case local coordinates (X=0..136 left->right, Y=0..86 front->rear)
-ox = wall + clr;
-oy = wall + clr;
-oz = floor_t + standoff_h; // PCB bottom Z; PCB top surface = oz + pcb_t
+split_z = floor_t + standoff_h + pcb_t + 2.8; // 12.0 mm (clean split seam!)
+total_h = 28.5;                                // sleek low-slung 1980s console height
+roof_t  = 2.6;
+bevel   = 2.2;                                 // crisp 45° top edge architectural bevel
 
-// Exact Rev 0.4 M3 mounting hole coordinates (local to PCB)
+// PCB local origin inside assembly coordinates (centered in deck_w x deck_h)
+ox = deck_overhang + wall + clr;
+oy = deck_overhang + wall + clr;
+oz = floor_t + standoff_h;
+
 m3_holes = [
     [4.5,   81.5], // H1 rear-left
-    [132.2, 74.5], // H2 rear-right (outside ESP32 antenna keepout)
+    [132.2, 74.5], // H2 rear-right (clear of ESP32 antenna)
     [4.5,   4.5],  // H3 front-left
     [132.2, 4.5]   // H4 front-right
 ];
 
-module rbox(w, d, h, r) {
+// Crisp 1980s 45-degree octagonal-chamfered rectangular prism (zero blobby rounded corners!)
+module cbox(w, d, h, ch = 1.6) {
+    linear_extrude(height = h)
+        polygon([
+            [ch, 0], [w - ch, 0],
+            [w, ch], [w, d - ch],
+            [w - ch, d], [ch, d],
+            [0, d - ch], [0, ch]
+        ]);
+}
+
+// Architectural prism with top 45-degree perimeter roof bevel
+module beveled_deck(w, d, h, ch = 1.8, top_b = 2.2) {
     hull() {
-        for (x = [r, w - r], y = [r, d - r])
-            translate([x, y, 0]) cylinder(r = r, h = h);
+        cbox(w, d, h - top_b, ch);
+        translate([top_b, top_b, h - 0.01])
+            cbox(w - 2 * top_b, d - 2 * top_b, 0.01, max(0.8, ch - 0.4));
     }
 }
 
-module rear_cutouts() {
+module rear_port_cutouts() {
     z_top = oz + pcb_t;
     // J_USB (PWR/DBG) @ PCB X=22.5
-    translate([ox + 22.5 - 5.6, outer_h - wall - 3.0, z_top - 0.8])
-        cube([11.2, wall + 6.0, 5.6]);
+    translate([ox + 22.5 - 5.8, deck_h - deck_overhang - wall - 4.0, z_top - 0.8])
+        cube([11.6, deck_overhang + wall + 8.0, 5.8]);
     // J_ACC (USB-C Host) @ PCB X=44.5
-    translate([ox + 44.5 - 5.6, outer_h - wall - 3.0, z_top - 0.8])
-        cube([11.2, wall + 6.0, 5.6]);
+    translate([ox + 44.5 - 5.8, deck_h - deck_overhang - wall - 4.0, z_top - 0.8])
+        cube([11.6, deck_overhang + wall + 8.0, 5.8]);
     // J_HDMI (Type-A) @ PCB X=82.0
-    translate([ox + 82.0 - 8.6, outer_h - wall - 3.0, z_top - 0.8])
-        cube([17.2, wall + 6.0, 7.8]);
+    translate([ox + 82.0 - 8.8, deck_h - deck_overhang - wall - 4.0, z_top - 0.8])
+        cube([17.6, deck_overhang + wall + 8.0, 8.0]);
 }
 
-module front_cutouts() {
+module front_port_cutouts() {
     z_top = oz + pcb_t;
-    // J_SD Push-Push microSD slot @ PCB X=118.0
-    translate([ox + 118.0 - 7.8, -2.0, z_top - 0.6])
-        cube([15.6, wall + 5.0, 4.4]);
+    // J_SD Push-Push microSD @ PCB X=118.0 (clean recessed trapezoidal bay)
+    translate([ox + 118.0 - 8.0, -2.0, z_top - 0.7])
+        cube([16.0, deck_overhang + wall + 6.0, 4.6]);
 }
 
 module console_bottom() {
+    px = deck_overhang;
+    py = deck_overhang;
     difference() {
         union() {
-            // Main outer bottom shell
-            difference() {
-                rbox(outer_w, outer_h, base_h, outer_r);
-                translate([wall, wall, floor_t])
-                    rbox(outer_w - 2 * wall, outer_h - 2 * wall, base_h + 1, outer_r - wall);
+            // Stepped lower charcoal plinth
+            translate([px, py, 0]) {
+                difference() {
+                    cbox(plinth_w, plinth_h, split_z, 1.6);
+                    translate([wall, wall, floor_t])
+                        cbox(plinth_w - 2 * wall, plinth_h - 2 * wall, split_z + 1.0, 1.0);
+                }
+                // Inner locating step for upper shell registration
+                difference() {
+                    translate([wall - 1.1, wall - 1.1, split_z - 0.1])
+                        cbox(plinth_w - 2 * (wall - 1.1), plinth_h - 2 * (wall - 1.1), 1.8, 1.2);
+                    translate([wall, wall, split_z - 0.2])
+                        cbox(plinth_w - 2 * wall, plinth_h - 2 * wall, 2.2, 1.0);
+                }
             }
-            // Inner lip for clean two-part shell registration
-            difference() {
-                translate([wall - 1.1, wall - 1.1, base_h - 0.1])
-                    rbox(outer_w - 2 * (wall - 1.1), outer_h - 2 * (wall - 1.1), 1.8, outer_r - wall + 1.1);
-                translate([wall, wall, base_h - 0.2])
-                    rbox(outer_w - 2 * wall, outer_h - 2 * wall, 2.2, outer_r - wall);
-            }
-            // 4x M3 PCB standoffs
+            // 4x M3 standoffs
             for (p = m3_holes) {
                 translate([ox + p[0], oy + p[1], floor_t - 0.1])
                     cylinder(d = 6.6, h = standoff_h + 0.1);
             }
-            // Extra center support rib under twin DIP-40 bays (prevents PCB flex during IC insertion)
+            // Central DIP-40 anti-flex rib
             translate([ox + 33.4 - 1.5, oy + 14.0, floor_t])
                 cube([3.0, 48.0, standoff_h]);
         }
 
-        // Through-bolt countersunk M3 holes from underside
+        // Countersunk M3 screw bores from underside
         for (p = m3_holes) {
-            translate([ox + p[0], oy + p[1], -0.5])
-                cylinder(d = 3.2, h = floor_t + standoff_h + 2.0);
-            translate([ox + p[0], oy + p[1], -0.1])
-                cylinder(d = 6.0, h = 1.6);
+            translate([ox + p[0], oy + p[1], -0.5]) cylinder(d = 3.2, h = floor_t + standoff_h + 2.0);
+            translate([ox + p[0], oy + p[1], -0.1]) cylinder(d = 6.2, h = 1.6);
         }
-
-        // Rubber foot recesses (10mm dia x 0.8mm deep)
-        for (fx = [12, outer_w - 12], fy = [12, outer_h - 12]) {
+        // Corner rubber-foot recesses
+        for (fx = [px + 12, px + plinth_w - 12], fy = [py + 12, py + plinth_h - 12]) {
             translate([fx, fy, -0.1]) cylinder(d = 10.2, h = 0.9);
         }
-
-        // Bottom passive ventilation slots
-        for (vx = [40 : 6 : outer_w - 40]) {
-            translate([vx, 24, -0.5]) cube([2.6, 38, floor_t + 1.0]);
+        // Bottom ventilation louver array
+        for (vx = [px + 34 : 5.5 : px + plinth_w - 34]) {
+            translate([vx, py + 22, -0.5]) cube([2.4, 46, floor_t + 1.0]);
         }
 
-        rear_cutouts();
-        front_cutouts();
+        rear_port_cutouts();
+        front_port_cutouts();
     }
 }
 
 module console_top() {
-    top_wall_h = total_h - base_h;
-    roof_t = 2.6;
+    upper_h = total_h - split_z;
     difference() {
         union() {
-            // Upper shell skirt + flat retro console roof
-            translate([0, 0, base_h]) {
+            // Iconic stepped upper deck overhanging the lower plinth!
+            translate([0, 0, split_z]) {
                 difference() {
-                    rbox(outer_w, outer_h, top_wall_h, outer_r);
-                    translate([wall, wall, -0.5])
-                        rbox(outer_w - 2 * wall, outer_h - 2 * wall, top_wall_h - roof_t + 0.5, outer_r - wall);
-                    // Registration groove matching bottom lip
-                    translate([wall - 1.25, wall - 1.25, -0.1])
-                        rbox(outer_w - 2 * (wall - 1.25), outer_h - 2 * (wall - 1.25), 2.0, outer_r - wall + 1.25);
+                    beveled_deck(deck_w, deck_h, upper_h, 2.0, bevel);
+                    // Hollow interior
+                    translate([deck_overhang + wall, deck_overhang + wall, -0.5])
+                        cbox(plinth_w - 2 * wall, plinth_h - 2 * wall, upper_h - roof_t + 0.5, 1.0);
+                    // Registration seat onto lower plinth top
+                    translate([deck_overhang - 0.15, deck_overhang - 0.15, -0.1])
+                        cbox(plinth_w + 0.3, plinth_h + 0.3, 1.9, 1.6);
                 }
             }
-            // 4x M3 threaded top-shell bosses meeting PCB top
+            // M3 upper bosses
             for (p = m3_holes) {
                 translate([ox + p[0], oy + p[1], oz + pcb_t + 0.3])
-                    cylinder(d = 6.4, h = total_h - (oz + pcb_t + 0.3) - 1.0);
+                    cylinder(d = 6.4, h = total_h - (oz + pcb_t + 0.3) - 1.2);
             }
         }
 
-        // M3 self-tapping / brass-insert pilot bores in top bosses
+        // M3 pilot bores
         for (p = m3_holes) {
-            translate([ox + p[0], oy + p[1], oz + pcb_t])
-                cylinder(d = 2.8, h = 11.0);
+            translate([ox + p[0], oy + p[1], oz + pcb_t]) cylinder(d = 2.8, h = 12.0);
         }
 
-        // SIGNATURE TWIN DIP-40 CPU SHOWCASE WINDOW (W65C02S + Z84C00 + Amber/Cyan LEDs!)
-        translate([ox + 8.5, oy + 6.5, total_h - roof_t - 1.0])
-            rbox(50.5, 57.5, roof_t + 2.0, 3.0);
-        // Inner 1.6mm acrylic dust-cover rebate around showcase window
-        translate([ox + 6.8, oy + 4.8, total_h - roof_t - 0.1])
-            rbox(53.9, 60.9, 1.4, 3.8);
+        // 1. NES-001 INSPIRED RECESSED LONGITUDINAL VENT TRENCH (Right-center racing channel!)
+        // Runs cleanly front-to-back at X = ox + 71..116, Y = oy + 28..86
+        translate([ox + 71.0, oy + 32.0, total_h - 1.4])
+            cube([48.0, deck_h - (oy + 32.0) + 1.0, 2.0]);
+        // Deep architectural cooling louver slots inside the recessed trench
+        for (vy = [36.0 : 4.6 : 78.0]) {
+            translate([ox + 74.0, oy + vy, total_h - roof_t - 1.0])
+                cube([42.0, 2.2, roof_t + 2.0]);
+        }
 
-        // Front top-deck tactile button openings (RESET X=71, PAIR X=82, BOOT X=96.5)
-        translate([ox + 71.0, oy + 6.2, total_h - roof_t - 1.0]) cylinder(d = 5.4, h = roof_t + 2.0);
-        translate([ox + 82.0, oy + 6.2, total_h - roof_t - 1.0]) cylinder(d = 5.4, h = roof_t + 2.0);
+        // 2. SIGNATURE TWIN DIP-40 SILICON SHOWCASE WINDOW (W65C02S + Z84C00 + Amber/Cyan LEDs!)
+        translate([ox + 8.0, oy + 7.0, total_h - roof_t - 1.0])
+            cbox(51.5, 57.0, roof_t + 2.0, 1.4);
+        // 45-degree chamfered viewing rim around window
+        hull() {
+            translate([ox + 8.0, oy + 7.0, total_h - 1.3]) cbox(51.5, 57.0, 0.1, 1.4);
+            translate([ox + 6.5, oy + 5.5, total_h + 0.2]) cbox(54.5, 60.0, 0.1, 1.8);
+        }
+        // Inner 1.5mm clear acrylic snap-in rebate on underside of roof
+        translate([ox + 6.2, oy + 5.2, total_h - roof_t - 0.1])
+            cbox(55.1, 60.6, 1.3, 1.6);
+
+        // 3. CLASSIC 1985 RECESSED FRONT CONTROL BAY (RESET / PAIR / BOOT + BT LED)
+        translate([ox + 66.5, oy + 2.0, total_h - 1.2])
+            cbox(35.0, 9.2, 2.0, 0.8);
+        // Square-chamfered retro button apertures (RESET X=71, PAIR X=82, BOOT X=96.5)
+        translate([ox + 71.0 - 2.7, oy + 6.2 - 2.7, total_h - roof_t - 1.0]) cbox(5.4, 5.4, roof_t + 2.0, 0.6);
+        translate([ox + 82.0 - 2.7, oy + 6.2 - 2.7, total_h - roof_t - 1.0]) cbox(5.4, 5.4, roof_t + 2.0, 0.6);
         translate([ox + 96.5, oy + 6.2, total_h - roof_t - 1.0]) cylinder(d = 3.2, h = roof_t + 2.0);
+        // BT status LED inside control bay (X=89.0, Y=5.8)
+        translate([ox + 89.0, oy + 5.8, total_h - roof_t - 1.0]) cylinder(d = 2.4, h = roof_t + 2.0);
 
-        // LED light-pipe viewports (D1 PWR, D2 BT, D5 USB-H)
+        // Rear-left PWR (D1) & USB-H (D5) LED viewports
         translate([ox + 10.5, oy + 74.8, total_h - roof_t - 1.0]) cylinder(d = 2.4, h = roof_t + 2.0);
-        translate([ox + 89.0, oy + 5.8,  total_h - roof_t - 1.0]) cylinder(d = 2.4, h = roof_t + 2.0);
         translate([ox + 33.6, oy + 73.8, total_h - roof_t - 1.0]) cylinder(d = 2.4, h = roof_t + 2.0);
 
-        // Retro diagonal/parallel cooling slots over RP2350B & ESP32 (right deck)
-        for (vy = [32 : 5.0 : 66]) {
-            translate([ox + 72.0, oy + vy, total_h - roof_t - 1.0])
-                rbox(52.0, 2.2, roof_t + 2.0, 1.0);
+        // 4. FRONT RACING STRIPE INLAY CHANNEL (holds snap-in crimson trim strip!)
+        translate([bevel + 1.0, -0.2, total_h - bevel - 4.2])
+            cube([deck_w - 2 * (bevel + 1.0), 1.4, 2.4]);
+        // Top accent stripe channel along front deck
+        translate([ox + 66.5, oy + 14.5, total_h - 0.9])
+            cube([58.0, 2.0, 1.2]);
+
+        // 5. MID-1980s ARCHITECTURAL TYPOGRAPHY
+        translate([ox + 95.5, oy + 24.5, total_h - 0.7])
+            linear_extrude(height = 1.0)
+                text("JOKI", size = 7.4, font = "Helvetica:style=Bold", halign = "center", valign = "center");
+        translate([ox + 95.5, oy + 18.8, total_h - 0.6])
+            linear_extrude(height = 0.9)
+                text("ENTERTAINMENT SYSTEM", size = 2.65, font = "Helvetica:style=Bold", halign = "center", valign = "center");
+        translate([ox + 20.5, oy + 70.5, total_h - 0.6])
+            linear_extrude(height = 0.9)
+                text("65C02", size = 3.0, font = "Helvetica:style=Bold", halign = "center", valign = "center");
+        translate([ox + 47.0, oy + 70.5, total_h - 0.6])
+            linear_extrude(height = 0.9)
+                text("Z80", size = 3.0, font = "Helvetica:style=Bold", halign = "center", valign = "center");
+
+        // Recessed side grip grooves (classic Atari/NES horizontal fluting!)
+        for (gz = [split_z + 3.2, split_z + 6.2]) {
+            translate([-0.2, deck_overhang + 12.0, gz]) cube([1.0, plinth_h - 24.0, 1.2]);
+            translate([deck_w - 0.8, deck_overhang + 12.0, gz]) cube([1.0, plinth_h - 24.0, 1.2]);
         }
 
-        // Embossed top-deck branding right of CPU showcase window
-        translate([ox + 98.0, oy + 20.5, total_h - 0.7])
-            linear_extrude(height = 1.0)
-                text("JES", size = 8.5, font = "Helvetica:style=Bold", halign = "center", valign = "center");
-        translate([ox + 98.0, oy + 12.5, total_h - 0.6])
-            linear_extrude(height = 0.9)
-                text("65C02 + Z80", size = 3.6, font = "Helvetica:style=Bold", halign = "center", valign = "center");
-
-        rear_cutouts();
-        front_cutouts();
+        rear_port_cutouts();
+        front_port_cutouts();
     }
+}
+
+// Separate snap-in 1985 Crimson Red racing stripe trim (print flat in red PLA!)
+module console_trim() {
+    // Front racing stripe bar
+    translate([bevel + 1.2, 0.0, total_h - bevel - 4.0])
+        cube([deck_w - 2 * (bevel + 1.2), 1.3, 2.0]);
+    // Top-deck crimson pinstripe below "ENTERTAINMENT SYSTEM"
+    translate([ox + 66.7, oy + 14.7, total_h - 0.8])
+        cube([57.6, 1.6, 1.0]);
 }
 
 if (PART == "bottom") {
     console_bottom();
 } else if (PART == "top") {
-    // Flip top shell upside-down for support-free FDM 3D printing
-    translate([0, outer_h, total_h]) rotate([180, 0, 0]) console_top();
+    translate([0, deck_h, total_h]) rotate([180, 0, 0]) console_top();
+} else if (PART == "trim") {
+    // Flat print orientation for crimson trim strips
+    cube([deck_w - 2 * (bevel + 1.2), 2.0, 1.3]);
+    translate([0, 6.0, 0]) cube([57.6, 1.6, 1.0]);
 } else {
-    color([0.16, 0.17, 0.20]) console_bottom();
-    color([0.24, 0.26, 0.30]) translate([0, 0, 0.3]) console_top();
+    color([0.20, 0.21, 0.23]) console_bottom(); // NES Charcoal lower plinth
+    color([0.78, 0.77, 0.74]) console_top();    // 1985 NES Warm Light Gray upper deck
+    color([0.82, 0.14, 0.16]) console_trim();   // Classic Crimson Racing Stripe!
 }

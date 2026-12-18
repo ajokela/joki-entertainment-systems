@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Compile all JES 3D-printable OpenSCAD enclosures into watertight STL files
-and render high-resolution multi-angle preview PNGs.
+Compile all mid-1980s JES 3D-printable OpenSCAD enclosures (bottom, top, snap-in crimson trim)
+into watertight STL files and render high-resolution studio preview PNGs.
 """
 
 import os
@@ -17,9 +17,9 @@ os.makedirs(STL_DIR, exist_ok=True)
 os.makedirs(RND_DIR, exist_ok=True)
 
 TARGETS = [
-    ("jes_console_case.scad",  "jes_console",  "71,46,14,52,0,30,360"),
-    ("jes_nes_dock_case.scad", "jes_nes_dock", "65,37,18,48,0,26,335"),
-    ("jes_sms_dock_case.scad", "jes_sms_dock", "58,36,18,48,0,26,305"),
+    ("jes_console_case.scad",  "jes_console",  "73,48,14,54,0,28,380", "73,48,14,56,0,208,380"),
+    ("jes_nes_dock_case.scad", "jes_nes_dock", "67,39,18,52,0,24,350", None),
+    ("jes_sms_dock_case.scad", "jes_sms_dock", "60,38,18,52,0,24,325", None),
 ]
 
 
@@ -30,9 +30,9 @@ def run_job(desc, cmd):
 
 def main():
     jobs = []
-    for scad, prefix, cam in TARGETS:
+    for scad, prefix, cam_front, cam_rear in TARGETS:
         scad_path = os.path.join(BASE, scad)
-        for part in ("bottom", "top"):
+        for part in ("bottom", "top", "trim"):
             stl_out = os.path.join(STL_DIR, f"{prefix}_{part}.stl")
             jobs.append((
                 f"STL {prefix}_{part}.stl",
@@ -42,11 +42,21 @@ def main():
         jobs.append((
             f"PNG {prefix}_preview.png",
             [
-                OPENSCAD, "-q", "--colorscheme=Tomorrow Night",
-                "--imgsize=1600,1100", f"--camera={cam}",
+                OPENSCAD, "-q", "--colorscheme=Tomorrow",
+                "--imgsize=1800,1200", f"--camera={cam_front}",
                 "-D", 'PART="assembly"', "-o", png_out, scad_path,
             ],
         ))
+        if cam_rear:
+            png_rear = os.path.join(RND_DIR, f"{prefix}_rear_preview.png")
+            jobs.append((
+                f"PNG {prefix}_rear_preview.png",
+                [
+                    OPENSCAD, "-q", "--colorscheme=Tomorrow",
+                    "--imgsize=1800,1200", f"--camera={cam_rear}",
+                    "-D", 'PART="assembly"', "-o", png_rear, scad_path,
+                ],
+            ))
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         futs = [pool.submit(run_job, d, c) for d, c in jobs]
@@ -57,7 +67,7 @@ def main():
     for d in (STL_DIR, RND_DIR):
         for fn in sorted(os.listdir(d)):
             p = os.path.join(d, fn)
-            print(f"  {os.path.relpath(p, BASE):38s} {os.path.getsize(p)//1024:4d} KB")
+            print(f"  {os.path.relpath(p, BASE):40s} {os.path.getsize(p)//1024:4d} KB")
 
 
 if __name__ == "__main__":
