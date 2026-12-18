@@ -6,7 +6,7 @@ CFLAGS   := -O2 -Wall -Wextra -std=c11 -Ifirmware/chipset $(SDL_CFLAGS)
 CHIPSET_SRCS := firmware/chipset/jes_chipset.c firmware/chipset/cpu_65c02.c firmware/chipset/cpu_z80.c
 SIM_BIN      := sim/jes_sim
 
-.PHONY: all roms sim run clean
+.PHONY: all roms sim run test enclosures clean
 
 all: roms sim
 
@@ -20,6 +20,21 @@ $(SIM_BIN): sim/jes_sim_sdl.c $(CHIPSET_SRCS) firmware/chipset/jes_chipset.h fir
 
 run: all
 	./$(SIM_BIN)
+
+test: roms
+	$(CC) -O2 -Wall -Wextra -Werror -std=c11 -Ifirmware/cart_dock/include \
+	  firmware/cart_dock/src/nes_reader.c firmware/cart_dock/src/sms_reader.c \
+	  firmware/cart_dock/src/dock_protocol.c firmware/cart_dock/tests/test_cart_docks.c \
+	  -o /tmp/jes_test_cart_docks && /tmp/jes_test_cart_docks && rm -f /tmp/jes_test_cart_docks
+	$(CC) -O2 -Wall -Wextra -Werror -std=c11 \
+	  -Ifirmware/rp2350_console/include -Ifirmware/chipset -Ifirmware/common -Ifirmware/cart_dock/include \
+	  firmware/rp2350_console/src/mcp23s17.c firmware/rp2350_console/src/jacc_cart_bridge.c \
+	  firmware/cart_dock/src/dock_protocol.c firmware/cart_dock/src/nes_reader.c firmware/cart_dock/src/sms_reader.c \
+	  firmware/chipset/jes_chipset.c firmware/rp2350_console/tests/test_console_fw.c \
+	  -o /tmp/jes_test_console_fw && /tmp/jes_test_console_fw && rm -f /tmp/jes_test_console_fw
+
+enclosures:
+	python3 enclosures/build_enclosures.py
 
 clean:
 	rm -f $(SIM_BIN)

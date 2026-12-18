@@ -1,0 +1,50 @@
+; ============================================================================
+; JES NES 72-Pin USB-C Dock — RP2350B PIO Latch Strobe & M2 Clock Engine
+; ============================================================================
+; Drives the shared 8-bit LBUS0..7 (GPIO8..15) into the 4x SN74AHCT574PW
+; 5V address latches (U8 CHR_LO, U9 CHR_HI, U10 PRG_LO, U11 PRG_HI) via
+; LCLK pins GPIO24..27 in 20ns per byte, and provides an optional rock-steady
+; 1.789773 MHz M2 duty-cycle clock for MMC1 / MMC3 / MMC5 mappers.
+; ============================================================================
+
+.program nes_latch_write
+.side_set 4 opt             ; GPIO24..27 = LCLK_CHR_L, LCLK_CHR_H, LCLK_PRG_L, LCLK_PRG_H
+
+; TX FIFO word format (32-bit):
+;   bits [7:0]   = 8-bit address/control byte placed on LBUS0..7
+;   bits [11:8]  = one-hot latch clock mask (0x1=CHR_L, 0x2=CHR_H, 0x4=PRG_L, 0x8=PRG_H)
+; Executed via two quick cycles: put data on LBUS, pulse selected LCLK high, return low.
+.wrap_target
+    pull block          side 0x0
+    out pins, 8         side 0x0 [1]   ; Setup LBUS0..7 (>= 13ns before rising edge)
+    out x, 4            side 0x0       ; Select latch index (0..3)
+    jmp !x pulse_0      side 0x0
+    jmp x-- chk_1       side 0x0
+chk_1:
+    jmp !x pulse_1      side 0x0
+    jmp x-- chk_2       side 0x0
+chk_2:
+    jmp !x pulse_2      side 0x0
+pulse_3:
+    nop                 side 0x8 [1]   ; Rising edge U11 (PRG_A8..14 + CIC_PAK)
+    jmp done            side 0x0
+pulse_2:
+    nop                 side 0x4 [1]   ; Rising edge U10 (PRG_A0..7)
+    jmp done            side 0x0
+pulse_1:
+    nop                 side 0x2 [1]   ; Rising edge U9  (CHR_A8..13 + /A13 + CIC_RST)
+    jmp done            side 0x0
+pulse_0:
+    nop                 side 0x1 [1]   ; Rising edge U8  (CHR_A0..7)
+done:
+    nop                 side 0x0
+.wrap
+
+; Free-running 1.789773 MHz M2 (62.5% high duty cycle matching RP2A03G!)
+; Clock divider = sys_clk / (16 * 1.789773 MHz)
+.program nes_m2_clock
+.side_set 1
+.wrap_target
+    nop side 0 [5]      ; 6/16 = 37.5% low
+    nop side 1 [9]      ; 10/16 = 62.5% high (authentic RP2A03 M2 phase)
+.wrap

@@ -1,0 +1,14 @@
+; ============================================================================
+; JES SMS 50-Pin USB-C Dock — RP2350B PIO Master Clock (3.579545 MHz)
+; ============================================================================
+; Generates a clean 50% duty-cycle 3.579545 MHz Z80 clock on SMS_CLK (GPIO4)
+; through U7 (SN74LVC8T245PW -> J_SMS Pin 47) for Sega Master System cartridges
+; and Korean/MSX-derived mappers that clock internal state machines off CLK.
+; ============================================================================
+
+.program sms_master_clock
+.side_set 1
+.wrap_target
+    nop side 1 [1]      ; High 2 ticks
+    nop side 0 [1]      ; Low  2 ticks -> f_out = f_sys / (4 * clkdiv)
+.wrap

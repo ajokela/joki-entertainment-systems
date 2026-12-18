@@ -1,0 +1,32 @@
+; ============================================================================
+; JES Phase 0 Rev 0.4 — RP2350B Dual-CPU Shared Bus PIO Engines
+; ============================================================================
+; SM0 (jes_65c02_cycle): Drives W65C02S PHI2 (GPIO9) at 1.79 MHz or 3.58 MHz.
+;   On PHI2 falling edge, samples [BUS_RW_N, CPU_SYNC, CPU_A0..A15], pushes
+;   to Core 0, receives read byte (or latches CPU write byte on PHI2 high).
+;
+; SM1 (jes_z80_clock): Drives Z84C00 CLK (GPIO24) at 3.58 MHz (SMS) or
+;   4.00 MHz (JES 9-bit / Dual-CPU Co-Op) while Core 0 services qualified
+;   Z80_MREQ_QUAL_N (GPIO30) and Z80_IORQ_N (GPIO31) transactions.
+; ============================================================================
+
+.program jes_65c02_phi2
+.side_set 1                 ; GPIO9 = CPU_PHI2_SRC
+
+; Runs at 20x target PHI2 clock (~35.8 MHz for NES, ~71.6 MHz for 3.58 MHz turbo).
+; Core 0 synchronizes via IRQ 0 at PHI2 rising edge (address valid) and IRQ 1 at falling edge.
+.wrap_target
+    irq set 0   side 0 [6]  ; PHI2 LOW: address & R/W settle (tADS <= 30ns on W65C02S)
+    nop         side 1 [8]  ; PHI2 HIGH: RP2350B drives read data or captures write data
+    irq set 1   side 1 [2]  ; End of PHI2 HIGH hold window
+.wrap
+
+.program jes_z80_clk
+.side_set 1                 ; GPIO24 = Z80_CLK_SRC
+
+; 50% duty-cycle clock for static-CMOS Z84C00 (halted cleanly between scanlines
+; during Asymmetric Dual-CPU Co-Op because Z84C00 is fully static DC-to-10MHz!).
+.wrap_target
+    nop side 1 [1]
+    nop side 0 [1]
+.wrap

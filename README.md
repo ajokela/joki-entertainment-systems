@@ -72,5 +72,10 @@ Drop any `.nes` or `.sms` ROMs into `sdcard/roms/` to play them directly from th
 * [hardware/cart_dock_nes/](hardware/cart_dock_nes/) & [hardware/cart_dock_sms/](hardware/cart_dock_sms/) — Modular USB-C Cartridge Reader Dock KiCad 10 boards, PCBWay Turnkey PCBA bundles, and 3D renders.
 * [hardware/fab/pcbway/](hardware/fab/pcbway/) — Ready-to-upload JES Phase 0 PCBWay Turnkey PCBA bundle (`gerbers.zip`, `bom.csv`, `centroid_pos.csv`).
 * [firmware/chipset/](firmware/chipset/) — Portable C11 chipset (`jes_chipset.c`, `cpu_65c02.c`, `cpu_z80.c`, `jes_bios_rom.h`) shared between the desktop simulator and `RP2350B` firmware.
+* [firmware/cart_dock/](firmware/cart_dock/) — Unified Pico SDK (`RP2350B`) + PIO firmware for both NES 72-pin and SMS 50-pin USB-C Cartridge Reader Docks (`JECD` CRC-16 protocol, NROM/MMC1/UxROM/CNROM/MMC3/AxROM/Sega/Codemasters auto-probe, battery-save `.sav` sync) + [tools/jes_cart_tool.py](tools/jes_cart_tool.py) Mac/Linux/Windows CLI dumper.
+* [firmware/rp2350_console/](firmware/rp2350_console/) & [firmware/esp32_coproc/](firmware/esp32_coproc/) — Rev 0.4 dual-core `RP2350B` console firmware (`MCP23S17` break-before-make dual-CPU arbiter, `HSTX` `640×480p60` HDMI, `J_ACC` Cart Bridge) and `ESP32-WROOM-32E` Bluepad32 + microSD SPI IPC co-processor firmware.
+* [enclosures/](enclosures/) — Parametric OpenSCAD `.scad` sources, ready-to-slice `.stl` shells (`bottom` + `top`), and 3D renders for the JES Console (twin DIP-40 showcase window) and both NES & SMS Cartridge Docks (integrated vertical cartridge alignment shrouds).
 * [roms/](roms/) — `65C02` Boot Menu BIOS, native `.jes` games, and symbolic Z80 assembler producing `.jez`, Dual-CPU `.jes`, and `.sms` cartridges.
 * [sim/jes_sim_sdl.c](sim/jes_sim_sdl.c) — SDL2 desktop console simulator (60 Hz video, 48 kHz adaptive-queue stereo audio, USB/BT gamepads).
+
+Run `make test` to execute all virtual-cartridge, `MCP23S17` bus-safety, and end-to-end `J_ACC` Cart Bridge verification tests.
