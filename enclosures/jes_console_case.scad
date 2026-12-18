@@ -10,10 +10,11 @@
 //   - Twin DIP-40 Showcase Bay: U1A W65C02S + U1B Z84C00 (X=8.5..59.0, Y=6.5..64.0)
 //
 // Printable Parts (-D 'PART="..."'):
-//   "bottom"   -> Dark charcoal stepped lower plinth
-//   "top"      -> 1985 warm retro-gray chamfered upper console deck
-//   "trim"     -> Snap-in crimson racing stripe + twin-CPU frame accent (print in red!)
-//   "assembly" -> Full multi-tone preview
+//   "bottom"     -> Dark charcoal stepped lower plinth
+//   "top"        -> 1985 warm retro-gray chamfered upper console deck
+//   "trim"       -> Snap-in crimson racing stripe (print in red!)
+//   "lightpipes" -> Snap-in 90-deg 45°-TIR optical light pipes (print in clear PLA/PETG!)
+//   "assembly"   -> Full multi-tone preview with illuminated front-fascia LEDs
 // ============================================================================
 
 PART = "assembly";
@@ -192,17 +193,27 @@ module console_top() {
         translate([ox + 6.2, oy + 5.2, total_h - roof_t - 0.1])
             cbox(55.1, 60.6, 1.3, 1.6);
 
-        // 3. CLASSIC 1985 RECESSED FRONT CONTROL BAY (RESET / PAIR / BOOT + BT LED)
+        // 3. CLASSIC 1985 RECESSED FRONT CONTROL BAY (RESET / PAIR / BOOT)
         translate([ox + 66.5, oy + 2.0, total_h - 1.2])
             cbox(35.0, 9.2, 2.0, 0.8);
         // Square-chamfered retro button apertures (RESET X=71, PAIR X=82, BOOT X=96.5)
         translate([ox + 71.0 - 2.7, oy + 6.2 - 2.7, total_h - roof_t - 1.0]) cbox(5.4, 5.4, roof_t + 2.0, 0.6);
         translate([ox + 82.0 - 2.7, oy + 6.2 - 2.7, total_h - roof_t - 1.0]) cbox(5.4, 5.4, roof_t + 2.0, 0.6);
         translate([ox + 96.5, oy + 6.2, total_h - roof_t - 1.0]) cylinder(d = 3.2, h = roof_t + 2.0);
-        // BT status LED inside control bay (X=89.0, Y=5.8)
-        translate([ox + 89.0, oy + 5.8, total_h - roof_t - 1.0]) cylinder(d = 2.4, h = roof_t + 2.0);
 
-        // Rear-left PWR (D1) & USB-H (D5) LED viewports
+        // 3B. FRONT-FASCIA HORIZONTAL LED LENS APERTURES (Visible from across the room!)
+        //   D3 (65C02 Amber) @ PCB X=23.2, Y=3.2
+        //   D4 (Z80 Cyan)    @ PCB X=49.8, Y=3.2
+        //   D2 (BT Blue)     @ PCB X=89.0, Y=5.8
+        // Recessed horizontal dark-shadow bezel + through-window @ Z = 16.5..18.9 mm
+        for (lx = [23.2, 49.8, 89.0]) {
+            // Crisp outer chamfered bezel surround on front vertical face
+            translate([ox + lx - 3.3, -0.3, 15.8]) cube([6.6, 1.0, 3.8]);
+            // Through-channel for 90-degree TIR light pipe into interior
+            translate([ox + lx - 2.4, -0.5, 16.5]) cube([4.8, deck_overhang + wall + 4.0, 2.4]);
+        }
+
+        // Rear-left PWR (D1) & USB-H (D5) top indicator viewports
         translate([ox + 10.5, oy + 74.8, total_h - roof_t - 1.0]) cylinder(d = 2.4, h = roof_t + 2.0);
         translate([ox + 33.6, oy + 73.8, total_h - roof_t - 1.0]) cylinder(d = 2.4, h = roof_t + 2.0);
 
@@ -248,6 +259,39 @@ module console_trim() {
         cube([57.6, 1.6, 1.0]);
 }
 
+// Snap-in 90-degree 45°-TIR optical light pipe for a single front-edge SMD LED
+module tir_light_pipe(lx, ly, lens_w = 4.4, lens_h = 2.1, z_lens = 16.65) {
+    z_pickup = oz + pcb_t + 1.1; // 0.3mm clear above 0.8mm-tall 0603 LED
+    y_led = oy + ly;
+    // Vertical pickup column directly over SMD LED + 45-deg TIR prism top + forward lens bar
+    union() {
+        // Horizontal lens extending proud (+0.3mm) out front fascia at Y=-0.3
+        translate([ox + lx - lens_w / 2, -0.3, z_lens])
+            cube([lens_w, y_led + 0.3, lens_h]);
+        // Vertical collector leg directly above LED, chamfered at 45° on rear top corner for TIR
+        difference() {
+            translate([ox + lx - 1.4, y_led - 1.4, z_pickup])
+                cube([2.8, 2.8, (z_lens + lens_h) - z_pickup]);
+            // 45-degree Total Internal Reflection (TIR) mirror facet bouncing light straight forward!
+            translate([ox + lx - 2.0, y_led + 1.4, z_lens])
+                rotate([45, 0, 0])
+                    cube([4.0, 5.0, 5.0]);
+        }
+    }
+}
+
+module console_lightpipes(single_piece = true) {
+    // D3 (65C02 Amber @ 23.2, 3.2), D4 (Z80 Cyan @ 49.8, 3.2), D2 (BT Blue @ 89.0, 5.8)
+    tir_light_pipe(23.2, 3.2);
+    tir_light_pipe(49.8, 3.2);
+    tir_light_pipe(89.0, 5.8);
+    if (single_piece) {
+        // Slim opaque/recessed alignment spine tying all 3 pipes for easy drop-in assembly
+        translate([ox + 23.2, oy + 1.6, 14.2])
+            cube([89.0 - 23.2, 1.4, 1.4]);
+    }
+}
+
 if (PART == "bottom") {
     console_bottom();
 } else if (PART == "top") {
@@ -256,8 +300,15 @@ if (PART == "bottom") {
     // Flat print orientation for crimson trim strips
     cube([deck_w - 2 * (bevel + 1.2), 2.0, 1.3]);
     translate([0, 6.0, 0]) cube([57.6, 1.6, 1.0]);
+} else if (PART == "lightpipes") {
+    // Print flat on side for crystal-clear optical light transmission!
+    rotate([-90, 0, 0]) console_lightpipes(true);
 } else {
     color([0.20, 0.21, 0.23]) console_bottom(); // NES Charcoal lower plinth
     color([0.78, 0.77, 0.74]) console_top();    // 1985 NES Warm Light Gray upper deck
     color([0.82, 0.14, 0.16]) console_trim();   // Classic Crimson Racing Stripe!
+    // Illuminated front-fascia LED lenses (65C02 Amber, Z80 Cyan, BT Blue!)
+    color([1.00, 0.68, 0.08]) tir_light_pipe(23.2, 3.2);
+    color([0.08, 0.85, 0.96]) tir_light_pipe(49.8, 3.2);
+    color([0.16, 0.48, 1.00]) tir_light_pipe(89.0, 5.8);
 }

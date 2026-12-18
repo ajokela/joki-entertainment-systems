@@ -165,10 +165,12 @@ module nes_dock_top() {
             translate([ox + p[0], oy + p[1], oz + pcb_t]) cylinder(d = 2.8, h = 9.0);
         }
 
-        // Recessed front-left LED visor bay (PWR / CART / ERR @ X=16.5, 24.0, 31.5, Y=5.0)
-        translate([ox + 12.5, oy + 2.6, total_h - 1.0]) cbox(23.0, 4.8, 1.5, 0.6);
+        // FRONT-FASCIA 3-BAR LED LENS APERTURES (Visible straight from the front!)
+        //   D1 (PWR Green @ 16.5, 5.0), D2 (CART Cyan @ 24.0, 5.0), D3 (ERR Red @ 31.5, 5.0)
+        // Recessed horizontal front bezel + through-slots for 90-deg TIR light pipes @ Z=12.8..15.0 mm
+        translate([ox + 13.0, -0.3, 12.1]) cube([22.0, 1.0, 3.6]);
         for (lx = [16.5, 24.0, 31.5]) {
-            translate([ox + lx, oy + 5.0, total_h - roof_t - 1.0]) cylinder(d = 2.4, h = roof_t + 2.0);
+            translate([ox + lx - 1.8, -0.5, 12.8]) cube([3.6, deck_overhang + wall + 5.0, 2.2]);
         }
 
         // Recessed front-right square NES button pocket for READ/EJECT (X=108.0, Y=5.8)
@@ -204,14 +206,45 @@ module nes_dock_trim() {
         cube([deck_w - 2 * (bevel + 1.2), 1.3, 1.8]);
 }
 
+module nes_tir_pipe(lx) {
+    z_pickup = oz + pcb_t + 1.1; // 0.3mm above 0603 LED
+    z_lens   = 12.95;
+    lens_h   = 1.9;
+    lens_w   = 3.3;
+    y_led    = oy + 5.0;
+    union() {
+        translate([ox + lx - lens_w / 2, -0.3, z_lens])
+            cube([lens_w, y_led + 0.3, lens_h]);
+        difference() {
+            translate([ox + lx - 1.2, y_led - 1.2, z_pickup])
+                cube([2.4, 2.4, (z_lens + lens_h) - z_pickup]);
+            translate([ox + lx - 1.8, y_led + 1.2, z_lens])
+                rotate([45, 0, 0])
+                    cube([3.6, 4.5, 4.5]);
+        }
+    }
+}
+
+module nes_dock_lightpipes() {
+    for (lx = [16.5, 24.0, 31.5]) nes_tir_pipe(lx);
+    // Internal comb spine joining all 3 pipes into a single drop-in clear print
+    translate([ox + 16.5, oy + 2.2, 11.4]) cube([15.0, 1.2, 1.2]);
+}
+
 if (PART == "bottom") {
     nes_dock_bottom();
 } else if (PART == "top") {
     nes_dock_top();
 } else if (PART == "trim") {
     cube([deck_w - 2 * (bevel + 1.2), 1.8, 1.3]);
+} else if (PART == "lightpipes") {
+    rotate([-90, 0, 0]) nes_dock_lightpipes();
 } else {
     color([0.20, 0.21, 0.23]) nes_dock_bottom(); // NES Charcoal plinth
     color([0.78, 0.77, 0.74]) nes_dock_top();    // 1985 NES Warm Light Gray deck
     color([0.82, 0.14, 0.16]) nes_dock_trim();   // Classic Crimson pinstripe!
+    // Glowing front-fascia LEDs: PWR (Green), CART (Cyan), ERR (Red)
+    color([0.12, 0.90, 0.28]) nes_tir_pipe(16.5);
+    color([0.08, 0.85, 0.96]) nes_tir_pipe(24.0);
+    color([0.96, 0.18, 0.16]) nes_tir_pipe(31.5);
 }

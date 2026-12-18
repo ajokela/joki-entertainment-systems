@@ -17,9 +17,9 @@ os.makedirs(STL_DIR, exist_ok=True)
 os.makedirs(RND_DIR, exist_ok=True)
 
 TARGETS = [
-    ("jes_console_case.scad",  "jes_console",  "73,48,14,54,0,28,380", "73,48,14,56,0,208,380"),
-    ("jes_nes_dock_case.scad", "jes_nes_dock", "67,39,18,52,0,24,350", None),
-    ("jes_sms_dock_case.scad", "jes_sms_dock", "60,38,18,52,0,24,325", None),
+    ("jes_console_case.scad",  "jes_console",  "73,44,14,64,0,22,375", "73,48,14,56,0,208,380"),
+    ("jes_nes_dock_case.scad", "jes_nes_dock", "67,36,16,64,0,20,345", None),
+    ("jes_sms_dock_case.scad", "jes_sms_dock", "60,35,16,64,0,20,320", None),
 ]
 
 
@@ -32,7 +32,7 @@ def main():
     jobs = []
     for scad, prefix, cam_front, cam_rear in TARGETS:
         scad_path = os.path.join(BASE, scad)
-        for part in ("bottom", "top", "trim"):
+        for part in ("bottom", "top", "trim", "lightpipes"):
             stl_out = os.path.join(STL_DIR, f"{prefix}_{part}.stl")
             jobs.append((
                 f"STL {prefix}_{part}.stl",

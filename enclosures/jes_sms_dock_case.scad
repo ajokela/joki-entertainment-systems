@@ -163,10 +163,11 @@ module sms_dock_top() {
             translate([ox + p[0], oy + p[1], oz + pcb_t]) cylinder(d = 2.8, h = 9.0);
         }
 
-        // Recessed front-left SMS LED visor (PWR/CART/ERR @ X=13, 20, 27, Y=5.0)
-        translate([ox + 9.5, oy + 2.6, total_h - 1.0]) cbox(21.0, 4.8, 1.5, 0.6);
+        // FRONT-FASCIA 3-BAR LED LENS APERTURES (Visible straight from the front!)
+        //   D1 (PWR Green @ 13.0, 5.0), D2 (CART Cyan @ 20.0, 5.0), D3 (ERR Red @ 27.0, 5.0)
+        translate([ox + 9.5, -0.3, 12.1]) cube([21.0, 1.0, 3.6]);
         for (lx = [13.0, 20.0, 27.0]) {
-            translate([ox + lx, oy + 5.0, total_h - roof_t - 1.0]) cylinder(d = 2.4, h = roof_t + 2.0);
+            translate([ox + lx - 1.8, -0.5, 12.8]) cube([3.6, deck_overhang + wall + 5.0, 2.2]);
         }
 
         // Recessed front-right SMS trapezoidal READ/EJECT button bay (X=94.0, Y=5.8)
@@ -206,6 +207,30 @@ module sms_dock_trim() {
         cube([51.6, 1.4, 1.0]);
 }
 
+module sms_tir_pipe(lx) {
+    z_pickup = oz + pcb_t + 1.1;
+    z_lens   = 12.95;
+    lens_h   = 1.9;
+    lens_w   = 3.3;
+    y_led    = oy + 5.0;
+    union() {
+        translate([ox + lx - lens_w / 2, -0.3, z_lens])
+            cube([lens_w, y_led + 0.3, lens_h]);
+        difference() {
+            translate([ox + lx - 1.2, y_led - 1.2, z_pickup])
+                cube([2.4, 2.4, (z_lens + lens_h) - z_pickup]);
+            translate([ox + lx - 1.8, y_led + 1.2, z_lens])
+                rotate([45, 0, 0])
+                    cube([3.6, 4.5, 4.5]);
+        }
+    }
+}
+
+module sms_dock_lightpipes() {
+    for (lx = [13.0, 20.0, 27.0]) sms_tir_pipe(lx);
+    translate([ox + 13.0, oy + 2.2, 11.4]) cube([14.0, 1.2, 1.2]);
+}
+
 if (PART == "bottom") {
     sms_dock_bottom();
 } else if (PART == "top") {
@@ -213,8 +238,14 @@ if (PART == "bottom") {
 } else if (PART == "trim") {
     cube([deck_w - 2 * (bevel + 1.2), 2.0, 1.3]);
     translate([0, 6.0, 0]) cube([51.6, 1.4, 1.0]);
+} else if (PART == "lightpipes") {
+    rotate([-90, 0, 0]) sms_dock_lightpipes();
 } else {
     color([0.14, 0.14, 0.16]) sms_dock_bottom(); // Deep SMS graphite plinth
     color([0.22, 0.23, 0.26]) sms_dock_top();    // 1986 Sega Master System Mk1 matte black/charcoal deck!
     color([0.84, 0.12, 0.16]) sms_dock_trim();   // Iconic SMS Crimson Red stripe!
+    // Glowing front-fascia LEDs: PWR (Green), CART (Cyan), ERR (Red)
+    color([0.12, 0.90, 0.28]) sms_tir_pipe(13.0);
+    color([0.08, 0.85, 0.96]) sms_tir_pipe(20.0);
+    color([0.96, 0.18, 0.16]) sms_tir_pipe(27.0);
 }
