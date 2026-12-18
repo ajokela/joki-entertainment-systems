@@ -1,0 +1,106 @@
+# JES Modular USB-C Cartridge Reader Docks — Hardware Specification (Rev 0.1)
+
+## 1. Overview
+Two modular, single-sided SMD desktop **USB-C Cartridge Reader Docks** designed to plug directly into the **Joki Entertainment System (JES Rev 0.4)** `J_ACC` USB-C Host Accessories Port — **or** into any macOS/Linux/Windows computer as a standalone USB-C cartridge dumper and battery-save (`.sav`) manager:
+
+1. **JES NES Cartridge Reader Dock (`hardware/cart_dock_nes/`)** — `124 × 68 mm`, 4-layer PCB with a vertical top-loading **72-pin `2.50 mm`-pitch** NES cartridge slot.
+2. **JES SMS Cartridge Reader Dock (`hardware/cart_dock_sms/`)** — `110 × 66 mm`, 4-layer PCB with a vertical top-loading **50-pin `2.54 mm`-pitch** US/EU Sega Master System cartridge slot.
+
+Both docks share the same **Raspberry Pi `RP2350B` (QFN-80, 48 GPIO)** controller, `W25Q32JV` 4 MB QSPI flash, `GCT USB4105` USB-C receptacle, `USBLC6-2SC6` ESD protection, `AP2112K-3.3` 600 mA LDO, `AP2171WG-7` current-limited 5 V 1 A cartridge power switch, and **`TI SN74LVC8T245PW`** dual-supply level shifters for maximum PCBWay BOM part reuse.
+
+---
+
+## 2. Shared Electrical Architecture & Vintage Cartridge Safety
+
+### 2.1 Dual-Host USB-C Operation (JES `J_ACC` + Mac/PC)
+- **Connector:** `J_USB` (`GCT USB4105-GF-A`, 16-pin USB 2.0 Type-C) with `5.1 kΩ` `Rd` pull-downs on `CC1`/`CC2`, `USBLC6-2SC6` ESD clamping, and `27 Ω` series resistors into `RP2350B` native USB (`USB_DP`/`USB_DM`).
+- **Dual Firmware Personality:**
+  - **JES `J_ACC` Mode:** Enumerates as a high-speed USB Bulk **JES Cart Bridge**. Inserting a cartridge and pressing `READ / EJECT` (or auto-detecting on power-up) reads mapper metadata, PRG/CHR ROMs, and battery-backed SRAM into JES in < 0.5 seconds, then writes back updated `.sav` data on exit.
+  - **Mac / PC Mode:** Exposes a standard USB CDC / WebUSB / Mass-Storage dumper interface for backing up `.nes` / `.sms` ROMs and archiving/restoring `.sav` saves on desktop hosts.
+
+### 2.2 Battery-Save & Hot-Swap Protection (`+5V_CART` Power Sequencing)
+Vintage 5 V NMOS/CMOS ROMs, mapper ASICs (MMC1, MMC3, MMC5, VRC, Sega 315-5235), and CR2032-backed SRAMs must run at a clean **`+5.0 V`** when active — never under-volted at 3.3 V — and must be completely isolated before insertion or removal:
+1. **Switched Current-Limited `+5V_CART` Rail (`U2`, `AP2171WG-7`):** Gates `+5V_VBUS` → `+5V_CART` with soft-start, `1.0 A` current limiting, reverse-current blocking, and active-low `CART_FAULT_N` (`~FLG`) feedback to `RP2350B`. External `10 kΩ` pull-down on `CART_PWR_EN` keeps the slot **unpowered (`0 V`)** on boot and during idle/eject.
+2. **True `Ioff` Level Translation (`SN74LVC8T245PW`):** Dual-supply (`VCCA = +3.3 V`, `VCCB = +5V_CART`) with hardware `Ioff` partial-power-down isolation. `CART_OE_N` has an external `10 kΩ` pull-up to `+3.3 V`, holding every cartridge bus pin strictly **High-Z** on reset or power loss.
+3. **Glitch-Free Save Shutdown:** Before disabling `AP2171WG-7`, firmware parks `/ROMSEL`, `/CE`, `/WR`, `M2`, and `/RESET` in safe inactive levels, disables `CART_OE_N`, and discharges `+5V_CART` cleanly so battery-backed SRAMs never experience spurious write strobes.
+4. **Front-Panel Status & Controls:**
+   - `D1` (Green `PWR`): `+3V3` USB power present
+   - `D2` (Cyan `CART`): Cartridge powered / reading / synced
+   - `D3` (Red `FAULT`): Overcurrent or bad-contact fault (`AP2171WG-7` `~FLG`)
+   - `SW1` (`BOOTSEL`, rear): RP2350B USB UF2 firmware flashing
+   - `SW2` (`READ / EJECT`, front): Safe cartridge power-on/read or power-down/eject toggle
+
+---
+
+## 3. Dock 1: JES NES 72-Pin USB-C Cartridge Reader (`hardware/cart_dock_nes/`)
+
+### 3.1 Board Envelope & Mechanical Slot
+- **Dimensions:** `124.0 × 68.0 mm`, 4-layer FR-4 (`1.6 mm`, `F.Cu / In1.Cu GND / In2.Cu +3V3 / B.Cu`), `3.0 mm` rounded corners, 4 × M3 corner mounting holes.
+- **Cartridge Slot (`J_NES`, DNP / User Hand-Solder):** Vertical top-loading **72-pin `2.50 mm` pitch** (`2 × 36` pins, `5.00 mm` row spacing, `1.00 mm` PTH drill / `1.65 mm` pad).
+  - **CRITICAL:** Authentic NES pitch is **`2.50 mm`**, not `2.54 mm`.
+  - **Front Label Orientation (facing user / bottom edge):** Bottom row = Pins `1` (right, `GND`) → `36` (left, `+5V_CART`); Top row (cart back) = Pins `37` (right, `CLK`) → `72` (left, `GND`).
+
+### 3.2 Independent PRG + CHR Bus Architecture (Zero Mapper Contention)
+To guarantee 100% compatibility with **MMC2, MMC3 (scanline `CHR_A12` IRQ), MMC5, Sunsoft, Konami VRC, and Namco 163** cartridges without ever shorting `PRG_A` and `CHR_A` together:
+- **4 × `SN74AHCT574PW` (TSSOP-20, 5 V octal edge-triggered latches with 3.3 V-compatible `VIH = 2.0 V` TTL inputs):**
+  - `U8`: `CHR_A0..A7` (`LCLK_CHR_L`)
+  - `U9`: `CHR_A8..A13`, `CHR_/A13` (Pin 58), `CIC_RST` (Pin 70) (`LCLK_CHR_H`)
+  - `U10`: `PRG_A0..A7` (`LCLK_PRG_L`)
+  - `U11`: `PRG_A8..A14`, `CIC_TO_PAK` (Pin 34) (`LCLK_PRG_H`)
+  - Shared `LATCH_OE_N` is pulled up to `+5V_CART` (`10 kΩ`) and driven by `U6` (`SN74LVC8T245PW`), guaranteeing `0 µA` back-powering when `+5V_CART = 0 V` and High-Z startup until initialized.
+- **4 × `SN74LVC8T245PW` (TSSOP-24, `Ioff` dual-supply level shifters):**
+  - `U7`: Bidirectional `CHR_D0..D7` (`DIR = CHR_DIR`)
+  - `U12`: Bidirectional `PRG_D0..D7` (`DIR = PRG_DIR`)
+  - `U6` (A→B, 3.3V→5V): Fast direct strobes/clocks — `CHR_/RD`, `CHR_/WR`, `CIC_CLK`, `LATCH_OE_N`, `PRG_/CE` (`/ROMSEL`), `PRG_RW`, `M2` (`1.79 MHz`), `NES_CLK` (`21.48 MHz`)
+  - `U13` (B→A, 5V→3.3V): Sense inputs — `CART_/IRQ` (Pin 15, `4.7 kΩ` PU to `+5V_CART`), `CIRAM_A10` (Pin 22, mirroring auto-detect), `CIRAM_/CE` (Pin 57, 4-screen detect), `CIC_TO_MB` (Pin 35, `47 kΩ` PD).
+
+### 3.3 NES Dock `RP2350B` GPIO Allocation (48 / 48 GPIOs, PIO Byte-Aligned)
+| GPIOs | Bus / Signal | Direction | Connected IC |
+| :--- | :--- | :--- | :--- |
+| `GPIO0..7` | `CHR_D0..7` | Bidir (PIO byte) | `U7` (`SN74LVC8T245PW`) |
+| `GPIO8..15` | `LBUS0..7` | Out (PIO byte) | `U8..U11` (`SN74AHCT574PW` D0..7) |
+| `GPIO16..23` | `CHR_RD_N, CHR_WR_N, CIC_CLK, LATCH_OE_N_3V, PRG_CE_N, PRG_RW, M2, NES_CLK` | Out (PIO byte) | `U6` (`SN74LVC8T245PW`) |
+| `GPIO24..27` | `LCLK_CHR_L, LCLK_CHR_H, LCLK_PRG_L, LCLK_PRG_H` | Out | `U8..U11` `CLK` |
+| `GPIO28..29` | `CHR_DIR, PRG_DIR` | Out | `U7`, `U12` `DIR` |
+| `GPIO30` | `CART_OE_N` (`10 kΩ` PU to `+3V3`) | Out | `U6, U7, U12, U13` `~OE` |
+| `GPIO31..32` | `CART_PWR_EN` (`10 kΩ` PD), `CART_FAULT_N` (`10 kΩ` PU) | Out / In | `U2` (`AP2171WG-7`) |
+| `GPIO33..36` | `CART_IRQ_N, CIRAM_A10, CIRAM_CE_N, CIC_TO_MB` | In | `U13` (`SN74LVC8T245PW`) |
+| `GPIO37..39` | `BTN_ACTION_N, LED_ACT_DRV, LED_ERR_DRV` | In / Out | `SW2`, `D2`, `D3` |
+| `GPIO40..47` | `PRG_D0..7` | Bidir (PIO byte) | `U12` (`SN74LVC8T245PW`) |
+
+---
+
+## 4. Dock 2: JES SMS 50-Pin USB-C Cartridge Reader (`hardware/cart_dock_sms/`)
+
+### 4.1 Board Envelope & Mechanical Slot
+- **Dimensions:** `110.0 × 66.0 mm`, 4-layer FR-4 (`1.6 mm`, `F.Cu / In1.Cu GND / In2.Cu +3V3 / B.Cu`), `3.0 mm` rounded corners, 4 × M3 corner mounting holes.
+- **Cartridge Slot (`J_SMS`, DNP / User Hand-Solder):** Vertical top-loading **50-pin `2.54 mm` (`0.100"`) pitch** (`2 × 25` pins, `5.08 mm` (`0.200"`) row spacing, `1.00 mm` PTH drill / `1.65 mm` pad, e.g., Sullins `EBC25DRMN` or `EBC25DRMD` — `86 mm` component-free keepout corridor accommodates both flush and flanged variants).
+  - **Front Label Orientation (facing user / bottom edge):** Bottom row = Even pins `2` (right, `/WR`) → `50` (left, `/NMI`); Top row (cart back) = Odd pins `1` (right, `+5V_CART`) → `49` (left, `/MC-F`).
+
+### 4.2 Direct 1-to-1 Zero-Latch Bus Architecture
+All 36 active SMS cartridge signals map directly to `RP2350B` through **6 identical `SN74LVC8T245PW`** level shifters with full `Ioff` partial-power-down isolation:
+- `U6` (B→A, 5V→3.3V): `SMS_CONT` (Pin 34), `SMS_WAIT_N` (Pin 41), `SMS_INT_N` (Pin 42), `SMS_NMI_N` (Pin 50) — each with a `10 kΩ` pull-up to `+5V_CART` so open-drain / unconnected cartridge lines never float.
+- `U7` (A→B, 3.3V→5V): `SMS_CLK` (Pin 47, `3.58 MHz`), `SMS_IORQ_N` (Pin 38), `SMS_M1_N` (Pin 37), `SMS_RFSH_N` (Pin 39).
+- `U8` (A→B, 3.3V→5V): `SMS_A0..A7` (Pins 25–32).
+- `U9` (Bidir, `DIR = SMS_DIR`): `SMS_D0..D7` (Pins 24, 23, 22, 18, 17, 16, 15, 14).
+- `U10` (A→B, 3.3V→5V): `SMS_A8..A15` (Pins 8, 9, 12, 10, 33, 7, 6, 36).
+- `U11` (A→B, 3.3V→5V): `SMS_WR_N` (Pin 2), `SMS_RD_N` (Pin 4), `SMS_MREQ_N` (Pin 3), `SMS_CE_N` (Pin 13), `SMS_M07_N` (Pin 11), `SMS_M8B_N` (Pin 5), `SMS_MCF_N` (Pin 49), `SMS_RST_N` (Pin 46).
+
+### 4.3 SMS Dock `RP2350B` GPIO Allocation (47 / 48 GPIOs, PIO Byte-Aligned)
+| GPIOs | Bus / Signal | Direction | Connected IC |
+| :--- | :--- | :--- | :--- |
+| `GPIO0..3` | `SMS_CONT, SMS_WAIT_N, SMS_INT_N, SMS_NMI_N` | In | `U6` (`SN74LVC8T245PW`) |
+| `GPIO4..7` | `SMS_CLK, SMS_IORQ_N, SMS_M1_N, SMS_RFSH_N` | Out | `U7` (`SN74LVC8T245PW`) |
+| `GPIO8..15` | `SMS_A0..A7` | Out (PIO byte) | `U8` (`SN74LVC8T245PW`) |
+| `GPIO16..23` | `SMS_D0..D7` | Bidir (PIO byte) | `U9` (`SN74LVC8T245PW`) |
+| `GPIO24..25` | `SMS_DIR, CART_OE_N` (`10 kΩ` PU to `+3V3`) | Out | `U9 DIR` / `U6..U11 ~OE` |
+| `GPIO26..27` | `CART_PWR_EN` (`10 kΩ` PD), `CART_FAULT_N` (`10 kΩ` PU) | Out / In | `U2` (`AP2171WG-7`) |
+| `GPIO28..30` | `BTN_ACTION_N, LED_ACT_DRV, LED_ERR_DRV` | In / Out | `SW2`, `D2`, `D3` |
+| `GPIO32..39` | `SMS_A8..A15` | Out (PIO byte) | `U10` (`SN74LVC8T245PW`) |
+| `GPIO40..47` | `SMS_WR_N, SMS_RD_N, SMS_MREQ_N, SMS_CE_N, SMS_M07_N, SMS_M8B_N, SMS_MCF_N, SMS_RST_N` | Out (PIO byte) | `U11` (`SN74LVC8T245PW`) |
+
+---
+
+## 5. PCBWay Turnkey Assembly & Post-Fab Soldering
+- **PCBWay SMT Assembly:** 100% single-sided **Top-Side SMD only** (`0` bottom-side components) on 4-layer `1.6 mm` FR-4 (ENIG or HASL lead-free, matte black soldermask recommended to match JES Rev 0.4).
+- **Post-Fab Hand-Soldering:** Exactly **1 through-hole component per board** — the vertical card-edge cartridge slot (`J_NES` 72-pin `2.50 mm` or `J_SMS` 50-pin `2.54 mm`).

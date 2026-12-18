@@ -1,0 +1,1447 @@
+#VRML V2.0 utf8
+# Parametric Vertical Card-Edge Cartridge Slot for KiCad 10
+Group {
+  children [
+    # Material library anchors (zero-size dummy holders)
+    Shape {
+      appearance Appearance {
+        material DEF MAT_BODY Material {
+          diffuseColor 0.11 0.11 0.12
+          specularColor 0.25 0.25 0.27
+          shininess 0.35
+        }
+      }
+    }
+    Shape {
+      appearance Appearance {
+        material DEF MAT_SLOT Material {
+          diffuseColor 0.04 0.04 0.05
+          specularColor 0.05 0.05 0.05
+          shininess 0.1
+        }
+      }
+    }
+    Shape {
+      appearance Appearance {
+        material DEF MAT_GOLD Material {
+          diffuseColor 0.86 0.68 0.22
+          specularColor 0.95 0.85 0.45
+          shininess 0.85
+        }
+      }
+    }
+    Shape {
+      appearance Appearance {
+        material DEF MAT_TIN Material {
+          diffuseColor 0.78 0.80 0.82
+          specularColor 0.90 0.90 0.92
+          shininess 0.75
+        }
+      }
+    }
+Transform {
+  translation 0.00000 0.00000 0.96457
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 27.95276 3.70079 1.92913 }
+    }
+  ]
+}
+Transform {
+  translation 0.00000 1.16142 3.99606
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 27.95276 1.37795 4.13386 }
+    }
+  ]
+}
+Transform {
+  translation 0.00000 -1.16142 3.99606
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 27.95276 1.37795 4.13386 }
+    }
+  ]
+}
+Transform {
+  translation 13.38583 0.00000 3.99606
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 1.18110 0.94488 4.13386 }
+    }
+  ]
+}
+Transform {
+  translation -13.38583 0.00000 3.99606
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 1.18110 0.94488 4.13386 }
+    }
+  ]
+}
+Transform {
+  translation 0.00000 0.00000 1.98819
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_SLOT }
+      geometry Box { size 25.51181 0.90551 0.11811 }
+    }
+  ]
+}
+Transform {
+  translation 13.38583 0.00000 0.23622
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 1.41732 4.01575 0.47244 }
+    }
+  ]
+}
+Transform {
+  translation -13.38583 0.00000 0.23622
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 1.41732 4.01575 0.47244 }
+    }
+  ]
+}
+Transform {
+  translation -12.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -12.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -12.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -12.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -11.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -11.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -11.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -11.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -11.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -11.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -10.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -10.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -10.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -10.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -10.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -10.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -9.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -9.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -9.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -9.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -9.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -9.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -8.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -8.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -8.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -8.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -8.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -8.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -7.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -7.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -7.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -7.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -7.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -7.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -6.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -6.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -6.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -6.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -6.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -6.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -5.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -5.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -5.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -5.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -5.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -5.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -4.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -4.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -4.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -4.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -4.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -4.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -3.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -3.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -3.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -3.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -3.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -3.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -2.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -2.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -2.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -2.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -2.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -2.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -1.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -1.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -1.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -1.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -1.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation -1.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation -0.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation -0.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 0.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 0.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 0.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 0.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 0.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 0.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 1.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 1.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 1.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 1.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 1.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 1.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 2.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 2.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 2.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 2.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 2.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 2.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 3.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 3.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 3.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 3.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 3.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 3.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 4.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 4.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 4.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 4.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 4.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 4.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 5.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 5.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 5.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 5.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 5.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 5.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 6.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 6.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 6.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 6.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 6.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 6.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 7.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 7.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 7.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 7.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 7.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 7.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 8.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 8.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 8.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 8.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 8.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 8.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 9.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 9.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 9.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 9.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 9.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 9.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 10.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 10.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 10.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 10.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 10.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 10.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 11.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 11.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 11.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 11.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 11.50000 -0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 11.50000 0.40157 4.20276
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_BODY }
+      geometry Box { size 0.17717 0.13780 3.55512 }
+    }
+  ]
+}
+Transform {
+  translation 12.00000 -0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 12.00000 -1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+Transform {
+  translation 12.00000 0.34646 4.07874
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_GOLD }
+      geometry Box { size 0.29528 0.21654 3.38976 }
+    }
+  ]
+}
+Transform {
+  translation 12.00000 1.00000 -0.55118
+  children [
+    Shape {
+      appearance Appearance { material USE MAT_TIN }
+      geometry Box { size 0.24409 0.16535 1.25984 }
+    }
+  ]
+}
+  ]
+}

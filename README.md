@@ -23,6 +23,19 @@ An original open-hardware 8-bit video game console pairing **two real through-ho
 
 ---
 
+## Modular USB-C Cartridge Reader Docks (NES & SMS)
+
+Two companion single-sided SMD desktop docks plug directly into the JES `J_ACC` USB-C Host port (or any Mac/PC as a standalone ROM & `.sav` battery-save dumper/writer). Each board uses an `RP2350B`, an `AP2171WG-7` current-limited 5 V smart cartridge power switch, and `Ioff`-isolated `SN74LVC8T245PW` 3.3 V ↔ 5 V level shifters to protect vintage CR2032 battery saves during hot-swap insertion:
+
+* **NES 72-Pin USB-C Dock (`hardware/cart_dock_nes/`, `124 × 68 mm`):** Authentic **`2.50 mm` pitch** vertical top-loading 72-pin slot, independent `PRG` + `CHR` buses (4× `SN74LVC8T245PW` + 4× `SN74AHCT574PW`), full `M2`/`CLK`/`/IRQ`/`CIRAM_A10` mirroring auto-detection for NROM, MMC1, MMC3, MMC5, VRC, and homebrew carts.
+* **SMS 50-Pin USB-C Dock (`hardware/cart_dock_sms/`, `110 × 66 mm`):** Standard **`2.54 mm` pitch** vertical top-loading 50-pin US/EU Sega Master System slot (Sullins `EBC25DRMN`/`EBC25DRMD` compatible) with zero-latch 1-to-1 bus routing through 6× `SN74LVC8T245PW`.
+
+| NES 72-Pin USB-C Dock (`124 × 68 mm`) | SMS 50-Pin USB-C Dock (`110 × 66 mm`) |
+| :---: | :---: |
+| ![NES Cart Dock](hardware/cart_dock_nes/renders/jes_nes_dock_finished_iso.png) | ![SMS Cart Dock](hardware/cart_dock_sms/renders/jes_sms_dock_finished_iso.png) |
+
+---
+
 ## Quick Start (macOS Desktop Simulator)
 
 Requirements: `clang`, `sdl2` (`brew install sdl2`), `cc65` (`brew install cc65` for `ca65`/`ld65`), and `python3`.
@@ -54,8 +67,10 @@ Drop any `.nes` or `.sms` ROMs into `sdcard/roms/` to play them directly from th
 ## Repository Structure
 
 * [docs/phase0-spec.md](docs/phase0-spec.md) — Complete hardware pinout, shared-bus arbitration, memory/port maps, and 9-bit JPU/JAPU register specification.
+* [docs/cart-docks-spec.md](docs/cart-docks-spec.md) — Hardware specification for the modular NES (72-pin) and SMS (50-pin) USB-C Cartridge Reader Docks.
 * [hardware/build_jes_phase0_pcb.py](hardware/build_jes_phase0_pcb.py) — Programmatic KiCad 10 4-layer PCB generator & Specctra `.dsn`/`.ses` Freerouting pipeline (`136 × 86 mm`, 100% routed, 0 DRC shorts/clearances).
-* [hardware/fab/pcbway/](hardware/fab/pcbway/) — Ready-to-upload PCBWay Turnkey PCBA bundle (`gerbers.zip`, `bom.csv`, `centroid_pos.csv`).
+* [hardware/cart_dock_nes/](hardware/cart_dock_nes/) & [hardware/cart_dock_sms/](hardware/cart_dock_sms/) — Modular USB-C Cartridge Reader Dock KiCad 10 boards, PCBWay Turnkey PCBA bundles, and 3D renders.
+* [hardware/fab/pcbway/](hardware/fab/pcbway/) — Ready-to-upload JES Phase 0 PCBWay Turnkey PCBA bundle (`gerbers.zip`, `bom.csv`, `centroid_pos.csv`).
 * [firmware/chipset/](firmware/chipset/) — Portable C11 chipset (`jes_chipset.c`, `cpu_65c02.c`, `cpu_z80.c`, `jes_bios_rom.h`) shared between the desktop simulator and `RP2350B` firmware.
 * [roms/](roms/) — `65C02` Boot Menu BIOS, native `.jes` games, and symbolic Z80 assembler producing `.jez`, Dual-CPU `.jes`, and `.sms` cartridges.
 * [sim/jes_sim_sdl.c](sim/jes_sim_sdl.c) — SDL2 desktop console simulator (60 Hz video, 48 kHz adaptive-queue stereo audio, USB/BT gamepads).
