@@ -17,4 +17,10 @@ sdcard/saves/
 
 # KiCad local UI state
 hardware/*.kicad_prl
+hardware/*/*.kicad_prl
 hardware/*-backups/
+
+# Blender & promo build intermediates (final renders & VHS promo MP4 are tracked)
+*.blend1
+promo/jes_1985_soundtrack.wav
+promo/textures/*.ppm

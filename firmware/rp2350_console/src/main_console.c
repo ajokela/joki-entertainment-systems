@@ -192,7 +192,7 @@ int main(void) {
 
     /* Initialize portable JES chipset + embedded 32KB W65C02S Boot Menu BIOS */
     jes_init(&g_sys, g_prg_arena, g_chr_arena);
-    jes_load_bios(&g_sys, jes_bios_rom_data, sizeof(jes_bios_rom_data));
+    jes_load_bios(&g_sys, k_jes_bios_rom, sizeof(k_jes_bios_rom));
 
     /* Launch Core 1 HSTX HDMI & ESP32 IPC engine */
     multicore_launch_core1(core1_media_and_ipc_entry);

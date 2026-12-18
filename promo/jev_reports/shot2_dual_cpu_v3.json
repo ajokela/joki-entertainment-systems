@@ -1,0 +1,108 @@
+{
+  "model": "jev-1.14.0",
+  "image": "promo/previews/shot2_dual_cpu.png",
+  "asset_name": "JES Dual-CPU Macro Showcase",
+  "passed_gate": false,
+  "summary": {
+    "gate_verdict": "REFINE",
+    "grounded_prob": 0.24,
+    "hardware_craft_score": 2.74,
+    "hardware_craft_norm": 0.685,
+    "aesthetic_1985_score": 2.63,
+    "aesthetic_1985_norm": 0.657,
+    "composition_score": 2.15,
+    "composition_norm": 0.537,
+    "has_visual_glitches_prob": 0.48,
+    "top_refinement": "improve_materials_and_leds"
+  },
+  "answers": {
+    "grounded_and_defect_free": {
+      "type": "noul",
+      "noul": 0.24
+    },
+    "hardware_craft_and_materials": {
+      "type": "score",
+      "score": 2.74,
+      "confidence": 0.54,
+      "legend": {
+        "0": "1 - Flat untextured primitives, broken shaders, or unrecognizable hardware",
+        "1": "2 - Basic plastic blocks with flat lighting or rough/unconvincing surfaces",
+        "2": "3 - Recognizable retro console & accessories with decent materials",
+        "3": "4 - Tactile, convincing 1985 consumer electronics with realistic plastics, glowing LEDs, and crisp details",
+        "4": "5 - Studio commercial product-photography realism; looks like genuine physical 1985 hardware on set"
+      },
+      "probabilities": {
+        "0": 0.01,
+        "1": 0.05,
+        "2": 0.28,
+        "3": 0.52,
+        "4": 0.14
+      }
+    },
+    "aesthetic_1985_commercial": {
+      "type": "score",
+      "score": 2.63,
+      "confidence": 0.63,
+      "legend": {
+        "0": "1 - Looks like a sterile default 3D viewport or dark unreadable scene",
+        "1": "2 - Weak staging, dull flat lighting, or uninspired framing",
+        "2": "3 - Pleasant retro setup with serviceable lighting and framing",
+        "3": "4 - Strong 1985 commercial staging, rich warm/neon lighting, compelling hero framing and CRT glow",
+        "4": "5 - Iconic 1985 Nintendo/Sega broadcast commercial cinematography; immediately evocative and exciting"
+      },
+      "probabilities": {
+        "0": 0.0,
+        "1": 0.04,
+        "2": 0.32,
+        "3": 0.6,
+        "4": 0.04
+      }
+    },
+    "composition_and_readability": {
+      "type": "score",
+      "score": 2.15,
+      "confidence": 0.52,
+      "legend": {
+        "0": "1 - Awkwardly cropped, off-center, obstructed, or unreadable",
+        "1": "2 - Cramped framing or competing clutter hiding key hardware details",
+        "2": "3 - Clear readable shot with minor framing/balance room to improve",
+        "3": "4 - Strong rule-of-thirds commercial framing; hero hardware and CRT read effortlessly",
+        "4": "5 - Magazine/broadcast-grade composition with effortless eye flow and balanced negative space for 1985 titles"
+      },
+      "probabilities": {
+        "0": 0.03,
+        "1": 0.15,
+        "2": 0.46,
+        "3": 0.35,
+        "4": 0.01
+      }
+    },
+    "gate_verdict": {
+      "type": "choice",
+      "choice": "REFINE",
+      "confidence": 0.43,
+      "probabilities": {
+        "SHIP": 0.06,
+        "REFINE": 0.62,
+        "REBUILD": 0.32
+      }
+    },
+    "top_refinement": {
+      "type": "choice",
+      "choice": "improve_materials_and_leds",
+      "confidence": 0.18,
+      "probabilities": {
+        "already_ship_ready": 0.02,
+        "improve_lighting_and_atmosphere": 0.29,
+        "improve_camera_framing": 0.09,
+        "improve_materials_and_leds": 0.32,
+        "fix_model_placement_or_scale": 0.24,
+        "add_1985_props_or_backdrop": 0.04
+      }
+    },
+    "has_visual_glitches": {
+      "type": "noul",
+      "noul": 0.48
+    }
+  }
+}
