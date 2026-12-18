@@ -1,0 +1,346 @@
+#ifndef JES_CHIPSET_H
+#define JES_CHIPSET_H
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define JES_SCREEN_W      256
+#define JES_SCREEN_H      240
+#define JES_AUDIO_RATE    48000
+#define JES_MAX_ROMS      128
+#define JES_MAX_PRG_SIZE  (2 * 1024 * 1024)
+#define JES_MAX_CHR_SIZE  (512 * 1024)
+
+/* Gamepad button bitmask ($4108/$4109 PADn_LO / PADn_HI) */
+#define JES_BTN_A         (1u << 0)
+#define JES_BTN_B         (1u << 1)
+#define JES_BTN_SELECT    (1u << 2)
+#define JES_BTN_START     (1u << 3)
+#define JES_BTN_UP        (1u << 4)
+#define JES_BTN_DOWN      (1u << 5)
+#define JES_BTN_LEFT      (1u << 6)
+#define JES_BTN_RIGHT     (1u << 7)
+#define JES_BTN_X         (1u << 8)
+#define JES_BTN_Y         (1u << 9)
+#define JES_BTN_L1        (1u << 10)
+#define JES_BTN_R1        (1u << 11)
+#define JES_BTN_L2        (1u << 12)
+#define JES_BTN_R2        (1u << 13)
+#define JES_BTN_THUMBL    (1u << 14)
+#define JES_BTN_CONNECTED (1u << 15)
+
+/* SYS_CTRL ($4101) bits */
+#define JES_SYS_TURBO_3M58 (1u << 0)
+#define JES_SYS_JPU_EN     (1u << 1)
+#define JES_SYS_JAPU_EN    (1u << 2)
+#define JES_SYS_WIDE_4_3   (1u << 3)
+
+/* JPU_CTRL ($4110) bits */
+#define JES_JPU_BG0_EN      (1u << 0)
+#define JES_JPU_BG1_EN      (1u << 1)
+#define JES_JPU_SPR_EN      (1u << 2)
+#define JES_JPU_SPR_BANK_HI (1u << 3)
+#define JES_JPU_BITMAP_MODE (1u << 6)
+
+/* Z80_CTRL ($4134 / Z80 Port $34) bits */
+#define JES_Z80_RUN         (1u << 0)
+#define JES_Z80_RAMBOOT     (1u << 1)
+#define JES_Z80_VBL_INT     (1u << 2)
+#define JES_Z80_ACTIVE      (1u << 7)
+
+/* ROM Directory entry flags ($6000 table for Boot Menu BIOS) */
+#define JES_DIR_NATIVE      (1u << 0)
+#define JES_DIR_HAS_SAV     (1u << 1)
+#define JES_DIR_Z80_SOLO    (1u << 2)
+#define JES_DIR_DUAL_CPU    (1u << 3)
+#define JES_DIR_SMS         (1u << 4)
+
+/* Active CPU bus arbitration modes */
+typedef enum {
+    JES_CPU_MODE_6502_SOLO = 0,
+    JES_CPU_MODE_Z80_SOLO  = 1,
+    JES_CPU_MODE_DUAL_COOP = 2,
+    JES_CPU_MODE_SMS       = 3   /* Sega Master System (Z84C00 @ 3.58MHz + VDP + SN76489) */
+} jes_cpu_mode_t;
+
+/* Nametable mirroring modes */
+typedef enum {
+    JES_MIRROR_HORIZONTAL = 0,
+    JES_MIRROR_VERTICAL   = 1,
+    JES_MIRROR_SINGLE0    = 2,
+    JES_MIRROR_SINGLE1    = 3,
+    JES_MIRROR_FOUR       = 4
+} jes_mirror_t;
+
+/* 64-byte ROM directory record exposed in $6000-$7FFF WRAM for the 65C02 Boot BIOS */
+typedef struct {
+    uint8_t flags;       /* bit0: 1=.jes native, 0=.nes; bit1: has .sav */
+    uint8_t mapper_id;   /* iNES mapper ID (0 for native .jes) */
+    uint8_t prg_banks8k; /* PRG size in 8KB units */
+    uint8_t chr_banks8k; /* CHR size in 8KB units */
+    char    title[60];   /* Clean null-terminated display name */
+} jes_dir_entry_t;
+
+/* NES 2A03 Pulse channel state */
+typedef struct {
+    uint8_t  regs[4];
+    uint16_t timer_period;
+    uint16_t timer_val;
+    uint8_t  duty_pos;
+    uint8_t  length_cnt;
+    uint8_t  env_vol;
+    uint8_t  env_div;
+    bool     env_start;
+    uint8_t  sweep_div;
+    bool     sweep_reload;
+    bool     enabled;
+} jes_apu_pulse_t;
+
+/* NES 2A03 Triangle channel state */
+typedef struct {
+    uint8_t  regs[4];
+    uint16_t timer_period;
+    uint16_t timer_val;
+    uint8_t  seq_pos;
+    uint8_t  length_cnt;
+    uint8_t  linear_cnt;
+    bool     linear_reload;
+    bool     enabled;
+} jes_apu_tri_t;
+
+/* NES 2A03 Noise channel state */
+typedef struct {
+    uint8_t  regs[4];
+    uint16_t timer_period;
+    uint16_t timer_val;
+    uint16_t lfsr;
+    uint8_t  length_cnt;
+    uint8_t  env_vol;
+    uint8_t  env_div;
+    bool     env_start;
+    bool     enabled;
+} jes_apu_noise_t;
+
+/* NES 2A03 DMC channel state */
+typedef struct {
+    uint8_t  regs[4];
+    uint16_t timer_period;
+    uint16_t timer_val;
+    uint16_t sample_addr;
+    uint16_t sample_len;
+    uint16_t cur_addr;
+    uint16_t bytes_left;
+    uint8_t  shift_reg;
+    uint8_t  bits_left;
+    uint8_t  output_level;
+    bool     silence;
+    bool     enabled;
+} jes_apu_dmc_t;
+
+/* JES Native Wavetable / PCM channel state ($4140 + ch*8) */
+typedef struct {
+    uint8_t  regs[8];
+    uint32_t phase_acc;   /* 16.16 fixed-point phase / sample index */
+    bool     playing;
+} jes_japu_chan_t;
+
+typedef struct jes_system jes_system_t;
+
+/* Host callback when 65C02 Boot BIOS writes $4130 = $02 to launch a selected ROM */
+typedef void (*jes_launch_cb_t)(jes_system_t *sys, uint8_t rom_index, void *user_data);
+
+struct jes_system {
+    /* Operating Mode & Unlock State */
+    bool     native_unlocked;
+    uint8_t  unlock_stage;
+    uint8_t  sys_ctrl;
+    uint8_t  irq_status;
+    uint8_t  irq_enable;
+
+    /* CPU Interrupt Lines (driven onto physical W65C02S /NMI and /IRQ pins) */
+    bool     nmi_pending;
+    uint8_t  nmi_delay;           /* 2-instruction 2C02->2A03 /NMI edge sync pipeline */
+    bool     irq_line_low;
+    uint16_t dma_stall_cycles;
+
+    /* Memory Subsystems */
+    uint8_t  low_ram[8192];       /* 65C02 $0000-$1FFF (2KB mirrored in NES, 8KB linear in JES) */
+    uint8_t  z80_ram[8192];       /* Z80 $C000-$DFFF dedicated 8KB local fast RAM */
+    uint8_t  wram[65536];         /* 8 x 8KB Shared Dual-CPU WRAM (65C02 $6000 / Z80 $E000) */
+    uint8_t *prg_rom;             /* Backing store for PRG-ROM (up to 2MB) */
+    uint32_t prg_rom_size;
+    uint8_t *chr_mem;             /* Backing store for NES CHR-ROM/CHR-RAM */
+    uint32_t chr_mem_size;
+    bool     chr_is_ram;
+
+    /* JES Native 9-Bit JPU Video Memory */
+    uint8_t  jpu_vram[65536];     /* 64KB dedicated JPU 4bpp tiles + BG0/BG1 tilemaps */
+    uint16_t jpu_pal[256];        /* 256 x 16-bit $0RGB 9-bit palette words */
+    uint8_t  jpu_oam[512];        /* 128 sprites (first 256B shared with NES OAM) */
+
+    /* NES 2C02 Video Memory & Loopy Latches */
+    uint8_t      nes_ciram[4096]; /* 4KB Nametable VRAM */
+    uint8_t      nes_pal[32];     /* $3F00-$3F1F NES 6-bit color indices */
+    jes_mirror_t mirror_mode;
+    uint8_t      ppu_ctrl;        /* $2000 */
+    uint8_t      ppu_mask;        /* $2001 */
+    uint8_t      ppu_status;      /* $2002 */
+    uint8_t      oam_addr;        /* $2003 */
+    uint16_t     ppu_v;           /* Current VRAM address (15-bit) */
+    uint16_t     ppu_t;           /* Temporary VRAM address (15-bit) */
+    uint8_t      ppu_x;           /* Fine X scroll (3-bit) */
+    bool         ppu_w;           /* Write toggle latch */
+    uint8_t      ppu_read_buf;    /* $2007 delayed read buffer */
+
+    /* JPU Native Registers */
+    uint16_t jpu_vaddr;
+    uint8_t  jpu_paddr;
+    bool     jpu_pbyte_hi;
+    uint8_t  jpu_pload_lo;
+    uint8_t  jpu_ctrl;
+    uint16_t jpu_scanline;
+    uint8_t  jpu_irq_line;
+    uint16_t bg0_scroll_x, bg0_scroll_y;
+    uint16_t bg1_scroll_x, bg1_scroll_y;
+    uint16_t dma_src, dma_dst, dma_len;
+
+    /* JES Native, Dual-CPU & iNES Mapper State */
+    jes_cpu_mode_t cpu_mode;
+    bool     is_jes_rom;
+    uint8_t  z80_ctrl;            /* $4134 / Z80 Port $34 */
+    uint8_t  z80_bank;            /* $4135 / Z80 Port $35: 8KB PRG bank at Z80 $0000-$1FFF */
+    uint8_t  z80_wt_idx;          /* Z80 Port $88/$89 wavetable stream index */
+    bool     z80_bus_active;      /* true while Z84C00 owns the shared bus */
+    bool     z80_int_pending;     /* Z80 maskable ~INT pending ($0038 / IM 2) */
+    bool     z80_nmi_pending;     /* Z80 non-maskable ~NMI pending ($0066) */
+    bool     z80_reset_req;       /* Z80 ~RESET pulse requested */
+    uint8_t  mailbox[8];          /* $4138-$413F / Z80 Ports $38-$3F Dual-CPU IPC mailbox */
+    uint8_t  mapper_id;
+    uint8_t  bank_wram;
+    uint8_t  bank_prg[4];         /* 4 x 8KB PRG windows ($8000, $A000, $C000, $E000) */
+    uint16_t bank_chr_1k[8];      /* 8 x 1KB NES CHR windows ($0000-$1FFF) */
+
+    /* MMC1 State */
+    uint8_t  mmc1_shift;
+    uint8_t  mmc1_count;
+    uint8_t  mmc1_ctrl;
+    uint8_t  mmc1_chr0;
+    uint8_t  mmc1_chr1;
+    uint8_t  mmc1_prg;
+
+    /* MMC3 State */
+    uint8_t  mmc3_bank_sel;
+    uint8_t  mmc3_regs[8];
+    uint8_t  mmc3_irq_latch;
+    uint8_t  mmc3_irq_cnt;
+    bool     mmc3_irq_reload;
+    bool     mmc3_irq_en;
+    bool     mmc3_irq_pending;
+
+    /* Controllers (4 Bluetooth Gamepads) */
+    uint16_t pad_buttons[4];
+    uint16_t pad_shift[4];
+    bool     pad_strobe;
+
+    /* BIOS Launcher Mailbox ($4130-$4132) */
+    uint8_t         bios_arg;
+    uint8_t         bios_rom_count;
+    jes_dir_entry_t rom_dir[JES_MAX_ROMS];
+    jes_launch_cb_t launch_cb;
+    void           *launch_user_data;
+
+    /* Audio: NES 2A03 + JES 6-Channel Stereo Wavetable/PCM */
+    jes_apu_pulse_t pulse[2];
+    jes_apu_tri_t   tri;
+    jes_apu_noise_t noise;
+    jes_apu_dmc_t   dmc;
+    uint8_t         apu_frame_mode;
+    bool            apu_frame_irq_inhibit;
+    bool            apu_frame_irq;
+    uint32_t        apu_cycle_acc;
+
+    /* JES Native Wavetable / PCM & TI SN76489 PSG (SMS Audio) */
+    jes_japu_chan_t japu_ch[6];
+    int8_t          japu_wavetables[4][32]; /* $4180-$41FE (last byte $41FF is unlock) */
+
+    /* Sega Master System (315-5124 VDP + Sega Mapper + SN76489 PSG) */
+    /* Note: 16KB SMS VRAM aliases jpu_vram[0..16383] & 8KB SMS RAM aliases z80_ram[0..8191]! */
+    uint8_t  sms_cram[32];        /* 32 x 6-bit 00BBGGRR CRAM palette (16 BG + 16 SPR) */
+    uint8_t  sms_vdp_reg[16];     /* VDP Registers R0..R10 */
+    uint16_t sms_vdp_addr;        /* 14-bit VRAM/CRAM address pointer */
+    uint8_t  sms_vdp_code;        /* Command code bits [7:6] */
+    uint8_t  sms_vdp_latch_lo;    /* First byte of 2-byte $BF control write */
+    bool     sms_vdp_latch;       /* Control write toggle */
+    uint8_t  sms_vdp_read_buf;    /* Delayed VRAM read buffer ($BE) */
+    uint8_t  sms_vdp_status;      /* [7] Frame IRQ, [6] Overflow, [5] Collision */
+    uint8_t  sms_vscroll_latch;   /* R9 vertical scroll latched at start of frame */
+    uint8_t  sms_line_cnt;        /* R10 scanline IRQ down-counter */
+    bool     sms_line_irq;        /* Line IRQ pending flag */
+    uint8_t  sms_slot[3];         /* Sega Mapper 16KB ROM banks ($0000, $4000, $8000) */
+    uint8_t  sms_ram_ctrl;        /* $FFFC cart SRAM enable/bank control */
+    uint8_t  sms_io_ctrl;         /* $3F nationalization / TH pin direction & level */
+    bool     sms_prev_pause;      /* Rising-edge detector for SMS Pause -> Z80 /NMI */
+
+    /* TI SN76489 PSG (3 Square Tone + 1 LFSR Noise) */
+    uint16_t psg_tone[4];         /* 10-bit period registers (ch 3 = noise ctrl) */
+    uint16_t psg_cnt[4];          /* Down-counters */
+    uint8_t  psg_vol[4];          /* 4-bit attenuation (0=max, 15=silent) */
+    int8_t   psg_out[4];          /* Current square/noise polarity (-1/+1) */
+    uint16_t psg_lfsr;            /* 16-bit SMS noise LFSR (taps 0 & 3) */
+    uint8_t  psg_latched_ch;      /* 0..3 */
+    bool     psg_latched_vol;     /* true=volume, false=tone/noise */
+
+    /* Master Audio Output DC-Blocker & Warm Anti-Aliasing Filter State */
+    int32_t  aud_hp_x_l, aud_hp_y_l;
+    int32_t  aud_hp_x_r, aud_hp_y_r;
+    int32_t  aud_lp_l,   aud_lp_r;
+};
+
+/* Lifecycle & ROM Loading */
+void jes_init(jes_system_t *sys, uint8_t *prg_arena, uint8_t *chr_arena);
+void jes_reset(jes_system_t *sys, bool cold_boot);
+bool jes_load_rom_image(jes_system_t *sys, const uint8_t *data, size_t size);
+bool jes_load_sms_rom(jes_system_t *sys, const uint8_t *data, size_t size);
+void jes_load_bios(jes_system_t *sys, const uint8_t *bios_32k, size_t size);
+void jes_populate_rom_dir_wram(jes_system_t *sys, uint8_t page64);
+
+/* 6502 Bus Interface (called by Core 0 PIO/SIO loop on RP2350B, or software 65C02 in sim) */
+uint8_t jes_bus_read(jes_system_t *sys, uint16_t addr, bool is_opcode_fetch);
+void    jes_bus_write(jes_system_t *sys, uint16_t addr, uint8_t val);
+
+/* Z80 Shared-Bus Memory & ~IORQ Port Interface */
+uint8_t jes_z80_mem_read(jes_system_t *sys, uint16_t addr);
+void    jes_z80_mem_write(jes_system_t *sys, uint16_t addr, uint8_t val);
+uint8_t jes_z80_io_read(jes_system_t *sys, uint16_t port);
+void    jes_z80_io_write(jes_system_t *sys, uint16_t port, uint8_t val);
+
+/* Video Scanline Pipeline (called by Core 1 on RP2350B, or SDL2 frame loop in sim) */
+void jes_begin_frame(jes_system_t *sys);
+void jes_render_scanline(jes_system_t *sys, uint16_t y, uint32_t *argb_out_256);
+void jes_end_scanline(jes_system_t *sys, uint16_t y);
+
+/* Audio Pipeline (48 kHz 16-bit Stereo Interleaved L, R) */
+void jes_audio_tick_cpu_cycles(jes_system_t *sys, uint32_t cpu_cycles, bool turbo_3m58);
+void jes_audio_render_samples(jes_system_t *sys, int16_t *stereo_lr_out, size_t frames, bool turbo_3m58);
+
+/* Color utility: 9-bit $0RGB -> 32-bit ARGB8888 */
+static inline uint32_t jes_rgb333_to_argb(uint16_t rgb333) {
+    uint32_t r3 = (rgb333 >> 8) & 0x7u;
+    uint32_t g3 = (rgb333 >> 4) & 0x7u;
+    uint32_t b3 = (rgb333 >> 0) & 0x7u;
+    uint32_t r8 = (r3 << 5) | (r3 << 2) | (r3 >> 1);
+    uint32_t g8 = (g3 << 5) | (g3 << 2) | (g3 >> 1);
+    uint32_t b8 = (b3 << 5) | (b3 << 2) | (b3 >> 1);
+    return 0xFF000000u | (r8 << 16) | (g8 << 8) | b8;
+}
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* JES_CHIPSET_H */

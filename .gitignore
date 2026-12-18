@@ -1,0 +1,20 @@
+# Build artifacts & simulator binary
+sim/jes_sim
+*.o
+__pycache__/
+*.pyc
+.DS_Store
+
+# Generated intermediate assembler outputs (rebuilt by `make roms`)
+roms/bios/
+roms/dual_coop/
+roms/neon_horizon/
+roms/palette_lab/
+
+# Third-party commercial/external ROMs & local save files
+sdcard/roms/*.nes
+sdcard/saves/
+
+# KiCad local UI state
+hardware/*.kicad_prl
+hardware/*-backups/

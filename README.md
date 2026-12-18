@@ -1,0 +1,59 @@
+# Joki Entertainment System (JES) — Phase 0 Dual-CPU 8-Bit Console
+
+An original open-hardware 8-bit video game console pairing **two real through-hole static-CMOS 8-bit processors**—a **WDC `W65C02S`** (`U1A`) and a **Zilog `Z84C00` CMOS Z80** (`U1B`)—on a shared pure-3.3 V bus arbitrated by a **Raspberry Pi `RP2350B`** (`QFN-80`) and an **`ESP32-WROOM-32E`** wireless controller & microSD co-processor.
+
+![JES Phase 0 Dual-CPU Motherboard Isometric Render](hardware/renders/jes_phase0_finished_iso.png)
+
+## Key Capabilities
+
+* **Four Hardware Silicon Modes (Zero Rewiring):**
+  1. **NES Compatibility (`.nes`):** `W65C02S` @ `1.79 MHz` + Ricoh 2C02 PPU + 2A03 5-channel APU + Mappers `0, 1 (MMC1), 2 (UxROM), 3 (CNROM), 4 (MMC3), 7 (AxROM)`.
+  2. **JES Native 9-Bit Color (`.jes`):** `W65C02S` @ `3.58 MHz` + **9-bit `RGB333` JPU (512 master colors, 256 simultaneous, 4bpp tiles, dual `64×64` parallax layers, 128 sprites / 32 per scanline, hardware DMA)** + 6-channel stereo wavetable/PCM JAPU.
+  3. **Sega Master System (`.sms`) & Z80 9-Bit (`.jez`):** `Z84C00` Z80 solo (`W65C02S` tri-stated via `BE=0`) at `3.58 MHz` (`315-5124` Mode 4 VDP + `SN76489` PSG + Sega Mapper) or `4.00 MHz` native 9-bit JPU (`OTIR` streaming).
+  4. **Asymmetric Dual-CPU Co-Op (`.jes` with `FLAGS[3]=1`):** Both `W65C02S` (`3.58 MHz`) and `Z84C00` (`4.00 MHz`) execute every scanline via static-CMOS time-sliced bus handoff, sharing 8 KB Dual-CPU WRAM (`65C02 $6000` ↔ `Z80 $E000`) and an 8-byte hardware mailbox (`$4138–$413F` ↔ Z80 ports `$38–$3F`).
+* **HDMI Video & Digital Audio:** `640×480p60` CEA-861 + `48 kHz` 16-bit stereo LPCM over `RP2350B` `HSTX` straight-line differential pairs.
+* **Bluetooth Controllers & microSD Boot Menu:** `ESP32-WROOM-32E` (Bluepad32 BT Classic + BLE for up to 4 players) + microSD cartridge browser running on the `W65C02S` Boot BIOS.
+* **PCBWay Turnkey PCBA + Hand-Soldered Twin CPUs:** Single-sided top-only SMD pick-and-place (`RP2350B`, `ESP32`, `16 MB` Flash, `8 MB` PSRAM, USB-C, HDMI, microSD, `SN74LVC1G08`/`1G32` Z80 refresh filter); user hand-solders only the two DIP-40 sockets (`U1A` & `U1B`).
+
+| Populated Console (Top) | PCBWay PCBA As-Delivered (`DNP` Sockets) |
+| :---: | :---: |
+| ![Top View](hardware/renders/jes_phase0_finished_top.png) | ![As Delivered](hardware/renders/jes_phase0_pcba_as_delivered.png) |
+
+---
+
+## Quick Start (macOS Desktop Simulator)
+
+Requirements: `clang`, `sdl2` (`brew install sdl2`), `cc65` (`brew install cc65` for `ca65`/`ld65`), and `python3`.
+
+```bash
+make run
+```
+
+This builds the 32 KB `65C02` Boot Menu BIOS and all bundled original cartridges into `sdcard/roms/`, compiles the portable C chipset + SDL2 console simulator (`sim/jes_sim`), and boots straight into the microSD ROM selector:
+
+* **`[JES] 512-Color Spectrum Lab`** — Interactive 512-color `RGB333` & JAPU synth explorer (`W65C02S`).
+* **`[DUO] Dual-CPU 6502+Z80 Co-Op`** — Both CPUs running live every scanline (`Z80` real-time wavetable synth + `OTIR` upload, `65C02` 32-sprite oscilloscope & VU meters; press `Z`/`Enter` to fire a hardware `65C02 → Z80 /NMI`).
+* **`[JES] Neon Horizon 512`** — Playable 9-bit dual-parallax starfighter shooter (`W65C02S`).
+* **`[SMS] SMS Emerald Hill Runner`** — Authentic 32 KB `TMR SEGA` Sega Master System cartridge (`Z84C00` @ `3.58 MHz` + `315-5124` Mode 4 VDP + `SN76489` PSG).
+* **`[Z80] Z80 Star Swarm 9-Bit`** — Pure `Z84C00` @ `4.00 MHz` 9-bit `RGB333` arcade shooter (`OTIR` palettes & OAM DMA).
+
+Drop any `.nes` or `.sms` ROMs into `sdcard/roms/` to play them directly from the Boot Menu.
+
+### Simulator Controls
+* **D-Pad:** Arrow Keys (or any USB / Bluetooth game controller)
+* **A / B:** `Z` (or `Enter`) / `X` (or `Right Shift`)
+* **Select / Start (SMS Pause):** `Backspace` / `Space`
+* **System Menu:** `Esc`, `Tab`, or Controller `Home/Guide`
+* **Mute Audio:** `M`
+* **Hardware Reset to Boot Menu:** `Cmd+R`, `F12`, `A+B+Select+Start`, or hold `Select+Start` (0.75 s)
+
+---
+
+## Repository Structure
+
+* [docs/phase0-spec.md](docs/phase0-spec.md) — Complete hardware pinout, shared-bus arbitration, memory/port maps, and 9-bit JPU/JAPU register specification.
+* [hardware/build_jes_phase0_pcb.py](hardware/build_jes_phase0_pcb.py) — Programmatic KiCad 10 4-layer PCB generator & Specctra `.dsn`/`.ses` Freerouting pipeline (`136 × 86 mm`, 100% routed, 0 DRC shorts/clearances).
+* [hardware/fab/pcbway/](hardware/fab/pcbway/) — Ready-to-upload PCBWay Turnkey PCBA bundle (`gerbers.zip`, `bom.csv`, `centroid_pos.csv`).
+* [firmware/chipset/](firmware/chipset/) — Portable C11 chipset (`jes_chipset.c`, `cpu_65c02.c`, `cpu_z80.c`, `jes_bios_rom.h`) shared between the desktop simulator and `RP2350B` firmware.
+* [roms/](roms/) — `65C02` Boot Menu BIOS, native `.jes` games, and symbolic Z80 assembler producing `.jez`, Dual-CPU `.jes`, and `.sms` cartridges.
+* [sim/jes_sim_sdl.c](sim/jes_sim_sdl.c) — SDL2 desktop console simulator (60 Hz video, 48 kHz adaptive-queue stereo audio, USB/BT gamepads).
