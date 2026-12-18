@@ -1,8 +1,8 @@
 # Joki Entertainment Systems (JES) — Phase 0 Dual-CPU Specification
 
-**Status:** Draft v0.3 — Dual-8-Bit Bay Edition (`W65C02S` + `Z84C00` CMOS Z80)  
-**Target Hardware:** JES Phase 0 Single-Board Development Console  
-**Assembly Model:** PCBWay Turnkey SMT Pick-and-Place (all SMD ICs, memory, logic, power, connectors) + User Hand-Soldered Twin Through-Hole CPUs (`U1A: W65C02S` & `U1B: Z84C00`, DIP-40)
+**Status:** Draft v0.4 — Dual-8-Bit Bay + USB-C Host Accessories Bus Edition (`W65C02S` + `Z84C00` + `J_ACC` Host)  
+**Target Hardware:** JES Phase 0 Single-Board Development Console (`136 × 86 mm`, 4-Layer)  
+**Assembly Model:** PCBWay Turnkey SMT Pick-and-Place (all SMD ICs, memory, logic, power, USB-C Host & HDMI connectors) + User Hand-Soldered Twin Through-Hole CPUs (`U1A: W65C02S` & `U1B: Z84C00`, DIP-40)
 
 ---
 
@@ -12,12 +12,14 @@ The **Joki Entertainment System (JES)** is a dual-processor 8-bit video game con
 
 1. **Twin Real 8-Bit Silicon Bays (`W65C02S` + `Z80`):** Two side-by-side DIP-40 sockets sit on a shared 3.3 V address (`A0..A15`) and data (`D0..D7`) bus arbitrated in hardware by `RP2350B` via `6502 BE` and `Z80 ~BUSREQ` (zero 5 V↔3.3 V level-shifters). Because both CMOS CPUs support static `0 Hz` clock halting, `RP2350B` can run:
    * **Mode 0 — `65C02` Solo:** Strict **1.789773 MHz** NES compatibility (`.nes`) or **3.579545 MHz** 9-bit JES Native games (`.jes`).
-   * **Mode 1 — `Z80` Solo:** Pure **4.000 MHz** native Z80 9-bit games (`.jez`) using Z80 block-I/O (`OTIR`/`LDIR`) to drive the JPU and JAPU.
+   * **Mode 1 — `Z80` Solo (`.jez` & Sega Master System `.sms`):** Pure **4.000 MHz** native Z80 9-bit games (`.jez`) using Z80 block-I/O (`OTIR`/`LDIR`), OR authentic **3.579545 MHz** **Sega Master System (`.sms`)** compatibility (`315-5124` Mode 4 VDP, `SN76489` 4-channel PSG, Sega Mapper `$FFFC–$FFFF`, and Pause `/NMI`).
    * **Mode 2 — Asymmetric Dual-CPU (`65C02 + Z80` Co-Op):** Both processors execute every scanline via static-CMOS time-division multiplexing—`W65C02S` runs main game logic & 9-bit JPU video at **3.58 MHz** while `Z84C00` runs real Z80 audio synth / physics coprocessor code at **4.00 MHz**, exchanging data through **8 KB Shared WRAM** and an **8-byte Hardware Mailbox (`$4138–$413F`)**.
-2. **NES Backward Compatibility:** Boots unmodified `.nes` ROMs (NROM, UxROM, CNROM, MMC1, MMC3, AxROM) from microSD at **1.789773 MHz** with Ricoh 2C02 PPU and 2A03 5-channel APU behavior.
-3. **JES Native 9-Bit Color & 11-Channel Audio:** Exposes **9-bit `RGB333` color (512 master colors, 256 simultaneous on-screen colors, 4bpp tiles, dual `64×64` parallax tilemaps, 128 sprites / 32 per scanline)**, hardware VRAM/OAM/Palette DMA, and **6 stereo wavetable/PCM audio channels** mixed alongside the 5-channel 2A03 APU.
+2. **NES & Sega Master System Backward Compatibility:** Boots unmodified `.nes` ROMs (Mappers `0, 1, 2, 3, 4, 7`) on `W65C02S` (`1.79 MHz`) and unmodified `.sms` ROMs (`TMR SEGA` / Sega Mapper) on `Z84C00` (`3.58 MHz`) from microSD or via an external Smart Cartridge Reader Dock on `J_ACC`.
+3. **JES Native 9-Bit Color & 11-Channel Audio:** Exposes **9-bit `RGB333` color (512 master colors, 256 simultaneous on-screen colors, 4bpp tiles, dual `64×64` parallax tilemaps, 128 sprites / 32 per scanline)**, hardware VRAM/OAM/Palette DMA, and **6 stereo wavetable/PCM audio channels** mixed alongside the 5-channel 2A03 APU (plus `SN76489` PSG in SMS mode).
 4. **HDMI Video & Digital Audio:** Single HDMI Type-A connection carrying **640×480p60 CEA-861 video** (2× integer-scaled 256×240) and **48 kHz 16-bit stereo LPCM audio** via `RP2350B` `HSTX` hardware TMDS + TERC4 Data Island DMA.
-5. **Bluetooth Wireless Controllers & microSD Media:** Onboard **`ESP32-WROOM-32E`** running **Bluepad32** supports both **Bluetooth Classic (BR/EDR)** and **BLE** controllers (Switch Pro, Joy-Cons, PS4 DualShock 4, PS5 DualSense, Xbox Wireless, 8BitDo) for up to 4 players and manages the microSD slot (`.nes` / `.jes` / `.jez` ROMs + `.sav` persistence).
+5. **Bluetooth Wireless Controllers, microSD Media & USB-C Host Accessories Bus (`J_ACC`):**
+   * Onboard **`ESP32-WROOM-32E`** running **Bluepad32** supports both **Bluetooth Classic (BR/EDR)** and **BLE** controllers for up to 4 players and manages the microSD slot (`.nes` / `.sms` / `.jes` / `.jez`).
+   * Dedicated **USB 2.0 Host Accessories Type-C Port (`J_ACC`)** driven by `RP2350B` **`PIO-USB`** (`GPIO20/21`) with an **`AP2171WG-7`** current-limited 5 V host power switch (`1 A` limit + hardware `/FAULT` sensing via `U10: MCP23S17`) supports wired USB-C gamepads, arcade sticks, USB keyboards (Z80 CP/M / BASIC), original NES/SMS controller adapters, and a **Smart NES (72-pin) / SMS (50-pin) Cartridge Reader Dock**.
 
 ```
      +-----------------------------------+   +-----------------------------------+
@@ -159,16 +161,30 @@ All physical pin numbers below are cross-checked against **KiCad 10.0.5** (`CPU:
 | `GPIO10` | `8` | `SIO`/`PIO0` | `BUS_RW_N` | Shared Read (`1`) / Write (`0`) (`65C02 RWB` + `Z80 ~WR`) |
 | `GPIO11` | `9` | `SIO`/`PIO0` | `CPU_SYNC` | `W65C02S` `SYNC` Opcode Fetch indicator |
 | `GPIO12..19` | `11..14, 16..19` | `F0: HSTX` | `HSTX_*` | `8 × 270 Ω` straight-line zero-via HDMI TMDS video + 48 kHz audio |
-| `GPIO20` | `20` | `SIO` | `CPU_RESB` | Shared active-low CPU Reset (`W65C02S` + `Z84C00`) |
-| `GPIO21` | `21` | `SIO` (OD) | `CPU_NMIB` | Shared open-drain `/NMI` (asserted during active CPU's slice) |
-| `GPIO22` | `22` | `SIO` (OD) | `CPU_IRQB` | Shared open-drain `/IRQ` / `~INT` |
-| `GPIO23` | `23` | `SIO` | `BE_6502` | `W65C02S` Bus Enable (`1`=`65C02` owns bus, `0`=tri-stated; `10 kΩ` PD) |
+| `GPIO20` | `20` | `PIO2: USB-H` | `USB_HOST_DP` | `27 Ω` → `U12` ESD → `J_ACC` USB-C Host Accessories `D+` (adjacent pair!) |
+| `GPIO21` | `21` | `PIO2: USB-H` | `USB_HOST_DM` | `27 Ω` → `U12` ESD → `J_ACC` USB-C Host Accessories `D-` (adjacent pair!) |
+| `GPIO22` | `22` | `SIO` (OD) | `CPU_IRQB` | Shared open-drain `/IRQ` / SMS `~INT` (`3.3 kΩ` pull-up) |
+| `GPIO23` | `23` | `SIO` (OD) | `CPU_NMIB` | Shared open-drain `/NMI` / SMS Pause (`3.3 kΩ` pull-up) |
 | `GPIO24` | `25` | `PIO1` | `Z80_CLK_SRC` | `Z84C00` `CLK` Driver (`33 Ω` series to `U1B` Pin 6) |
-| `GPIO25` | `26` | `SIO` | `Z80_BUSRQ_N` | `Z84C00` `~BUSREQ` (`1`=`Z80` owns bus, `0`=tri-stated; `10 kΩ` PD) |
-| `GPIO26..29` | `27, 28, 36, 37` | `F1: SPI1` | `IPC_SPI_*` | 24 MHz SPI Master link (`SCK, MOSI, MISO, CSn`) to `U3` (`ESP32`) |
+| `GPIO25` | `26` | `SIO` | `EXP_CS_N` | SPI1 Chip Select for `U10` (`MCP23S17-E/SS`, `10 kΩ` pull-up) |
+| `GPIO26..29` | `27, 28, 36, 37` | `F1: SPI1` | `IPC_SPI_*` | Shared 24/10 MHz SPI1 (`SCK, MOSI, MISO` → `U3` ESP32 + `U10` MCP23S17; `CSN` → `U3`) |
 | `GPIO30` | `38` | `SIO`/`PIO1` | `Z80_MREQ_QUAL_N` | Refresh-filtered Z80 Memory Request from `U9` (`~MREQ | (~RD & ~WR)`) |
 | `GPIO31` | `39` | `SIO`/`PIO1` | `Z80_IORQ_N` | Z80 I/O Request (`U1B` Pin 20 `~IORQ`, `10 kΩ` pull-up) |
 | `GPIO32..47` | `40, 42..49, 52..58` | `SIO`/`PIO` | `CPU_A0..A15` | Shared 16-bit Address Bus (`(uint16_t)sio_hw->gpio_hi_in` single-cycle read!) |
+
+### 3.3b `U10` (`MCP23S17-E/SS`), `U11` (`AP2171WG-7`), & `J_ACC` USB-C Host Accessories Port
+* **`U10` (`MCP23S17-E/SS`, `SSOP-28`, Hardware POR Hi-Z Safety):** Shares `SPI1` (`SCK, MOSI, MISO`) with `~CS = EXP_CS_N (GPIO25)` and `~RESET = RP_RUN` (`A0=A1=A2=GND`, address `0x40`). Guarantees all outputs start Hi-Z on power-on/reset so external `10 kΩ` pull-downs lock `CPU_RESB=0`, `BE_6502=0`, `Z80_BUSRQ_N=0`, and `ACC_VBUS_EN=0` until `RP2350B` firmware arbitrates:
+  * `GPA0` (Pin 21): `CPU_RESB` (`10 kΩ` pull-down → both CPUs held safely in reset at power-on)
+  * `GPA1` (Pin 22): `BE_6502` (`10 kΩ` pull-down → `W65C02S` bus tri-stated at power-on)
+  * `GPA2` (Pin 23): `Z80_BUSRQ_N` (`10 kΩ` pull-down → `Z84C00` bus tri-stated at power-on)
+  * `GPA3` (Pin 24): `ACC_VBUS_EN` (`10 kΩ` pull-down → `U11 AP2171` 5 V Host VBUS off until enabled)
+  * `GPA4` (Pin 25): `LED_6502_DRV` → `1 kΩ` → `D3` Amber `65C02` Active LED
+  * `GPA5` (Pin 26): `LED_Z80_DRV` → `1 kΩ` → `D4` Cyan `Z80` Active LED
+  * `GPA6` (Pin 27): `LED_ACC_DRV` → `1 kΩ` → `D5` Green `USB-H` Accessory Active LED
+  * `GPA7` (Pin 28): `ACC_FAULT_N` (Input from `U11 AP2171` Pin 3 `~FLG` + `10 kΩ` pull-up for live overcurrent sensing)
+* **`J_ACC` (`GCT USB4105-GF-A`) + `U11` (`AP2171WG-7`) + `U12` (`USBLC6-2SC6`):**
+  * True standards-compliant **USB 2.0 Host Type-C port**: `56 kΩ` `Rp` pull-ups on `CC1`/`CC2` to `+5V_ACC` advertise standard `5 V / 500 mA` USB Host power; `U11` provides 1 A current-limiting, thermal shutdown, reverse-current protection, and `22 µF + 100 nF` host output capacitance; `27 Ω` series resistors + `U12` protect `RP2350B` `PIO-USB` (`GPIO20/21`).
+  * Supports wired USB gamepads, arcade sticks, USB keyboards (Z80 CP/M / BASIC), original NES/SMS controller adapters, and an external **Smart NES (72-pin) / SMS (50-pin) Cartridge Reader Dock** (which dumps PRG/CHR/SRAM over USB-CDC into `RP2350B`'s 8 MB PSRAM in `<0.3 s` for execution on the physical `W65C02S` / `Z84C00` silicon).
 
 ---
 
@@ -285,7 +301,10 @@ Both native formats share the exact same 16-byte header structure:
 | `U4` | Winbond `W25Q128JVSIQ` (16 MB NOR Flash) | `SOIC-8` (208 mil) | Fab SMT (Top) | Firmware + Dual-CPU Boot Menu BIOS |
 | `U5` | AP Memory `APS6404L-3SQR-ZR` (8 MB QSPI PSRAM) | `SOIC-8` (150 mil) | Fab SMT (Top) | Large ROM cartridge staging |
 | `U6` | Diodes Inc. `AP63203WU-7` (3.3 V 2 A Sync Buck) | `TSOT-23-6` | Fab SMT (Top) | `5 V` USB-C → `+3V3` main rail |
-| `U7` | ST `USBLC6-2SC6` | `SOT-23-6` | Fab SMT (Top) | USB-C ESD protection |
+| `U7, U12` | ST `USBLC6-2SC6` (×2) | `SOT-23-6` | Fab SMT (Top) | ESD protection for `J_USB` & `J_ACC` USB-C Host |
 | `U8, U9` | TI `SN74LVC1G08DBVR` & `SN74LVC1G32DBVR` | `SOT-23-5` | Fab SMT (Top) | Hardware Z80 DRAM-refresh filter |
-| `J_HDMI, J_USB, J_SD` | HDMI Type-A, USB-C 16P, microSD Push-Push | SMD Top-Mount | Fab SMT (Top) | All fine-pitch connectors fab-soldered |
+| `U10` | Microchip `MCP23S17-E/SS` | `SSOP-28` | Fab SMT (Top) | 16-bit SPI control expander (Reset/BE/BUSRQ/VBUS/LEDs/Fault) |
+| `U11` | Diodes Inc. `AP2171WG-7` | `SOT-23-5` | Fab SMT (Top) | 5 V 1 A current-limited USB-C Host VBUS power switch |
+| `J_HDMI, J_USB, J_ACC, J_SD` | HDMI Type-A, 2× USB-C 16P (`USB4105`), microSD Push-Push | SMD Top-Mount | Fab SMT (Top) | All fine-pitch connectors fab-soldered |
+| `D3, D4, D5` | Amber (`65C02`), Cyan (`Z80`), Green (`USB-H`) LEDs | `0603` SMD | Fab SMT (Top) | Live CPU & accessory host activity indicators |
 | `J_DBG, J_ESP` | `1×8` Bus Probe & `1×4` ESP32 UART Headers | THT `2.54 mm` | **User (Optional `DNP`)** | Optional bring-up headers |

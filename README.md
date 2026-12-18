@@ -12,8 +12,10 @@ An original open-hardware 8-bit video game console pairing **two real through-ho
   3. **Sega Master System (`.sms`) & Z80 9-Bit (`.jez`):** `Z84C00` Z80 solo (`W65C02S` tri-stated via `BE=0`) at `3.58 MHz` (`315-5124` Mode 4 VDP + `SN76489` PSG + Sega Mapper) or `4.00 MHz` native 9-bit JPU (`OTIR` streaming).
   4. **Asymmetric Dual-CPU Co-Op (`.jes` with `FLAGS[3]=1`):** Both `W65C02S` (`3.58 MHz`) and `Z84C00` (`4.00 MHz`) execute every scanline via static-CMOS time-sliced bus handoff, sharing 8 KB Dual-CPU WRAM (`65C02 $6000` ↔ `Z80 $E000`) and an 8-byte hardware mailbox (`$4138–$413F` ↔ Z80 ports `$38–$3F`).
 * **HDMI Video & Digital Audio:** `640×480p60` CEA-861 + `48 kHz` 16-bit stereo LPCM over `RP2350B` `HSTX` straight-line differential pairs.
-* **Bluetooth Controllers & microSD Boot Menu:** `ESP32-WROOM-32E` (Bluepad32 BT Classic + BLE for up to 4 players) + microSD cartridge browser running on the `W65C02S` Boot BIOS.
-* **PCBWay Turnkey PCBA + Hand-Soldered Twin CPUs:** Single-sided top-only SMD pick-and-place (`RP2350B`, `ESP32`, `16 MB` Flash, `8 MB` PSRAM, USB-C, HDMI, microSD, `SN74LVC1G08`/`1G32` Z80 refresh filter); user hand-solders only the two DIP-40 sockets (`U1A` & `U1B`).
+* **Bluetooth Controllers, microSD Boot Menu & USB-C Host Accessories Bus (`J_ACC`):**
+  * `ESP32-WROOM-32E` (Bluepad32 BT Classic + BLE for up to 4 players) + microSD cartridge browser running on the `W65C02S` Boot BIOS.
+  * Dedicated **USB 2.0 Host Accessories Type-C Port (`J_ACC`)** via `RP2350B` `PIO-USB` (`GPIO20/21`), `AP2171WG-7` 5 V 1 A current-limited host power switch, `USBLC6-2SC6` ESD protection, and `MCP23S17-E/SS` POR-safe SPI control expander (live overcurrent sensing + `65C02`/`Z80`/`USB-H` activity LEDs)—ready for wired USB-C gamepads, arcade sticks, USB keyboards (Z80 CP/M / BASIC), original NES/SMS controller adapters, and a **Smart NES (72-pin) / SMS (50-pin) Cartridge Reader Dock**.
+* **PCBWay Turnkey PCBA + Hand-Soldered Twin CPUs:** Single-sided top-only SMD pick-and-place (`RP2350B`, `ESP32`, `16 MB` Flash, `8 MB` PSRAM, `MCP23S17`, `AP2171`, `SN74LVC1G08`/`1G32` Z80 refresh filter, 2× USB-C, HDMI, microSD); user hand-solders only the two DIP-40 sockets (`U1A` & `U1B`).
 
 | Populated Console (Top) | PCBWay PCBA As-Delivered (`DNP` Sockets) |
 | :---: | :---: |

@@ -76,14 +76,17 @@ class JESBoardBuilder:
         nc.SetViaDrill(mm(0.25))
 
         tb = b.GetTitleBlock()
-        tb.SetTitle("Joki Entertainment System (JES) - Phase 0 Dual-CPU Console (W65C02S + Z80)")
+        tb.SetTitle("Joki Entertainment System (JES) - Phase 0 Dual-CPU + USB-C Host Console")
         tb.SetCompany("Joki Entertainment Systems / tinycomputers.io")
-        tb.SetRevision("v0.3")
+        tb.SetRevision("v0.4")
         tb.SetDate("2026-12-18")
 
         for name in [
-            "GND", "+3V3", "+5V_VBUS", "+5V_HDMI", "+1V1", "VREG_LX",
+            "GND", "+3V3", "+5V_VBUS", "+5V_HDMI", "+5V_ACC", "+1V1", "VREG_LX",
             "USB_CC1", "USB_CC2", "USB_DP_CONN", "USB_DM_CONN", "USB_DP", "USB_DM",
+            "ACC_CC1", "ACC_CC2", "ACC_DP_CONN", "ACC_DM_CONN", "USB_HOST_DP", "USB_HOST_DM",
+            "ACC_VBUS_EN", "ACC_FAULT_N", "EXP_CS_N",
+            "LED_6502_DRV", "LED_6502_A", "LED_Z80_DRV", "LED_Z80_A", "LED_ACC_DRV", "LED_ACC_A",
             "BUCK_SW", "BUCK_BST",
             "XIN", "XOUT_R", "XOUT",
             "QSPI_SCLK", "QSPI_SD0", "QSPI_SD1", "QSPI_SD2", "QSPI_SD3",
@@ -313,8 +316,9 @@ class JESBoardBuilder:
         self.bind("C2", {"1": "GND", "2": "+3V3"})
 
         # Central Inter-Bay Channel (x=65.4, between U1A right pins at 59.74 and U1B left pins at 71.00)
-        self.place_fp("R4", "10k", "Resistor_SMD", "R_0603_1608Metric", 65.4, 72.0, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 SHARED RESB PU", ref_offset=(0, -1.4))
-        self.bind("R4", {"1": "CPU_RESB", "2": "+3V3"})
+        # Note: R4 pulls CPU_RESB LOW at power-on while MCP23S17 is Hi-Z -> both CPUs safely held in reset!
+        self.place_fp("R4", "10k", "Resistor_SMD", "R_0603_1608Metric", 65.4, 72.0, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 SHARED RESB PD", ref_offset=(0, -1.4))
+        self.bind("R4", {"1": "CPU_RESB", "2": "GND"})
         self.place_fp("R5", "10k", "Resistor_SMD", "R_0603_1608Metric", 65.4, 76.2, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 6502 SOB PU", ref_offset=(0, -1.4))
         self.bind("R5", {"1": "CPU_SOB", "2": "+3V3"})
         self.place_fp("R6", "33R", "Resistor_SMD", "R_0603_1608Metric", 65.4, 80.4, 0, mfg="Yageo", mpn="RC0603FR-0733RL", desc="RES 33R 1% 0603 6502 PHI2", ref_offset=(0, -1.4))
@@ -377,9 +381,9 @@ class JESBoardBuilder:
             "11": "HSTX_CKN", "12": "HSTX_CKP", "13": "HSTX_D0N", "14": "HSTX_D0P",
             "15": "+3V3",
             "16": "HSTX_D1N", "17": "HSTX_D1P", "18": "HSTX_D2N", "19": "HSTX_D2P",
-            "20": "CPU_RESB", "21": "CPU_NMIB", "22": "CPU_IRQB", "23": "BE_6502",
+            "20": "USB_HOST_DP", "21": "USB_HOST_DM", "22": "CPU_IRQB", "23": "CPU_NMIB",
             "24": "+3V3",
-            "25": "Z80_CLK_SRC", "26": "Z80_BUSRQ_N", "27": "IPC_SPI_SCK", "28": "IPC_SPI_MOSI",
+            "25": "Z80_CLK_SRC", "26": "EXP_CS_N", "27": "IPC_SPI_SCK", "28": "IPC_SPI_MOSI",
             "29": "+3V3",
             "30": "XIN", "31": "XOUT_R", "32": "+1V1",
             "33": "NC", "34": "NC", "35": "RP_RUN",
@@ -500,7 +504,7 @@ class JESBoardBuilder:
             else:
                 self.bind(r_ref, {"1": src_net, "2": dst_net})
 
-        self.place_fp("R20", "10R", "Resistor_SMD", "R_0603_1608Metric", 103.5, 56.0, 0, mfg="Bourns", mpn="MF-FSMF010X-2", desc="PTC Resettable Fuse 100mA 0603 HDMI 5V", ref_offset=(0, 1.4))
+        self.place_fp("R20", "10R", "Resistor_SMD", "R_0603_1608Metric", 105.6, 57.8, 0, mfg="Bourns", mpn="MF-FSMF010X-2", desc="PTC Resettable Fuse 100mA 0603 HDMI 5V", ref_offset=(0, 1.4))
         self.bind("R20", {"1": "+5V_VBUS", "2": "+5V_HDMI"})
         self.place_fp("R21", "47k", "Resistor_SMD", "R_0603_1608Metric", 123.0, 55.8, 0, mfg="Yageo", mpn="RC0603FR-0747KL", desc="RES 47K 1% 0603", ref_offset=(2.6, 0))
         self.bind("R21", {"1": "HDMI_HPD", "2": "GND"})
@@ -509,12 +513,12 @@ class JESBoardBuilder:
         self.place_fp("R23", "47k", "Resistor_SMD", "R_0603_1608Metric", 123.0, 61.4, 0, mfg="Yageo", mpn="RC0603FR-0747KL", desc="RES 47K 1% 0603", ref_offset=(2.6, 0))
         self.bind("R23", {"1": "HDMI_SDA", "2": "+5V_HDMI"})
 
-        # 6. Matched USB-C Footprint + 3D STEP Model (GCT USB4105-GF-A 16-pin USB 2.0 Type-C)
+        # 6A. J_USB: Power & Flashing USB-C Receptacle (GCT USB4105-GF-A 16-pin)
         self.place_fp(
-            "J_USB", "USB_C_2.0", "Connector_USB", "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal",
-            65.0, 47.6, 180.0,
+            "J_USB", "USB_C_PWR", "Connector_USB", "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal",
+            54.5, 47.6, 180.0,
             mfg="GCT", mpn="USB4105-GF-A",
-            desc="USB Type-C 16-Pin USB 2.0 Top-Mount SMD Receptacle",
+            desc="USB Type-C 16-Pin USB 2.0 Top-Mount SMD Receptacle (Power & Flash)",
             ref_offset=(-8.2, 1.2),
         )
         self.bind("J_USB", {
@@ -525,42 +529,125 @@ class JESBoardBuilder:
             "A7": "USB_DM_CONN", "B7": "USB_DM_CONN",
             "A8": "NC", "B8": "NC",
         })
-        self.place_fp("R24", "5.1k", "Resistor_SMD", "R_0603_1608Metric", 57.5, 51.8, 0, mfg="Yageo", mpn="RC0603FR-075K1L", desc="RES 5.1K 1% 0603 USB-C CC1", ref_offset=(0, 1.4))
+        self.place_fp("R24", "5.1k", "Resistor_SMD", "R_0603_1608Metric", 47.2, 52.0, 0, mfg="Yageo", mpn="RC0603FR-075K1L", desc="RES 5.1K 1% 0603 USB-C CC1", ref_offset=(0, 1.4))
         self.bind("R24", {"1": "GND", "2": "USB_CC1"})
-        self.place_fp("R25", "5.1k", "Resistor_SMD", "R_0603_1608Metric", 72.5, 51.8, 0, mfg="Yageo", mpn="RC0603FR-075K1L", desc="RES 5.1K 1% 0603 USB-C CC2", ref_offset=(0, 1.4))
+        self.place_fp("R25", "5.1k", "Resistor_SMD", "R_0603_1608Metric", 61.8, 52.0, 0, mfg="Yageo", mpn="RC0603FR-075K1L", desc="RES 5.1K 1% 0603 USB-C CC2", ref_offset=(0, 1.4))
         self.bind("R25", {"1": "USB_CC2", "2": "GND"})
 
-        # USB ESD Protection (USBLC6-2SC6) + 27R Series Terminations
-        self.place_fp("U7", "USBLC6-2SC6", "Package_TO_SOT_SMD", "SOT-23-6", 65.0, 56.2, 0, mfg="STMicroelectronics", mpn="USBLC6-2SC6", desc="USB 2.0 Low-Cap ESD Protection SOT-23-6", ref_offset=(-3.3, 0))
+        self.place_fp("U7", "USBLC6-2SC6", "Package_TO_SOT_SMD", "SOT-23-6", 54.5, 56.2, 0, mfg="STMicroelectronics", mpn="USBLC6-2SC6", desc="USB 2.0 Low-Cap ESD Protection SOT-23-6", ref_offset=(-3.3, 0))
         self.bind("U7", {
             "1": "USB_DM_CONN", "2": "GND", "3": "USB_DP_CONN",
             "4": "USB_DP_CONN", "5": "+5V_VBUS", "6": "USB_DM_CONN",
         })
-        self.place_fp("R26", "27R", "Resistor_SMD", "R_0603_1608Metric", 63.0, 60.4, 90, mfg="Yageo", mpn="RC0603FR-0727RL", desc="RES 27R 1% 0603 USB DM", ref_offset=(-1.5, 0))
+        self.place_fp("R26", "27R", "Resistor_SMD", "R_0603_1608Metric", 52.5, 60.4, 90, mfg="Yageo", mpn="RC0603FR-0727RL", desc="RES 27R 1% 0603 USB DM", ref_offset=(-1.5, 0))
         self.bind("R26", {"1": "USB_DM_CONN", "2": "USB_DM"})
-        self.place_fp("R27", "27R", "Resistor_SMD", "R_0603_1608Metric", 67.0, 60.4, 90, mfg="Yageo", mpn="RC0603FR-0727RL", desc="RES 27R 1% 0603 USB DP", ref_offset=(1.5, 0))
+        self.place_fp("R27", "27R", "Resistor_SMD", "R_0603_1608Metric", 56.5, 60.4, 90, mfg="Yageo", mpn="RC0603FR-0727RL", desc="RES 27R 1% 0603 USB DP", ref_offset=(1.5, 0))
         self.bind("R27", {"1": "USB_DP_CONN", "2": "USB_DP"})
 
+        # 6B. J_ACC: Dedicated USB-C 2.0 Host Accessories Bus (PIO-USB Gamepads, Keyboards, NES/SMS Cart Dock!)
+        self.place_fp(
+            "J_ACC", "USB_C_HOST", "Connector_USB", "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal",
+            76.5, 47.6, 180.0,
+            mfg="GCT", mpn="USB4105-GF-A",
+            desc="USB Type-C 16-Pin USB 2.0 Host Accessories Receptacle (PIO-USB)",
+            ref_offset=(-8.2, 1.2),
+        )
+        self.bind("J_ACC", {
+            "A1": "GND", "B1": "GND", "A12": "GND", "B12": "GND", "SH": "GND",
+            "A4": "+5V_ACC", "B4": "+5V_ACC", "A9": "+5V_ACC", "B9": "+5V_ACC",
+            "A5": "ACC_CC1", "B5": "ACC_CC2",
+            "A6": "ACC_DP_CONN", "B6": "ACC_DP_CONN",
+            "A7": "ACC_DM_CONN", "B7": "ACC_DM_CONN",
+            "A8": "NC", "B8": "NC",
+        })
+        self.place_fp("R52", "56k", "Resistor_SMD", "R_0603_1608Metric", 69.2, 52.0, 0, mfg="Yageo", mpn="RC0603FR-0756KL", desc="RES 56K 1% 0603 USB-C Host CC1 Rp", ref_offset=(0, 1.4))
+        self.bind("R52", {"1": "+5V_ACC", "2": "ACC_CC1"})
+        self.place_fp("R53", "56k", "Resistor_SMD", "R_0603_1608Metric", 83.8, 52.0, 0, mfg="Yageo", mpn="RC0603FR-0756KL", desc="RES 56K 1% 0603 USB-C Host CC2 Rp", ref_offset=(0, 1.4))
+        self.bind("R53", {"1": "ACC_CC2", "2": "+5V_ACC"})
+
+        self.place_fp("U12", "USBLC6-2SC6", "Package_TO_SOT_SMD", "SOT-23-6", 76.5, 56.2, 0, mfg="STMicroelectronics", mpn="USBLC6-2SC6", desc="USB 2.0 Low-Cap ESD Protection SOT-23-6 (ACC Host)", ref_offset=(-3.3, 0))
+        self.bind("U12", {
+            "1": "ACC_DM_CONN", "2": "GND", "3": "ACC_DP_CONN",
+            "4": "ACC_DP_CONN", "5": "+5V_ACC", "6": "ACC_DM_CONN",
+        })
+        self.place_fp("R54", "27R", "Resistor_SMD", "R_0603_1608Metric", 74.5, 60.4, 90, mfg="Yageo", mpn="RC0603FR-0727RL", desc="RES 27R 1% 0603 USB Host DM", ref_offset=(-1.6, 0))
+        self.bind("R54", {"1": "ACC_DM_CONN", "2": "USB_HOST_DM"})
+        self.place_fp("R55", "27R", "Resistor_SMD", "R_0603_1608Metric", 78.5, 60.4, 90, mfg="Yageo", mpn="RC0603FR-0727RL", desc="RES 27R 1% 0603 USB Host DP", ref_offset=(1.6, 0))
+        self.bind("R55", {"1": "ACC_DP_CONN", "2": "USB_HOST_DP"})
+
+        # U11: AP2171WG-7 Current-Limited 5V 1A USB Host Power Switch (SOT-23-5) + Bulk Caps
+        self.place_fp("U11", "AP2171WG-7", "Package_TO_SOT_SMD", "SOT-23-5", 88.4, 53.6, 0, mfg="Diodes Incorporated", mpn="AP2171WG-7", desc="5V 1A Current-Limited USB Host Power Switch SOT-23-5", ref_offset=(0, -2.3))
+        self.bind("U11", {"1": "+5V_ACC", "2": "GND", "3": "ACC_FAULT_N", "4": "ACC_VBUS_EN", "5": "+5V_VBUS"})
+        self.place_fp("C24", "22uF", "Capacitor_SMD", "C_0805_2012Metric", 88.4, 48.2, 0, mfg="Murata", mpn="GRM21BR61C226ME44L", desc="CAP CER 22UF 16V X5R 0805 USB Host VBUS", ref_offset=(0, -1.7))
+        self.bind("C24", {"1": "+5V_ACC", "2": "GND"})
+        self.place_fp("C25", "100nF", "Capacitor_SMD", "C_0603_1608Metric", 83.6, 56.2, 0, mfg="Murata", mpn="GRM188R71H104KA93D", desc="CAP CER 100NF 50V X7R 0603", ref_offset=(0, 1.4))
+        self.bind("C25", {"1": "+5V_ACC", "2": "GND"})
+        self.place_fp("C26", "10uF", "Capacitor_SMD", "C_0805_2012Metric", 88.4, 58.4, 0, mfg="Samsung", mpn="CL21A106KAYNNNE", desc="CAP CER 10UF 25V X5R 0805 AP2171 IN", ref_offset=(0, 1.7))
+        self.bind("C26", {"1": "+5V_VBUS", "2": "GND"})
+        self.place_fp("R47", "10k", "Resistor_SMD", "R_0603_1608Metric", 84.0, 62.4, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 ACC_VBUS_EN PD", ref_offset=(0, 1.4))
+        self.bind("R47", {"1": "ACC_VBUS_EN", "2": "GND"})
+        self.place_fp("R51", "10k", "Resistor_SMD", "R_0603_1608Metric", 89.2, 62.4, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 ACC_FAULT_N PU", ref_offset=(0, 1.4))
+        self.bind("R51", {"1": "ACC_FAULT_N", "2": "+3V3"})
+
+        # Accessory Host VBUS Active LED (Green) between J_USB and J_ACC
+        self.place_fp("D5", "ACC_GRN", "LED_SMD", "LED_0603_1608Metric", 65.6, 56.2, 0, mfg="Lite-On", mpn="LTST-C191KGKT", desc="LED GREEN 0603 USB HOST ACTIVE", ref_offset=(0, -1.4))
+        self.bind("D5", {"1": "GND", "2": "LED_ACC_A"})
+        self.place_fp("R50", "1k", "Resistor_SMD", "R_0603_1608Metric", 65.6, 59.6, 0, mfg="Yageo", mpn="RC0603FR-071KL", desc="RES 1K 1% 0603", ref_offset=(0, 1.4))
+        self.bind("R50", {"1": "LED_ACC_A", "2": "LED_ACC_DRV"})
+
         # 3.3V Synchronous Buck Converter (U6: AP63203WU-7 fixed 3.3V 2A TSOT-23-6)
-        self.place_fp("U6", "AP63203WU-7", "Package_TO_SOT_SMD", "TSOT-23-6", 88.0, 57.2, 0, mfg="Diodes Incorporated", mpn="AP63203WU-7", desc="3.3V 2A Synchronous Buck Converter TSOT-23-6", ref_offset=(0, -2.5))
+        self.place_fp("U6", "AP63203WU-7", "Package_TO_SOT_SMD", "TSOT-23-6", 97.6, 55.8, 0, mfg="Diodes Incorporated", mpn="AP63203WU-7", desc="3.3V 2A Synchronous Buck Converter TSOT-23-6", ref_offset=(0, -2.5))
         self.bind("U6", {
             "1": "BUCK_BST", "2": "GND", "3": "+3V3",
             "4": "+5V_VBUS", "5": "+5V_VBUS", "6": "BUCK_SW",
         })
-        self.place_fp("C12", "10uF", "Capacitor_SMD", "C_0805_2012Metric", 83.0, 57.2, 90, mfg="Samsung", mpn="CL21A106KAYNNNE", desc="CAP CER 10UF 25V X5R 0805", ref_offset=(-1.7, 0))
+        self.place_fp("C12", "10uF", "Capacitor_SMD", "C_0805_2012Metric", 93.2, 55.8, 90, mfg="Samsung", mpn="CL21A106KAYNNNE", desc="CAP CER 10UF 25V X5R 0805", ref_offset=(-1.8, 0))
         self.bind("C12", {"1": "+5V_VBUS", "2": "GND"})
-        self.place_fp("C13", "100nF", "Capacitor_SMD", "C_0603_1608Metric", 92.8, 55.8, 0, mfg="Murata", mpn="GRM188R71H104KA93D", desc="CAP CER 100NF 50V X7R 0603", ref_offset=(0, -1.4))
+        self.place_fp("C13", "100nF", "Capacitor_SMD", "C_0603_1608Metric", 101.8, 54.6, 0, mfg="Murata", mpn="GRM188R71H104KA93D", desc="CAP CER 100NF 50V X7R 0603", ref_offset=(0, -1.4))
         self.bind("C13", {"1": "BUCK_BST", "2": "BUCK_SW"})
-        self.place_fp("L2", "4.7uH", "Inductor_SMD", "L_Coilcraft_XAL4020-XXX", 89.5, 62.8, 0, mfg="Bourns", mpn="SRN4018-4R7M", desc="IND 4.7UH 2.2A SHIELDED 4020", ref_offset=(-3.7, 0))
+        self.place_fp("L2", "4.7uH", "Inductor_SMD", "L_Coilcraft_XAL4020-XXX", 96.8, 62.2, 0, mfg="Bourns", mpn="SRN4018-4R7M", desc="IND 4.7UH 2.2A SHIELDED 4020", ref_offset=(-3.7, 0))
         self.bind("L2", {"1": "BUCK_SW", "2": "+3V3"})
-        self.place_fp("C14", "22uF", "Capacitor_SMD", "C_0805_2012Metric", 95.4, 62.8, 90, mfg="Murata", mpn="GRM21BR61C226ME44L", desc="CAP CER 22UF 16V X5R 0805", ref_offset=(1.7, 0))
+        self.place_fp("C14", "22uF", "Capacitor_SMD", "C_0805_2012Metric", 102.4, 62.2, 90, mfg="Murata", mpn="GRM21BR61C226ME44L", desc="CAP CER 22UF 16V X5R 0805", ref_offset=(1.7, 0))
         self.bind("C14", {"1": "+3V3", "2": "GND"})
 
         # Power Status LED (Green)
-        self.place_fp("D1", "PWR_GRN", "LED_SMD", "LED_0603_1608Metric", 46.5, 55.5, 0, mfg="Lite-On", mpn="LTST-C191KGKT", desc="LED GREEN 0603", ref_offset=(0, -1.4))
+        self.place_fp("D1", "PWR_GRN", "LED_SMD", "LED_0603_1608Metric", 42.5, 55.2, 0, mfg="Lite-On", mpn="LTST-C191KGKT", desc="LED GREEN 0603 POWER", ref_offset=(0, -1.4))
         self.bind("D1", {"1": "GND", "2": "PWR_LED_A"})
-        self.place_fp("R28", "1k", "Resistor_SMD", "R_0603_1608Metric", 46.5, 58.8, 0, mfg="Yageo", mpn="RC0603FR-071KL", desc="RES 1K 1% 0603", ref_offset=(0, 1.4))
+        self.place_fp("R28", "1k", "Resistor_SMD", "R_0603_1608Metric", 42.5, 58.6, 0, mfg="Yageo", mpn="RC0603FR-071KL", desc="RES 1K 1% 0603", ref_offset=(0, 1.4))
         self.bind("R28", {"1": "PWR_LED_A", "2": "+3V3"})
+
+        # 6C. U10: MCP23S17-E/SS 16-Bit SPI I/O Control Expander (POR Hi-Z Safe Bus Control + LEDs + Fault!)
+        self.place_fp(
+            "U10", "MCP23S17-E/SS", "Package_SO", "SSOP-28_5.3x10.2mm_P0.65mm",
+            142.0, 88.5, 0.0,
+            mfg="Microchip Technology", mpn="MCP23S17-E/SS",
+            desc="16-Bit 10MHz SPI GPIO Expander SSOP-28 (POR Hi-Z Control & Fault Sensing)",
+            ref_offset=(0.0, -6.5),
+        )
+        self.bind("U10", {
+            "1": "NC", "2": "NC", "3": "NC", "4": "NC", "5": "NC", "6": "NC", "7": "NC", "8": "NC",
+            "9": "+3V3", "10": "GND",
+            "11": "EXP_CS_N", "12": "IPC_SPI_SCK", "13": "IPC_SPI_MOSI", "14": "IPC_SPI_MISO",
+            "15": "GND", "16": "GND", "17": "GND", "18": "RP_RUN",
+            "19": "NC", "20": "NC",
+            "21": "CPU_RESB", "22": "BE_6502", "23": "Z80_BUSRQ_N", "24": "ACC_VBUS_EN",
+            "25": "LED_6502_DRV", "26": "LED_Z80_DRV", "27": "LED_ACC_DRV", "28": "ACC_FAULT_N",
+        })
+        self.place_fp("C23", "100nF", "Capacitor_SMD", "C_0603_1608Metric", 142.0, 95.8, 0, mfg="Murata", mpn="GRM188R71H104KA93D", desc="CAP CER 100NF 50V X7R 0603 MCP23S17", ref_offset=(0, 1.4))
+        self.bind("C23", {"1": "+3V3", "2": "GND"})
+        self.place_fp("R46", "10k", "Resistor_SMD", "R_0603_1608Metric", 135.2, 88.5, 90, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 EXP_CS_N PU", ref_offset=(-1.6, 0))
+        self.bind("R46", {"1": "EXP_CS_N", "2": "+3V3"})
+
+        # Live Twin-CPU Activity LEDs right below U1A (Amber 65C02) & U1B (Cyan Z80)!
+        self.place_fp("D3", "6502_AMB", "LED_SMD", "LED_0603_1608Metric", 55.2, 126.8, 0, mfg="Lite-On", mpn="LTST-C191KFKT", desc="LED AMBER 0603 W65C02S ACTIVE", ref_offset=(2.4, 0))
+        self.bind("D3", {"1": "GND", "2": "LED_6502_A"})
+        self.place_fp("R48", "1k", "Resistor_SMD", "R_0603_1608Metric", 49.4, 126.8, 0, mfg="Yageo", mpn="RC0603FR-071KL", desc="RES 1K 1% 0603", ref_offset=(-2.4, 0))
+        self.bind("R48", {"1": "LED_6502_A", "2": "LED_6502_DRV"})
+
+        self.place_fp("D4", "Z80_CYN", "LED_SMD", "LED_0603_1608Metric", 81.8, 126.8, 0, mfg="Lite-On", mpn="LTST-C191TBKT", desc="LED CYAN/BLUE 0603 Z80 ACTIVE", ref_offset=(2.4, 0))
+        self.bind("D4", {"1": "GND", "2": "LED_Z80_A"})
+        self.place_fp("R49", "1k", "Resistor_SMD", "R_0603_1608Metric", 76.0, 126.8, 0, mfg="Yageo", mpn="RC0603FR-071KL", desc="RES 1K 1% 0603", ref_offset=(-2.4, 0))
+        self.bind("R49", {"1": "LED_Z80_A", "2": "LED_Z80_DRV"})
 
         # 7. U3: ESP32-WROOM-32E + J_ESP 1x4 UART Flash Header (DNP)
         self.place_fp(
@@ -661,9 +748,9 @@ class JESBoardBuilder:
             t.SetHorizJustify(pcbnew.GR_TEXT_H_ALIGN_CENTER)
             b.Add(t)
 
-        add_text("JOKI ENTERTAINMENT SYSTEM", 122.0, 99.8, size=1.55, thick=0.25, bold=True)
-        add_text("65C02 + Z80 + RP2350B + 9-BIT RGB333", 122.0, 102.8, size=0.95, thick=0.15)
-        add_text("tinycomputers.io  ·  REV 0.3", 122.0, 105.3, size=0.88, thick=0.14)
+        add_text("JOKI ENTERTAINMENT SYSTEM", 121.0, 100.8, size=1.45, thick=0.23, bold=True)
+        add_text("65C02 + Z80 + RP2350B + USB-C HOST", 121.0, 103.6, size=0.90, thick=0.14)
+        add_text("tinycomputers.io  ·  REV 0.4", 121.0, 106.0, size=0.85, thick=0.14)
 
         # Twin Framed CPU Bays (no "(HAND-SOLDER)" text per user preference)
         for x0, x1, label in [
@@ -681,8 +768,9 @@ class JESBoardBuilder:
                 b.Add(s)
             add_text(label, 0.5 * (x0 + x1), 124.0, size=0.85, thick=0.14, bold=True)
 
-        add_text("USB-C 5V / FLASH", 65.0, 64.2, size=0.8, thick=0.13)
-        add_text("HDMI A/V", 101.5, 49.5, size=0.85, thick=0.14, bold=True)
+        add_text("USB-C PWR/DBG", 54.5, 64.2, size=0.80, thick=0.13)
+        add_text("USB-C ACC HOST", 76.5, 64.2, size=0.80, thick=0.13, bold=True)
+        add_text("HDMI A/V", 101.8, 46.8, size=0.85, thick=0.14, bold=True)
         add_text("BT / WI-FI", 135.5, 48.2, size=0.8, thick=0.13)
         add_text("RESET", 103.0, 128.4, size=0.8, thick=0.13, bold=True)
         add_text("PAIR", 114.0, 128.4, size=0.8, thick=0.13, bold=True)
@@ -714,7 +802,8 @@ class JESBoardBuilder:
             ("U2", "12", "R18", "J_HDMI", "10", "HSTX_CKP", "HDMI_CKP"),
             ("U2", "11", "R19", "J_HDMI", "12", "HSTX_CKN", "HDMI_CKN"),
         ]
-        for u2_ref, u2_pin, r_ref, h_ref, h_pin, s_net, d_net in hstx_spec:
+        fan_steps = [0, 1, 2, 3, 3, 2, 1, 0]
+        for idx, (u2_ref, u2_pin, r_ref, h_ref, h_pin, s_net, d_net) in enumerate(hstx_spec):
             p_src = self.footprints[u2_ref].FindPadByNumber(u2_pin).GetPosition()
             fp_r = self.footprints[r_ref]
             rp1 = fp_r.FindPadByNumber("1")
@@ -728,11 +817,11 @@ class JESBoardBuilder:
             rdx, rdy = to_mm(p_r_dst.x), to_mm(p_r_dst.y)
             dx, dy = to_mm(p_dst.x), to_mm(p_dst.y)
 
-            ymid1 = sy - 1.2 - abs(rsx - sx) * 0.35
+            ymid1 = sy - 1.15 - fan_steps[idx] * 0.55
             self.add_track(sx, sy, sx, ymid1, pcbnew.F_Cu, s_net, 0.16, locked=True)
             self.add_track(sx, ymid1, rsx, rsy, pcbnew.F_Cu, s_net, 0.16, locked=True)
 
-            ymid2 = dy + 1.4 + abs(rdx - dx) * 0.35
+            ymid2 = dy + 1.45 + fan_steps[idx] * 0.55
             self.add_track(rdx, rdy, dx, ymid2, pcbnew.F_Cu, d_net, 0.16, locked=True)
             self.add_track(dx, ymid2, dx, dy, pcbnew.F_Cu, d_net, 0.16, locked=True)
 
