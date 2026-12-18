@@ -89,9 +89,19 @@ module rear_port_cutouts() {
 
 module front_port_cutouts() {
     z_top = oz + pcb_t;
-    // J_SD Push-Push microSD @ PCB X=118.0 (clean recessed trapezoidal bay)
-    translate([ox + 118.0 - 8.0, -2.0, z_top - 0.7])
-        cube([16.0, deck_overhang + wall + 6.0, 4.6]);
+    // J_SD Push-Push microSD @ PCB X=117.6 (Hirose DM3AT-SF-PEJM5):
+    //   - Inner card-entry slot: 16.4 x 5.2 mm clearing metal shell & seated card
+    //   - Outer 45°-flared fingertip relief bay (19.6 x 8.4 mm) through the 5.45mm front overhang
+    //     so fingertips can easily push-click (+0.88mm) and pinch-pull the ejected card (+4.88mm)!
+    //   - Stays cleanly below the front crimson racing stripe (Z=22.1mm).
+    translate([ox + 117.6 - 8.2, -2.0, z_top - 1.2])
+        cube([16.4, deck_overhang + wall + 6.5, 5.4]);
+    hull() {
+        translate([ox + 117.6 - 8.2, deck_overhang + wall - 0.5, z_top - 1.2])
+            cube([16.4, 0.5, 5.4]);
+        translate([ox + 117.6 - 10.0, -0.5, z_top - 2.4])
+            cube([20.0, 0.5, 8.2]);
+    }
 }
 
 module console_bottom() {
