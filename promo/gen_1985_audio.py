@@ -321,42 +321,48 @@ def build_music() -> tuple[np.ndarray, np.ndarray]:
 
 
 def synth_voiceover(tmp_dir: Path) -> Path:
-    """Render 1985 TV broadcast narrator cues via macOS `say` + ffmpeg vintage EQ."""
+    """Render crystal-clear British female commercial VO via neural edge-tts (en-GB-SoniaNeural)."""
     cues = [
-        (1.6,  "Nineteen eighty-five... never ended. Introducing... the Joki Entertainment System."),
-        (9.3,  "Under the hood: real sixty-five-oh-two and Z-eighty silicon... working side by side."),
-        (18.2, "Five hundred twelve brilliant nine-bit colors, digital H-D-M-I output, and wireless Bluetooth control."),
-        (27.2, "Snap in your real seventy-two-pin N-E-S and fifty-pin Master System cartridges... through modular U-S-B-C docks."),
-        (36.8, "Real silicon. Real cartridges. Built for the future of eight-bit. The Joki Entertainment System."),
+        (1.4,  "Nineteen eighty-five never really ended. Introducing the Joki Entertainment System."),
+        (9.2,  "Under the hood: real 6502 and Z80 silicon, working side by side."),
+        (18.1, "Five hundred and twelve brilliant nine-bit colours, crisp digital HDMI output, and wireless Bluetooth control."),
+        (27.0, "Snap in your real 72-pin NES and 50-pin Master System cartridges, through modular USB-C docks."),
+        (36.2, "Real silicon, real cartridges, built for the future of eight-bit. The Joki Entertainment System."),
     ]
     voice_buf = np.zeros(N, dtype=np.float64)
 
     for idx, (start_s, text) in enumerate(cues):
-        aiff = tmp_dir / f"cue_{idx}.aiff"
+        mp3 = tmp_dir / f"cue_{idx}.mp3"
         wav = tmp_dir / f"cue_{idx}.wav"
-        # Daniel has clear warm broadcast diction; slightly measured commercial pacing (172 wpm)
-        subprocess.run(
-            ["say", "-v", "Daniel", "-r", "174", "-o", str(aiff), text],
-            check=True,
-        )
-        # Apply warm 1985 VHF broadcast announcer EQ + gentle compression + mono 48kHz
         subprocess.run(
             [
-                "ffmpeg", "-y", "-loglevel", "error", "-i", str(aiff),
+                "uvx", "edge-tts",
+                "--voice", "en-GB-SoniaNeural",
+                "--rate=+8%",
+                "--text", text,
+                "--write-media", str(mp3),
+            ],
+            check=True,
+        )
+        # Keep vocal clarity crisp & upfront (clean studio broadcast presence, NO muffled lowpass!)
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3),
                 "-af",
-                "highpass=f=150,lowpass=f=6400,"
-                "equalizer=f=210:t=q:w=1.2:g=3.5,"
-                "equalizer=f=2400:t=q:w=1.4:g=2.5,"
-                "acompressor=threshold=-16dB:ratio=3.5:attack=5:release=60,"
-                "alimiter=limit=0.92",
+                "highpass=f=95,lowpass=f=13500,"
+                "equalizer=f=260:t=q:w=1.2:g=1.5,"
+                "equalizer=f=3200:t=q:w=1.3:g=3.0,"
+                "acompressor=threshold=-18dB:ratio=3.0:attack=5:release=70,"
+                "loudnorm=I=-14:TP=-1.5:LRA=7",
                 "-ac", "1", "-ar", str(SR), "-sample_fmt", "s16", str(wav),
             ],
             check=True,
         )
         with wave.open(str(wav), "rb") as wf:
             raw = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(np.float64) / 32768.0
-        add_slice(voice_buf, start_s, raw, 0.92)
-        print(f"Cue {idx} @ {start_s:4.1f}s ({len(raw)/SR:.2f}s): {text}")
+        add_slice(voice_buf, start_s, raw, 1.0)
+        end_s = start_s + len(raw) / SR
+        print(f"Cue {idx} @ {start_s:4.1f}s -> {end_s:4.1f}s ({len(raw)/SR:.2f}s): {text}")
 
     out_voice = tmp_dir / "voice.wav"
     write_wav_stereo(out_voice, voice_buf, voice_buf)
@@ -367,38 +373,60 @@ def main() -> int:
     tmp_dir = Path("/tmp/jes_promo_audio")
     tmp_dir.mkdir(parents=True, exist_ok=True)
     music_l, music_r = build_music()
-    write_wav_stereo(tmp_dir / "music.wav", music_l, music_r)
+    raw_music = tmp_dir / "music.wav"
+    write_wav_stereo(raw_music, music_l, music_r)
+
+    # Carve a clean vocal-presence pocket out of the synth music bed so every syllable cuts through!
+    pocket_music = tmp_dir / "music_pocket.wav"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_music),
+            "-af",
+            "equalizer=f=2400:t=q:w=0.9:g=-4.5,"
+            "lowpass=f=9500",
+            "-ar", str(SR), "-ac", "2", "-sample_fmt", "s16", str(pocket_music),
+        ],
+        check=True,
+    )
+    with wave.open(str(pocket_music), "rb") as wf:
+        mraw = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(np.float64) / 32768.0
+    music_l = mraw[0::2]
+    music_r = mraw[1::2]
 
     voice_path = synth_voiceover(tmp_dir)
     with wave.open(str(voice_path), "rb") as wf:
         vraw = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(np.float64) / 32768.0
     v_mono = vraw[0::2]
 
-    # Smooth sidechain ducking: dip music by ~5.5 dB whenever narrator speaks!
+    # Deep, smooth O(N) broadcast sidechain ducking + much quieter music bed (~12 dB below VO!)
     env = np.abs(v_mono)
-    win = int(0.18 * SR)
-    kernel = np.ones(win) / win
-    smooth_env = np.convolve(env, kernel, mode="same")
-    duck = 1.0 - np.clip(smooth_env * 7.5, 0.0, 0.48)
+    win = int(0.32 * SR)
+    pad = win // 2
+    padded = np.pad(env, (pad, win - pad), mode="constant")
+    csum = np.cumsum(padded, dtype=np.float64)
+    smooth_env = (csum[win:] - csum[:-win]) / float(win)
+    speech_active = np.clip(smooth_env * 24.0, 0.0, 1.0)
+    # Music rests gently at 0.30 in pauses and ducks smoothly down to 0.09 underneath narration!
+    music_gain = 0.30 - 0.21 * speech_active
 
-    mix_l = music_l * duck + v_mono * 0.95
-    mix_r = music_r * duck + v_mono * 0.95
+    mix_l = music_l * music_gain + v_mono * 1.15
+    mix_r = music_r * music_gain + v_mono * 1.15
 
     out_master = Path("promo/jes_1985_soundtrack.wav")
     write_wav_stereo(out_master, mix_l, mix_r)
 
-    # Apply subtle VHS Hi-Fi analog mastering warmth via ffmpeg
+    # Clean broadcast final loudness normalization
     master_final = Path("promo/jes_1985_soundtrack_master.wav")
     subprocess.run(
         [
             "ffmpeg", "-y", "-loglevel", "error", "-i", str(out_master),
-            "-af", "highpass=f=35,lowpass=f=11500,loudnorm=I=-15:TP=-1.5:LRA=9",
+            "-af", "highpass=f=35,lowpass=f=13500,loudnorm=I=-15:TP=-1.5:LRA=8",
             "-ar", str(SR), "-ac", "2", str(master_final),
         ],
         check=True,
     )
     master_final.replace(out_master)
-    print(f"Mastered 45.0s 1985 commercial audio -> {out_master} ({out_master.stat().st_size:,} bytes)")
+    print(f"Mastered 45.0s British-female VO + balanced synth mix -> {out_master} ({out_master.stat().st_size:,} bytes)")
     return 0
 
 
