@@ -419,7 +419,7 @@ class JESBoardBuilder:
         self.bind("C7", {"1": "+3V3", "2": "GND"})
 
         # 12 MHz Crystal Y1 + load caps
-        self.place_fp("Y1", "12MHz", "Crystal", "Crystal_SMD_3225-4Pin_3.2x2.5mm", 128.2, 74.8, 0, mfg="Abracon", mpn="ABM8-12.000MHZ-B2-T", desc="XTAL 12.000MHZ 10PF SMD 3225", ref_offset=(0, -2.4))
+        self.place_fp("Y1", "12MHz", "Crystal", "Crystal_SMD_3225-4Pin_3.2x2.5mm", 128.2, 74.8, 0, mfg="Abracon", mpn="ABM8-272-T3", desc="XTAL 12.000MHZ 10PF SMD 3225 (RP2350 Certified)", ref_offset=(0, -2.4))
         self.bind("Y1", {"1": "XIN", "2": "GND", "3": "XOUT", "4": "GND"})
         self.place_fp("R8", "1k", "Resistor_SMD", "R_0603_1608Metric", 124.4, 76.0, 90, mfg="Yageo", mpn="RC0603FR-071KL", desc="RES 1K 1% 0603", ref_offset=(-1.5, 0))
         self.bind("R8", {"1": "XOUT_R", "2": "XOUT"})
@@ -505,7 +505,7 @@ class JESBoardBuilder:
             else:
                 self.bind(r_ref, {"1": src_net, "2": dst_net})
 
-        self.place_fp("R20", "10R", "Resistor_SMD", "R_0603_1608Metric", 105.6, 57.8, 0, mfg="Bourns", mpn="MF-FSMF010X-2", desc="PTC Resettable Fuse 100mA 0603 HDMI 5V", ref_offset=(0, 1.4))
+        self.place_fp("R20", "100mA PTC", "Resistor_SMD", "R_0603_1608Metric", 105.6, 57.8, 0, mfg="Bourns", mpn="MF-FSMF010X-2", desc="PTC Resettable Fuse 100mA 0603 HDMI 5V", ref_offset=(0, 1.4))
         self.bind("R20", {"1": "+5V_VBUS", "2": "+5V_HDMI"})
         self.place_fp("R21", "47k", "Resistor_SMD", "R_0603_1608Metric", 123.0, 55.8, 0, mfg="Yageo", mpn="RC0603FR-0747KL", desc="RES 47K 1% 0603", ref_offset=(2.6, 0))
         self.bind("R21", {"1": "HDMI_HPD", "2": "GND"})
@@ -613,7 +613,7 @@ class JESBoardBuilder:
         self.bind("C12", {"1": "+5V_VBUS", "2": "GND"})
         self.place_fp("C13", "100nF", "Capacitor_SMD", "C_0603_1608Metric", 101.8, 54.6, 0, mfg="Murata", mpn="GRM188R71H104KA93D", desc="CAP CER 100NF 50V X7R 0603", ref_offset=(0, -1.4))
         self.bind("C13", {"1": "BUCK_BST", "2": "BUCK_SW"})
-        self.place_fp("L2", "4.7uH", "Inductor_SMD", "L_Coilcraft_XAL4020-XXX", 96.8, 62.2, 0, mfg="Bourns", mpn="SRN4018-4R7M", desc="IND 4.7UH 2.2A SHIELDED 4020", ref_offset=(-3.7, 0))
+        self.place_fp("L2", "4.7uH", "Inductor_SMD", "L_Bourns-SRN4018", 96.8, 62.2, 0, mfg="Bourns", mpn="SRN4018-4R7M", desc="IND 4.7UH 2.2A SHIELDED 4018", ref_offset=(-3.7, 0))
         self.bind("L2", {"1": "BUCK_SW", "2": "+3V3"})
         self.place_fp("C14", "22uF", "Capacitor_SMD", "C_0805_2012Metric", 102.4, 62.2, 90, mfg="Murata", mpn="GRM21BR61C226ME44L", desc="CAP CER 22UF 16V X5R 0805", ref_offset=(1.7, 0))
         self.bind("C14", {"1": "+3V3", "2": "GND"})
@@ -1027,6 +1027,49 @@ def main():
                     trk.SetNet(bt_net)
                     board.Add(trk)
                 print("Rerouted bottom-edge BT_PAIR_BTN_N segment onto B.Cu at y=128.00mm (2.0mm edge clearance).")
+
+        # Pull any +3V3 F.Cu junction passing under L2 (Bourns SRN4018 taller 3.60mm pads)
+        # from y~64.17mm down to y=64.50mm and x~96.55mm so clearance to L2.1 (BUCK_SW) is >0.40mm.
+        l2_v33_segs = [
+            t for t in board.GetTracks()
+            if type(t).__name__ == "PCB_TRACK"
+            and t.GetNetname() == "+3V3"
+            and t.GetLayer() == pcbnew.F_Cu
+            and (
+                (91.5 < to_mm(t.GetStart().x) < 96.3 and 64.0 < to_mm(t.GetStart().y) < 64.3)
+                or (91.5 < to_mm(t.GetEnd().x) < 96.3 and 64.0 < to_mm(t.GetEnd().y) < 64.3)
+            )
+        ]
+        if l2_v33_segs:
+            y_new = mm(64.50)
+            x_tee_new = mm(96.55)
+            v33_net = l2_v33_segs[0].GetNet()
+            for t in l2_v33_segs:
+                s, e = t.GetStart(), t.GetEnd()
+                sx, sy, ex, ey = to_mm(s.x), to_mm(s.y), to_mm(e.x), to_mm(e.y)
+                # Horizontal segment (91.79, 64.17) -> (96.11, 64.17)
+                if 64.0 < sy < 64.3 and 64.0 < ey < 64.3:
+                    t.SetStart(pcbnew.VECTOR2I(s.x, y_new))
+                    t.SetEnd(pcbnew.VECTOR2I(x_tee_new, y_new))
+                elif 64.0 < sy < 64.3:
+                    if sx > 95.0 and ey > 65.0:
+                        # Vertical drop downward from tee: add tiny horizontal jog to keep x=96.1124 lower trace intact
+                        t.SetStart(pcbnew.VECTOR2I(s.x, y_new))
+                    elif sx > 95.0:
+                        # Diagonal up-right into L2.2 (+3V3)
+                        t.SetStart(pcbnew.VECTOR2I(x_tee_new, y_new))
+                        t.SetEnd(pcbnew.VECTOR2I(mm(98.325), mm(62.725)))
+                    else:
+                        t.SetStart(pcbnew.VECTOR2I(s.x, y_new))
+                elif 64.0 < ey < 64.3:
+                    if ex > 95.0 and sy > 65.0:
+                        t.SetEnd(pcbnew.VECTOR2I(e.x, y_new))
+                    elif ex > 95.0:
+                        t.SetEnd(pcbnew.VECTOR2I(x_tee_new, y_new))
+                        t.SetStart(pcbnew.VECTOR2I(mm(98.325), mm(62.725)))
+                    else:
+                        t.SetEnd(pcbnew.VECTOR2I(e.x, y_new))
+            print("Shifted +3V3 junction below L2 (SRN4018) to y=64.50mm for >0.40mm clearance.")
 
         for z in board.Zones():
             z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)

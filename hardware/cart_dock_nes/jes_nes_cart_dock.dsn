@@ -147,7 +147,7 @@
       (place U4 102000 -73000 front 0 (PN RP2350B))
     )
     (component "SOIC-8_5.3x5.3mm_P1.27mm"
-      (place U5 82000 -71000 front 0 (PN W25Q32JVSIQ))
+      (place U5 82000 -71000 front 0 (PN W25Q32JVSSIQ))
     )
     (component "SOT-23-5"
       (place U2 121000 -56500 front 0 (PN "AP2171WG-7"))

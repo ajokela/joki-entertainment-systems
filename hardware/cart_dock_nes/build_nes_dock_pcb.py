@@ -372,13 +372,13 @@ class NESCartDockBuilder:
         self.place_fp("R6", "10k", "Resistor_SMD", "R_0603_1608Metric", 127.5, 61.5, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 CART_FAULT_N PU", ref_offset=(0, 1.4))
         self.bind("R6", {"1": "CART_FAULT_N", "2": "+3V3"})
 
-        # 5. Rear-Left BOOTSEL Tactile Button + QSPI Flash (U5: W25Q32JVSIQ)
+        # 5. Rear-Left BOOTSEL Tactile Button + QSPI Flash (U5: W25Q32JVSSIQ)
         self.place_fp("SW1", "BOOTSEL", "Button_Switch_SMD", "SW_Push_1P1T_NO_CK_KSC6xxJ", 63.0, 56.8, 0, mfg="C&K", mpn="KSC621J LFS", desc="Tactile Switch SPST-NO SMD 6.2x6.2mm BOOTSEL", ref_offset=(0, 4.7))
         self.bind("SW1", {"1": "BOOTSEL_BTN_N", "2": "GND"})
         self.place_fp("R11", "1k", "Resistor_SMD", "R_0603_1608Metric", 70.5, 56.8, 0, mfg="Yageo", mpn="RC0603FR-071KL", desc="RES 1K 1% 0603 BOOTSEL", ref_offset=(0, -1.4))
         self.bind("R11", {"1": "QSPI_SS_N", "2": "BOOTSEL_BTN_N"})
 
-        self.place_fp("U5", "W25Q32JVSIQ", "Package_SO", "SOIC-8_5.3x5.3mm_P1.27mm", 82.0, 71.0, 0.0, mfg="Winbond", mpn="W25Q32JVSIQ", desc="32Mbit (4MB) 3.3V Quad-SPI NOR Flash SOIC-8 208mil", ref_offset=(0.0, -3.7))
+        self.place_fp("U5", "W25Q32JVSSIQ", "Package_SO", "SOIC-8_5.3x5.3mm_P1.27mm", 82.0, 71.0, 0.0, mfg="Winbond", mpn="W25Q32JVSSIQ", desc="32Mbit (4MB) 3.3V Quad-SPI NOR Flash SOIC-8 208mil", ref_offset=(0.0, -3.7))
         self.bind("U5", {
             "1": "QSPI_SS_N", "2": "QSPI_SD1", "3": "QSPI_SD2", "4": "GND",
             "5": "QSPI_SD0", "6": "QSPI_SCLK", "7": "QSPI_SD3", "8": "+3V3",
@@ -458,7 +458,7 @@ class NESCartDockBuilder:
         self.bind("C12", {"1": "+3V3", "2": "GND"})
 
         # 12 MHz Crystal Y1 directly below RP2350B XIN/XOUT (Pins 30/31)
-        self.place_fp("Y1", "12MHz", "Crystal", "Crystal_SMD_3225-4Pin_3.2x2.5mm", 102.0, 81.8, 0, mfg="Abracon", mpn="ABM8-12.000MHZ-B2-T", desc="XTAL 12.000MHZ 10PF SMD 3225", ref_offset=(0, 2.7))
+        self.place_fp("Y1", "12MHz", "Crystal", "Crystal_SMD_3225-4Pin_3.2x2.5mm", 102.0, 81.8, 0, mfg="Abracon", mpn="ABM8-272-T3", desc="XTAL 12.000MHZ 10PF SMD 3225 (RP2350 Certified)", ref_offset=(0, 2.7))
         self.bind("Y1", {"1": "XIN", "2": "GND", "3": "XOUT", "4": "GND"})
         self.place_fp("R7", "1k", "Resistor_SMD", "R_0603_1608Metric", 106.5, 81.8, 90, mfg="Yageo", mpn="RC0603FR-071KL", desc="RES 1K 1% 0603", ref_offset=(1.6, 0))
         self.bind("R7", {"1": "XOUT_R", "2": "XOUT"})
