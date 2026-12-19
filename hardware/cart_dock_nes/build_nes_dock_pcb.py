@@ -27,7 +27,8 @@ FP_DIR = "/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints"
 OUT_DIR = os.path.dirname(os.path.abspath(__file__))
 HW_DIR = os.path.dirname(OUT_DIR)
 FAB_DIR = os.path.join(OUT_DIR, "fab", "pcbway")
-MODEL_3D = os.path.join(HW_DIR, "3dmodels", "NES_72Pin_Slot_2.50mm.wrl")
+# Project-relative so the board opens on any machine (KiCad expands ${KIPRJMOD})
+MODEL_3D = "${KIPRJMOD}/../3dmodels/NES_72Pin_Slot_2.50mm.wrl"
 
 # Board envelope: 124 mm x 68 mm (slightly wider than a 120mm NES cartridge for desktop stability)
 BX0, BY0 = 40.0, 50.0

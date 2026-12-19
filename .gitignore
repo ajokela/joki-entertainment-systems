@@ -29,3 +29,7 @@ renders/exploded_assembly/assets/
 renders/exploded_assembly/previews/
 renders/exploded_assembly/jes_console_exploded.blend
 renders/exploded_assembly/jes_console_exploded_assembly.mp4
+
+# Local secrets (e.g. TYPESAFE_API_KEY for promo/jev_adjudicate.py)
+.env
+.env.*

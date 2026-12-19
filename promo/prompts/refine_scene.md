@@ -1,6 +1,6 @@
 # Task: Refine `promo/jes_1985_commercial.blend` to Pass TypeSafe.ai Jev Adjudication (`SHIP`)
 
-You are connected to the live **Blender 5.2.2 LTS** instance holding `/Users/alexjokela/projects/joki-entertainment-systems/promo/jes_1985_commercial.blend`.
+You are connected to the live **Blender 5.2.2 LTS** instance holding `<repo>/promo/jes_1985_commercial.blend`.
 
 TypeSafe.ai's visual adjudicator **Jev (`jev-1.14.0`)** just evaluated our v1 preview renders and returned these exact failure diagnostics:
 - `shot1_hero.png`: `REBUILD` (`grounded_prob=0.20`, `hardware_craft=2.29`, `composition=1.84`, `has_visual_glitches=0.61`, `top_refinement="fix_model_placement_or_scale"`).
@@ -56,16 +56,16 @@ Apply EVERY SINGLE ONE of these surgical fixes to elevate every shot to genuine 
 
 ## 3. Refine All 4 Commercial Cameras & Render Updated Previews (`960x720`, 4:3)
 Ensure these 4 named cameras exist with magazine-grade composition and **ZERO accidental edge cropping or intruding corner props**:
-1. **`Cam_Hero_Family`** → render to `/Users/alexjokela/projects/joki-entertainment-systems/promo/previews/shot1_hero.png`:
+1. **`Cam_Hero_Family`** → render to `<repo>/promo/previews/shot1_hero.png`:
    - Classic 1985 commercial balanced hero shot (`focal_length = 45 mm`), framing the entire CRT TV (with breathing room above top bezel!), JES Console centered in front, NES Dock + Cartridge left, SMS Dock + Cartridge right, Wireless Gamepad foreground-left, rich walnut credenza reflection, and moody indigo-halo backdrop!
-2. **`Cam_Dual_CPU`** → render to `/Users/alexjokela/projects/joki-entertainment-systems/promo/previews/shot2_dual_cpu.png`:
+2. **`Cam_Dual_CPU`** → render to `<repo>/promo/previews/shot2_dual_cpu.png`:
    - Dramatic 3/4 macro hero showcase (`focal_length = 65 mm`, shallow DOF `f/4.0` focused dead-on the twin DIP-40 chips!) framed at ~`36°` elevation from front-left/center showing the **entire JES Console cleanly with breathing room** (NO cropped console edge, NO photobombing gamepad or NES dock slivers in the frame corners!!), with BOTH `WDC W65C02S6TPG-14` and `ZiLOG Z84C0008PEG` + 80 silver pins + finished button caps + glowing Amber/Cyan/Blue front LEDs + microSD card razor-sharp, and the warm glowing CRT TV softly blurred in the upper background!
-3. **`Cam_CRT_Showcase`** → render to `/Users/alexjokela/projects/joki-entertainment-systems/promo/previews/shot3_crt.png`:
+3. **`Cam_CRT_Showcase`** → render to `<repo>/promo/previews/shot3_crt.png`:
    - Intimate 1985 commercial hero angle (`focal_length = 52 mm`) pushing in slightly from front-left toward the curved woodgrain CRT screen (`NEON HORIZON 512` vibrant & crystal-clear, zero glare!) with the JES Console's glowing front LEDs & top window anchoring the bottom foreground!
-4. **`Cam_Docks_Hero`** → render to `/Users/alexjokela/projects/joki-entertainment-systems/promo/previews/shot4_docks.png`:
+4. **`Cam_Docks_Hero`** → render to `<repo>/promo/previews/shot4_docks.png`:
    - Dynamic low-angle 3/4 commercial showcase (`focal_length = 50 mm`, angled ~22° from front-left looking cleanly across the credenza!) celebrating the modular cartridge ecosystem: the warm-gray **NES 72-Pin Dock** (`NEON HORIZON` cartridge) in the left-foreground/midground, braided USB-C interconnect running through the **JES Console** center, and the matte-black **SMS 50-Pin Master Dock** (`EMERALD HILL` cartridge) on the right, with the glowing CRT TV tastefully composed behind them (NOT awkwardly clipped at the top bezel!).
 
 ## 4. Save & Verify
 - Inspect each refined camera preview using `mcp__blender__look` before final rendering to verify ZERO text overlaps, ZERO CRT glare blobs, ZERO clipped DIP-40 chips, ZERO floating objects, and crisp 1985 commercial contrast!
 - Render all 4 previews (`shot1_hero.png`, `shot2_dual_cpu.png`, `shot3_crt.png`, `shot4_docks.png`) at `960x720`, `64` EEVEE samples (benchmarking speed per frame!).
-- Pack textures and save `/Users/alexjokela/projects/joki-entertainment-systems/promo/jes_1985_commercial.blend`.
+- Pack textures and save `<repo>/promo/jes_1985_commercial.blend`.

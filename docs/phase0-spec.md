@@ -1,6 +1,7 @@
 # Joki Entertainment Systems (JES) — Phase 0 Dual-CPU Specification
 
-**Status:** Draft v0.4 — Dual-8-Bit Bay + USB-C Host Accessories Bus Edition (`W65C02S` + `Z84C00` + `J_ACC` Host)  
+**Status:** Rev 0.5 — submitted to PCBWay for manufacturability review (`W65C02S` + `Z84C00` + `J_ACC` Host). Hardware has not yet been fabricated or powered.  
+**Authoritative sources:** where this document and the generated board disagree, `hardware/build_jes_phase0_pcb.py`, the PCBWay BOM, and `firmware/rp2350_console/include/jes_board_rev04.h` win; `make test` runs `hardware/verify_all_ics.py` to cross-check all three.  
 **Target Hardware:** JES Phase 0 Single-Board Development Console (`136 × 86 mm`, 4-Layer)  
 **Assembly Model:** PCBWay Turnkey SMT Pick-and-Place (all SMD ICs, memory, logic, power, USB-C Host & HDMI connectors) + User Hand-Soldered Twin Through-Hole CPUs (`U1A: W65C02S` & `U1B: Z84C00`, DIP-40)
 
@@ -72,7 +73,7 @@ The **Joki Entertainment System (JES)** is a dual-processor 8-bit video game con
   * `U9` (`74LVC1G32` OR) computes `Z80_MREQ_QUAL_N = Z80_MREQ_N | Z80_NO_RW` → `RP2350B` `GPIO30`. Refresh cycles remain `1` (inactive), eliminating false memory reads in hardware while using only a single `RP2350B` GPIO.
 
 ### 2.3 Master Clock Architecture
-* **Crystal (`Y1`):** `12.000 MHz` SMD 3225 crystal on `RP2350B` `XIN`/`XOUT` (Pins 30/31).
+* **Crystal (`Y1`):** Abracon `ABM8-272-T3` `12.000 MHz` 10 pF SMD 3225 crystal (Raspberry Pi's recommended part) on `RP2350B` `XIN`/`XOUT` (Pins 30/31) with 15 pF load capacitors and a 1 kΩ `XOUT` series resistor.
 * **`RP2350B` System PLL (`clk_sys`):** **`252.000 MHz`** (`12 MHz × 42 / 2`).
   * **HDMI Pixel & TMDS Bit Clock (`clk_hstx`):** `126.000 MHz` DDR = **`252.000 Mbps/lane`** (`25.200 MHz` CEA-861 `640×480 @ 59.94 Hz`).
   * **NES `65C02` Clock (`PHI2`):** `1.789773 MHz` (`252 MHz / 140.8000`).
@@ -91,7 +92,7 @@ All physical pin numbers below are cross-checked against **KiCad 10.0.5** (`CPU:
 > **Critical `W65C02S` Design Rules:**
 > * **Pin 1 (`VPB`):** Active-low Vector Pull **output** (**never tie Pin 1 to `GND`**).
 > * **Pin 2 (`RDY`):** Pulled HIGH (`3.3 kΩ` to `+3V3`); static CMOS `PHI2` clock stretching handles DMA and Dual-CPU bus handoff cleanly.
-> * **Pin 36 (`BE`):** Driven by `RP2350B` `GPIO23` (`BE_6502`) with **`10 kΩ` pull-down to `GND`** so `A0..A15`, `D0..D7`, and `RWB` tri-state whenever the Z80 owns the bus.
+> * **Pin 36 (`BE`):** Driven by `U10` (`MCP23S17`) `GPA1` (`BE_6502`) with **`10 kΩ` pull-down to `GND`** so `A0..A15`, `D0..D7`, and `RWB` tri-state whenever the Z80 owns the bus.
 > * **Pin 38 (`SOB`):** Pulled HIGH (`10 kΩ` to `+3V3`).
 
 | `U1A` Pin | W65C02S Signal | Dir | Net Name | Destination / Termination |
@@ -100,7 +101,7 @@ All physical pin numbers below are cross-checked against **KiCad 10.0.5** (`CPU:
 | **2** | `RDY` | Bidir | `CPU_RDY_6502` | `3.3 kΩ` pull-up to `+3V3` |
 | **3, 5, 35, 39** | `PHI1O, MLB, NC, PHI2O` | Out/NC | `NC` | Unconnected (per WDC datasheet) |
 | **4** | `IRQB` | In | `CPU_IRQB` | Shared open-drain `RP2350B` `GPIO22` + `3.3 kΩ` pull-up to `+3V3` |
-| **6** | `NMIB` | In | `CPU_NMIB` | Shared open-drain `RP2350B` `GPIO21` + `3.3 kΩ` pull-up to `+3V3` |
+| **6** | `NMIB` | In | `CPU_NMIB` | Shared open-drain `RP2350B` `GPIO23` + `3.3 kΩ` pull-up to `+3V3` |
 | **7** | `SYNC` | Out | `CPU_SYNC` | `RP2350B` `GPIO11` (Pin 9) + `J_DBG` |
 | **8** | `VDD` | Power | `+3V3` | `+3V3` rail + `100 nF` & `1 µF` local X7R decoupling |
 | **9..20** | `A0..A11` | Tri-Out | `CPU_A0..A11` | Shared bus → `U1B` (`Z80`) & `RP2350B` `GPIO32..43` |
@@ -108,10 +109,10 @@ All physical pin numbers below are cross-checked against **KiCad 10.0.5** (`CPU:
 | **22..25** | `A12..A15` | Tri-Out | `CPU_A12..A15` | Shared bus → `U1B` (`Z80`) & `RP2350B` `GPIO44..47` |
 | **26..33** | `D7..D0` | Bidir | `CPU_D7..D0` | Shared bus (descending pin order!) → `U1B` & `RP2350B` `GPIO7..0` |
 | **34** | `RWB` | Tri-Out | `BUS_RW_N` | Shared with `Z80 ~WR` + `10 kΩ` pull-up + `RP2350B` `GPIO10` |
-| **36** | `BE` | In | `BE_6502` | `RP2350B` `GPIO23` (Pin 23) + `10 kΩ` pull-down to `GND` |
+| **36** | `BE` | In | `BE_6502` | `U10` `MCP23S17` `GPA1` (Pin 22) + `10 kΩ` pull-down to `GND` |
 | **37** | `PHI2` | In | `CPU_PHI2` | `33 Ω` series damping from `RP2350B` `GPIO9` (Pin 7) |
 | **38** | `SOB` | In | `CPU_SOB` | `10 kΩ` pull-up to `+3V3` |
-| **40** | `RESB` | In | `CPU_RESB` | Shared active-low Reset `RP2350B` `GPIO20` + `10 kΩ` pull-up |
+| **40** | `RESB` | In | `CPU_RESB` | Shared active-low Reset from `U10` `MCP23S17` `GPA0` (Pin 21) + `10 kΩ` pull-down (CPUs held in reset at power-on) |
 
 ---
 
@@ -136,15 +137,15 @@ All physical pin numbers below are cross-checked against **KiCad 10.0.5** (`CPU:
 | **14** | `D0` | Bidir | `CPU_D0` | Shared bus → `RP2350B` `GPIO0` |
 | **15** | `D1` | Bidir | `CPU_D1` | Shared bus → `RP2350B` `GPIO1` |
 | **16** | `~INT` | In | `CPU_IRQB` | Shared open-drain `RP2350B` `GPIO22` + `3.3 kΩ` pull-up |
-| **17** | `~NMI` | In | `CPU_NMIB` | Shared open-drain `RP2350B` `GPIO21` + `3.3 kΩ` pull-up |
+| **17** | `~NMI` | In | `CPU_NMIB` | Shared open-drain `RP2350B` `GPIO23` + `3.3 kΩ` pull-up |
 | **18, 23, 27, 28** | `~HALT, ~BUSACK, ~M1, ~RFSH` | Out | `NC` | Unconnected (refresh filtered in hardware by `U8`/`U9`) |
 | **19** | `~MREQ` | Tri-Out | `Z80_MREQ_N` | `10 kΩ` pull-up to `+3V3` + `U9` (`74LVC1G32` Pin 1) |
 | **20** | `~IORQ` | Tri-Out | `Z80_IORQ_N` | `10 kΩ` pull-up to `+3V3` + `RP2350B` `GPIO31` (Pin 39) |
 | **21** | `~RD` | Tri-Out | `Z80_RD_N` | `10 kΩ` pull-up to `+3V3` + `U8` (`74LVC1G08` Pin 1) |
 | **22** | `~WR` | Tri-Out | `BUS_RW_N` | Shared with `65C02 RWB` + `U8` Pin 2 + `RP2350B` `GPIO10` |
 | **24** | `~WAIT` | In | `Z80_WAIT_N` | `3.3 kΩ` pull-up to `+3V3` |
-| **25** | `~BUSREQ` | In | `Z80_BUSRQ_N` | `RP2350B` `GPIO25` (Pin 26) + `10 kΩ` pull-down to `GND` |
-| **26** | `~RESET` | In | `CPU_RESB` | Shared active-low Reset `RP2350B` `GPIO20` + `10 kΩ` pull-up |
+| **25** | `~BUSREQ` | In | `Z80_BUSRQ_N` | `U10` `MCP23S17` `GPA2` (Pin 23) + `10 kΩ` pull-down to `GND` |
+| **26** | `~RESET` | In | `CPU_RESB` | Shared active-low Reset from `U10` `MCP23S17` `GPA0` (Pin 21) + `10 kΩ` pull-down |
 | **29** | `GND` | Power | `GND` | Solid Layer-2 `GND` plane |
 | **30..40** | `A0..A10` | Tri-Out | `CPU_A0..A10` | Shared bus → `U1A` (`65C02`) & `RP2350B` `GPIO32..42` |
 
@@ -299,7 +300,7 @@ Both native formats share the exact same 16-byte header structure:
 | `U2` | Raspberry Pi `RP2350B` | `QFN-80` (0.4 mm pitch) | Fab SMT (Top) | System/Video/Audio/Dual-Bus SoC |
 | `U3` | Espressif `ESP32-WROOM-32E-N8` | SMD Module | Fab SMT (Top) | BT Classic + BLE (Bluepad32) + microSD |
 | `U4` | Winbond `W25Q128JVSIQ` (16 MB NOR Flash) | `SOIC-8` (208 mil) | Fab SMT (Top) | Firmware + Dual-CPU Boot Menu BIOS |
-| `U5` | AP Memory `APS6404L-3SQR-ZR` (8 MB QSPI PSRAM) | `SOIC-8` (150 mil) | Fab SMT (Top) | Large ROM cartridge staging |
+| `U5` | AP Memory `APS6404L-3SQR-SN` (8 MB QSPI PSRAM) | `SOIC-8` (150 mil) | Fab SMT (Top) | Large ROM cartridge staging |
 | `U6` | Diodes Inc. `AP63203WU-7` (3.3 V 2 A Sync Buck) | `TSOT-23-6` | Fab SMT (Top) | `5 V` USB-C → `+3V3` main rail |
 | `U7, U12` | ST `USBLC6-2SC6` (×2) | `SOT-23-6` | Fab SMT (Top) | ESD protection for `J_USB` & `J_ACC` USB-C Host |
 | `U8, U9` | TI `SN74LVC1G08DBVR` & `SN74LVC1G32DBVR` | `SOT-23-5` | Fab SMT (Top) | Hardware Z80 DRAM-refresh filter |

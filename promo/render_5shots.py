@@ -17,7 +17,7 @@ from pathlib import Path
 import bpy
 from mathutils import Vector
 
-ROOT = Path("/Users/alexjokela/projects/joki-entertainment-systems")
+ROOT = Path(__file__).resolve().parent.parent
 TEX_DIR = ROOT / "promo" / "textures"
 OUT_ROOT = Path("/tmp/jes_promo_frames")
 

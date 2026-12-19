@@ -8562,7 +8562,7 @@
 			(uuid "10906ecc-67a0-483d-9fe1-36e0694afc64")
 		)
 		(embedded_fonts no)
-		(model "/Users/alexjokela/projects/joki-entertainment-systems/hardware/3dmodels/NES_72Pin_Slot_2.50mm.wrl"
+		(model "${KIPRJMOD}/../3dmodels/NES_72Pin_Slot_2.50mm.wrl"
 			(offset
 				(xyz 0 0 0)
 			)

@@ -7,8 +7,9 @@ Evaluates Blender 3D hardware renders and 1985 commercial studio shots for:
   - 1985 commercial aesthetic (NES-001 / Sega Master System Mk1 product photography, glowing CRT TV,
     rich warm tungsten + subtle 80s neon rim lighting, zero floating/clipping geometry)
 
-Usage:
-  /Users/alexjokela/projects/adventures/.venv/bin/python promo/jev_adjudicate.py \
+Usage (requires the `typesafe` client package and TYPESAFE_API_KEY in the environment
+or in a git-ignored `.env.local` at the repository root):
+  python3 promo/jev_adjudicate.py \
       promo/previews/hero_shot.png \
       --asset-name "JES 1985 Hero Commercial Scene" \
       --brief "..." \
@@ -53,7 +54,6 @@ def load_typesafe_key() -> None:
         return
     candidates = [
         Path(__file__).resolve().parent.parent / ".env.local",
-        Path.home() / "projects" / "adventures" / ".env.local",
     ]
     for env_file in candidates:
         if not env_file.exists():

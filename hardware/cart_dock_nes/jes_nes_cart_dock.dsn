@@ -1,4 +1,4 @@
-(pcb "/Users/alexjokela/projects/joki-entertainment-systems/hardware/cart_dock_nes/jes_nes_cart_dock.dsn"
+(pcb "jes_nes_cart_dock.dsn"
   (parser
     (string_quote ")
     (space_in_quoted_tokens on)

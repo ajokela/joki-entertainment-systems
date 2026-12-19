@@ -14100,7 +14100,7 @@
 			(uuid "c005651f-9aed-4c8c-b459-f9f384c8afa2")
 		)
 		(embedded_fonts no)
-		(model "/Users/alexjokela/projects/joki-entertainment-systems/hardware/3dmodels/SMS_50Pin_Slot_2.54mm.wrl"
+		(model "${KIPRJMOD}/../3dmodels/SMS_50Pin_Slot_2.54mm.wrl"
 			(offset
 				(xyz 0 0 0)
 			)

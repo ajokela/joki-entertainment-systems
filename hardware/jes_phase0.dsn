@@ -1,4 +1,4 @@
-(pcb "/Users/alexjokela/projects/joki-entertainment-systems/hardware/jes_phase0.dsn"
+(pcb "jes_phase0.dsn"
   (parser
     (string_quote ")
     (space_in_quoted_tokens on)

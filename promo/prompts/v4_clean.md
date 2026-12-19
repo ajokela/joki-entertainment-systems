@@ -1,10 +1,10 @@
 # Task: Quick Final Cleanup of `promo/jes_1985_commercial.blend` (Straight-Grain Walnut, Remove Blocky Props, Tighten CRT Camera)
 
-You are connected to the live **Blender 5.2.2 LTS** instance holding `/Users/alexjokela/projects/joki-entertainment-systems/promo/jes_1985_commercial.blend`.
+You are connected to the live **Blender 5.2.2 LTS** instance holding `<repo>/promo/jes_1985_commercial.blend`.
 Keep this pass fast and surgical (do NOT rebuild working assets!). Apply only these 4 exact fixes:
 
 1. **Reload Straight-Grain Satin American Walnut Textures:**
-   - Unpack and reload `/Users/alexjokela/projects/joki-entertainment-systems/promo/textures/walnut_albedo.png` (`sRGB`) and `/Users/alexjokela/projects/joki-entertainment-systems/promo/textures/walnut_rough.png` (`Non-Color`) into all image nodes referencing `walnut_albedo` / `walnut_rough`!
+   - Unpack and reload `<repo>/promo/textures/walnut_albedo.png` (`sRGB`) and `<repo>/promo/textures/walnut_rough.png` (`Non-Color`) into all image nodes referencing `walnut_albedo` / `walnut_rough`!
    - On `Credenza_Walnut` (tabletop): set Mapping `Rotation Z = 0` so the fine straight wood fibers flow cleanly **horizontally left-to-right** across the credenza (NOT running toward the camera!), with `Scale = (1.2, 1.8, 1.0)` and smooth `Bump Strength = 0.03`.
    - On `TV_Walnut` (TV cabinet & riser): set Mapping `Scale = (1.5, 1.5, 1.5)` so the silky horizontal straight walnut grain wraps cleanly around the 1985 CRT cabinet and walnut riser.
 
@@ -19,5 +19,5 @@ Keep this pass fast and surgical (do NOT rebuild working assets!). Apply only th
    - Move **`Cam_Dual_CPU`** just 12% closer (`75 mm` lens, keep the glowing CRT bottom edge & SMS Master Dock softly bokeh-blurred behind it!) so the twin DIP-40 `W65C02S` + `Z84C00` chips read even bolder while keeping all of v3's 1985 living-room depth!
 
 4. **Render All 4 Updated Previews (`960×720`, 64 EEVEE samples), Pack & Save:**
-   - Render `shot1_hero.png`, `shot2_dual_cpu.png`, `shot3_crt.png`, `shot4_docks.png` into `/Users/alexjokela/projects/joki-entertainment-systems/promo/previews/`.
-   - Pack all external images (`bpy.ops.file.pack_all()`) and save `/Users/alexjokela/projects/joki-entertainment-systems/promo/jes_1985_commercial.blend`.
+   - Render `shot1_hero.png`, `shot2_dual_cpu.png`, `shot3_crt.png`, `shot4_docks.png` into `<repo>/promo/previews/`.
+   - Pack all external images (`bpy.ops.file.pack_all()`) and save `<repo>/promo/jes_1985_commercial.blend`.

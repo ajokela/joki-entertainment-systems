@@ -2369,11 +2369,17 @@ def main():
         f.write(sms_rom)
     print(f"Built Sega Master System ROM ({len(sms_rom)} bytes, TMR SEGA): {sms_path}")
 
-    # 7. Link existing local .nes games into sdcard/roms/ if available
-    local_nes = [
-        ("/Users/alexjokela/projects/kickle_cubicle/roms/kickle.nes", "Kickle Cubicle.nes"),
-        ("/Users/alexjokela/projects/kickle_cubicle/test-roms/nestest.nes", "NES CPU Test (nestest).nes"),
-    ]
+    # 7. Optionally link your own legally obtained .nes dumps into sdcard/roms/.
+    #    Commercial ROMs are never included in this repository. Point
+    #    JES_EXTRA_NES_DIR at a folder of .nes files to have them appear in the BIOS menu.
+    extra_dir = os.environ.get("JES_EXTRA_NES_DIR")
+    local_nes = []
+    if extra_dir and os.path.isdir(extra_dir):
+        local_nes = [
+            (os.path.join(extra_dir, fn), fn)
+            for fn in sorted(os.listdir(extra_dir))
+            if fn.lower().endswith(".nes")
+        ]
     for src, dst_name in local_nes:
         dst = os.path.join(SD_ROMS_DIR, dst_name)
         if os.path.exists(src) and not os.path.exists(dst):

@@ -1,6 +1,6 @@
 # Task: Final Polish of `promo/jes_1985_commercial.blend` (TV Walnut Riser, Photographic Woodgrain, 1985 Props, Zero Overlap)
 
-You are connected to the live **Blender 5.2.2 LTS** instance holding `/Users/alexjokela/projects/joki-entertainment-systems/promo/jes_1985_commercial.blend`.
+You are connected to the live **Blender 5.2.2 LTS** instance holding `<repo>/promo/jes_1985_commercial.blend`.
 
 TypeSafe.ai's **Jev (`jev-1.14.0`)** just scored v2 much higher (`aesthetic_1985 = 3.10 / 4`, `shot1_hero` moved from `REBUILD` to `REFINE`, `shot2_dual_cpu` glitches dropped from `0.68` to `0.33`!), and isolated the final 3 fixes needed to hit photorealistic `SHIP` quality:
 1. Eliminate the remaining lower-left overlap where the tall NES cartridge blocks the bottom-left corner of the CRT screen.
@@ -16,8 +16,8 @@ TypeSafe.ai's **Jev (`jev-1.14.0`)** just scored v2 much higher (`aesthetic_1985
 
 ### 2. Apply Real Photographic Satin American Walnut Texture (Kill Wavy Stripes & Neon Puddles!)
 - Load these two newly generated `2048×1024` textures:
-  - `/Users/alexjokela/projects/joki-entertainment-systems/promo/textures/walnut_albedo.png` (`colorspace_settings.name = 'sRGB'`)
-  - `/Users/alexjokela/projects/joki-entertainment-systems/promo/textures/walnut_rough.png` (`colorspace_settings.name = 'Non-Color'`)
+  - `<repo>/promo/textures/walnut_albedo.png` (`colorspace_settings.name = 'sRGB'`)
+  - `<repo>/promo/textures/walnut_rough.png` (`colorspace_settings.name = 'Non-Color'`)
 - Update the walnut material on the **credenza tabletop**, **`TV_Walnut_Riser`**, and **`TV_Cabinet`**:
   - Connect `Texture Coordinate (Generated or Object)` → `Mapping` (appropriate clean scale so fine wood grain runs horizontally left-to-right along `X` with NO stretching or wave blobs!) → `Image Texture (walnut_albedo.png, projection='BOX', projection_blend=0.2)` → `Base Color`.
   - Connect `Image Texture (walnut_rough.png, projection='BOX', projection_blend=0.2)` → `Math (ADD, +0.06)` → `Roughness` (giving rich satin oiled walnut `0.44–0.62`, NEVER wet neon-reflecting mirror plastic!) AND into a subtle `Bump` node (`Strength = 0.05`, `Distance = 0.002`) → `Normal`.
@@ -33,15 +33,15 @@ TypeSafe.ai's **Jev (`jev-1.14.0`)** just scored v2 much higher (`aesthetic_1985
 
 ### 4. Perfect All 4 Camera Framings & Render Previews (`960×720`, 64 EEVEE samples)
 Verify every camera with `mcp__blender__look` before rendering the final PNGs:
-1. **`Cam_Hero_Family` → `/Users/alexjokela/projects/joki-entertainment-systems/promo/previews/shot1_hero.png`**:
+1. **`Cam_Hero_Family` → `<repo>/promo/previews/shot1_hero.png`**:
    - Balanced 1985 broadcast hero shot (`45 mm`), full elevated woodgrain CRT TV with breathing room above top bezel, ZERO cartridge blocking the CRT screen, JES Console centered, NES & SMS Docks cleanly flanking left & right, Wireless Gamepad front-left, VHS tape front-right, rich grounded walnut tabletop!
-2. **`Cam_Dual_CPU` → `/Users/alexjokela/projects/joki-entertainment-systems/promo/previews/shot2_dual_cpu.png`**:
+2. **`Cam_Dual_CPU` → `<repo>/promo/previews/shot2_dual_cpu.png`**:
    - Dramatic low-angle 3/4 macro (`focal_length = 68 mm`, elevation `~27°–30°`, shallow DOF `f/4.5` focused dead-on the twin DIP-40 chips) framing the entire JES Console cleanly in the foreground (both `WDC W65C02S6TPG-14` and `ZiLOG Z84C0008PEG` + 80 silver pins + glowing Amber/Cyan/Blue front LEDs + microSD card razor-sharp!) while the **softly bokeh-blurred glowing CRT TV screen & walnut riser** glow warmly in the upper background (answering Jev's `add_1985_props_or_backdrop`!!).
-3. **`Cam_CRT_Showcase` → `/Users/alexjokela/projects/joki-entertainment-systems/promo/previews/shot3_crt.png`**:
+3. **`Cam_CRT_Showcase` → `<repo>/promo/previews/shot3_crt.png`**:
    - Clean heroic medium close-up (`50 mm`) framing the **entire elevated 1985 woodgrain CRT TV** (full top walnut bezel visible, NEVER cropped!) displaying crisp vibrant `NEON HORIZON 512`, with the JES Console's glowing front LEDs & top window anchoring the bottom foreground and ZERO NES cartridge blocking the CRT screen!
-4. **`Cam_Docks_Hero` → `/Users/alexjokela/projects/joki-entertainment-systems/promo/previews/shot4_docks.png`**:
+4. **`Cam_Docks_Hero` → `<repo>/promo/previews/shot4_docks.png`**:
    - Dynamic low 3/4 commercial angle (`48 mm`) sweeping cleanly across the NES 72-Pin Dock (`NEON HORIZON` cartridge), braided USB-C cable, JES Console, and SMS 50-Pin Master Dock (`EMERALD HILL` cartridge), with the full elevated CRT TV cleanly composed behind them (zero screen obstruction, zero top-bezel clipping)!
 
 ## 5. Pack & Save
-- Pack all external images (`bpy.ops.file.pack_all()`) and save `/Users/alexjokela/projects/joki-entertainment-systems/promo/jes_1985_commercial.blend`.
+- Pack all external images (`bpy.ops.file.pack_all()`) and save `<repo>/promo/jes_1985_commercial.blend`.
 - Confirm all 4 preview PNGs saved cleanly and print render time per frame.

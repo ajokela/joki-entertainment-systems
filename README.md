@@ -4,6 +4,13 @@ An original open-hardware 8-bit video game console pairing **two real through-ho
 
 ![JES Phase 0 Dual-CPU Motherboard Isometric Render](hardware/renders/jes_phase0_finished_iso.png)
 
+## Project Status
+
+* **Rev 0.5 boards (console + NES dock + SMS dock) are submitted to PCBWay and under manufacturability review.** No JES hardware has been fabricated or powered yet. Everything below describes the design, the passing automated checks, and the desktop simulator, not tested silicon.
+* All three boards pass KiCad 10 DRC with 0 errors and 0 unconnected pads, and `make test` runs 62 automated pinout, BOM-to-footprint, and firmware-GPIO-to-netlist checks (`hardware/verify_all_ics.py`).
+* **Known risk:** the `Z84C00` Z80 runs on the shared 3.3 V bus, below Zilog's rated 4.5 to 5.5 V supply range. CMOS parts often run at reduced clock speeds at 3.3 V, but this is outside the datasheet. The firmware's bring-up self-test (`firmware/rp2350_console/src/jes_selftest.c`) checks for it at power-on.
+* The design and code were produced with AI coding tools under the author's direction and review. Treat it as a well-tested prototype, not a proven product.
+
 ## Key Capabilities
 
 * **Four Hardware Silicon Modes (Zero Rewiring):**
@@ -52,7 +59,7 @@ This builds the 32 KB `65C02` Boot Menu BIOS and all bundled original cartridges
 * **`[SMS] SMS Emerald Hill Runner`** — Authentic 32 KB `TMR SEGA` Sega Master System cartridge (`Z84C00` @ `3.58 MHz` + `315-5124` Mode 4 VDP + `SN76489` PSG).
 * **`[Z80] Z80 Star Swarm 9-Bit`** — Pure `Z84C00` @ `4.00 MHz` 9-bit `RGB333` arcade shooter (`OTIR` palettes & OAM DMA).
 
-Drop any `.nes` or `.sms` ROMs into `sdcard/roms/` to play them directly from the Boot Menu.
+Drop your own legally obtained `.nes` or `.sms` ROMs into `sdcard/roms/` to play them from the Boot Menu (or set `JES_EXTRA_NES_DIR` before `make run` to link a folder of `.nes` files). No commercial ROMs are included in this repository; the bundled cartridges above are all original homebrew built from source in `roms/`.
 
 ### Simulator Controls
 * **D-Pad:** Arrow Keys (or any USB / Bluetooth game controller)
@@ -79,3 +86,13 @@ Drop any `.nes` or `.sms` ROMs into `sdcard/roms/` to play them directly from th
 * [sim/jes_sim_sdl.c](sim/jes_sim_sdl.c) — SDL2 desktop console simulator (60 Hz video, 48 kHz adaptive-queue stereo audio, USB/BT gamepads).
 
 Run `make test` to execute all virtual-cartridge, `MCP23S17` bus-safety, and end-to-end `J_ACC` Cart Bridge verification tests.
+
+---
+
+## License
+
+* **Software** (firmware, simulator, tools, ROM sources, scripts): [MIT](LICENSE)
+* **Hardware** (KiCad boards, fabrication files, enclosures): [CERN-OHL-P-2.0](LICENSE-HARDWARE)
+* **Media and documentation** (renders, promo video, Blender scene, docs): [CC BY 4.0](LICENSE-MEDIA)
+
+Nintendo Entertainment System and Sega Master System are trademarks of their respective owners. JES is an independent hobby project and is not affiliated with or endorsed by Nintendo or Sega.

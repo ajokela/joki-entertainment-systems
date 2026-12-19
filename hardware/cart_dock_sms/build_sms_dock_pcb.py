@@ -27,7 +27,8 @@ FP_DIR = "/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints"
 OUT_DIR = os.path.dirname(os.path.abspath(__file__))
 HW_DIR = os.path.dirname(OUT_DIR)
 FAB_DIR = os.path.join(OUT_DIR, "fab", "pcbway")
-MODEL_3D = os.path.join(HW_DIR, "3dmodels", "SMS_50Pin_Slot_2.54mm.wrl")
+# Project-relative so the board opens on any machine (KiCad expands ${KIPRJMOD})
+MODEL_3D = "${KIPRJMOD}/../3dmodels/SMS_50Pin_Slot_2.54mm.wrl"
 
 # Board envelope: 110 mm x 66 mm (matches 108mm US/EU Master System cartridge width)
 BX0, BY0 = 45.0, 50.0
