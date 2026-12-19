@@ -19,11 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Scope: this MIT license covers the software in this repository: firmware/,
-sim/, tools/, roms/ (sources and the original homebrew ROMs they build),
-promo/*.py and *.c, renders/**/*.py, enclosures/*.py, hardware/*.py and the
-Makefile. Hardware design files are covered by LICENSE-HARDWARE, and media and
-documentation by LICENSE-MEDIA.

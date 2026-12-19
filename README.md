@@ -91,7 +91,7 @@ Run `make test` to execute all virtual-cartridge, `MCP23S17` bus-safety, and end
 
 ## License
 
-* **Software** (firmware, simulator, tools, ROM sources, scripts): [MIT](LICENSE)
+* **Software** (`firmware/`, `sim/`, `tools/`, `roms/`, and all scripts and the `Makefile`): [MIT](LICENSE)
 * **Hardware** (KiCad boards, fabrication files, enclosures): [CERN-OHL-P-2.0](LICENSE-HARDWARE)
 * **Media and documentation** (renders, promo video, Blender scene, docs): [CC BY 4.0](LICENSE-MEDIA)
 
