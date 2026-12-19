@@ -70,6 +70,7 @@ class SMSCartDockBuilder:
         ds.m_ViasMinSize = mm(0.45)
         ds.m_ViasMinDrill = mm(0.20)
         ds.m_MinThroughDrill = mm(0.20)
+        ds.m_HoleClearance = mm(0.18)
         ds.m_HoleToHoleMin = mm(0.20)
         ds.m_CopperEdgeClearance = mm(0.30)
 
@@ -82,7 +83,7 @@ class SMSCartDockBuilder:
         tb = b.GetTitleBlock()
         tb.SetTitle("JES SMS 50-Pin USB-C Cartridge Reader Dock")
         tb.SetCompany("Joki Entertainment Systems / tinycomputers.io")
-        tb.SetRevision("v0.1")
+        tb.SetRevision("v0.2")
         tb.SetDate("2026-12-18")
 
         all_nets = [
@@ -213,8 +214,8 @@ class SMSCartDockBuilder:
         Custom parametric footprint for standard 50-pin 2.54mm (0.100") US/EU Sega Master System
         vertical card-edge connector (Sullins EBC25DRMN / EBC25DRMD compatible).
         Row spacing: 5.08mm (0.200").
-          - Top row (y=-2.54mm): Odd pins 1, 3, ..., 49 (Right->Left, cart back)
-          - Bottom row (y=+2.54mm): Even pins 2, 4, ..., 50 (Right->Left, front label facing user)
+          - Top row (y=-2.54mm): Odd pins 1, 3, ..., 49 (Left->Right, cart back/component side; Pin 1 = +5V left!)
+          - Bottom row (y=+2.54mm): Even pins 2, 4, ..., 50 (Left->Right, front label facing user; Pin 2 = /WR left!)
         """
         fp = pcbnew.FOOTPRINT(self.board)
         fp.SetFPID(pcbnew.LIB_ID("JES_Custom", "SMS_50Pin_Slot_P2.54mm_Vertical"))
@@ -232,8 +233,8 @@ class SMSCartDockBuilder:
         row_half = 2.54  # 5.08 mm between rows
 
         for i in range(25):
-            # Pins 1/2 are RIGHTMOST (+30.48), Pins 49/50 are LEFTMOST (-30.48)
-            dx = half_span - i * pitch
+            # Pins 1/2 are LEFTMOST (-30.48), Pins 49/50 are RIGHTMOST (+30.48) with front label facing user!
+            dx = -half_span + i * pitch
             odd_pin = str(2 * i + 1)
             even_pin = str(2 * i + 2)
             for pnum, dy in [(odd_pin, -row_half), (even_pin, +row_half)]:
@@ -572,14 +573,14 @@ class SMSCartDockBuilder:
         # 8. Authentic 50-Pin 2.54mm Vertical Sega Master System Cartridge Slot (DNP / User Hand-Solder)
         self.add_sms_50pin_slot("J_SMS", 100.0, 99.0)
         self.bind("J_SMS", {
-            # Top row (Cart Back, Odd Pins 1..49 Right->Left)
+            # Top row (Cart Back/Component Side, Odd Pins 1..49 Left->Right)
             "1": "+5V_CART", "3": "SMS_MREQ_N", "5": "SMS_M8B_N", "7": "SMS_A13",
             "9": "SMS_A9", "11": "SMS_M07_N", "13": "SMS_CE_N", "15": "SMS_D6",
             "17": "SMS_D4", "19": "GND", "21": "GND", "23": "SMS_D1",
             "25": "SMS_A0", "27": "SMS_A2", "29": "SMS_A4", "31": "SMS_A6",
             "33": "SMS_A12", "35": "+5V_CART", "37": "SMS_M1_N", "39": "SMS_RFSH_N",
             "41": "SMS_WAIT_N", "43": "NC", "45": "NC", "47": "SMS_CLK", "49": "SMS_MCF_N",
-            # Bottom row (Front Label Side, Even Pins 2..50 Right->Left)
+            # Bottom row (Front Label Side, Even Pins 2..50 Left->Right)
             "2": "SMS_WR_N", "4": "SMS_RD_N", "6": "SMS_A14", "8": "SMS_A8",
             "10": "SMS_A11", "12": "SMS_A10", "14": "SMS_D7", "16": "SMS_D5",
             "18": "SMS_D3", "20": "GND", "22": "SMS_D2", "24": "SMS_D0",
@@ -627,11 +628,11 @@ class SMSCartDockBuilder:
         # Front branding & cartridge insertion guidance
         add_text("FRONT LABEL THIS SIDE", 100.0, 106.2, size=0.95, thick=0.15, bold=True)
         add_text("JES SMS CARTRIDGE READER DOCK", 100.0, 109.7, size=1.20, thick=0.19, bold=True)
-        add_text("50-PIN 2.54MM · USB-C J_ACC / HOST · tinycomputers.io · REV 0.1", 100.0, 112.8, size=0.80, thick=0.13)
+        add_text("50-PIN 2.54MM · USB-C J_ACC / HOST · tinycomputers.io · REV 0.2", 100.0, 112.8, size=0.80, thick=0.13)
 
         # Pin-end legends & UI labels
-        add_text("PIN 50", 67.0, 105.0, size=0.80, thick=0.13)
-        add_text("PIN 2", 133.0, 105.0, size=0.80, thick=0.13)
+        add_text("PIN 1/2 (+5V)", 67.0, 105.0, size=0.80, thick=0.13)
+        add_text("PIN 49/50", 133.0, 105.0, size=0.80, thick=0.13)
         add_text("PWR", 58.0, 114.2, size=0.80, thick=0.13, bold=True)
         add_text("CART", 65.0, 114.2, size=0.80, thick=0.13, bold=True)
         add_text("ERR", 72.0, 114.2, size=0.80, thick=0.13, bold=True)
@@ -771,8 +772,30 @@ def main():
         print(f"Prepared unrouted SMS Dock PCB & exported DSN ({ok}): {args.dsn}")
     elif args.stage == "finalize":
         board = pcbnew.LoadBoard(pcb_path)
+        board.GetDesignSettings().m_HoleClearance = mm(0.18)
         ok = pcbnew.ImportSpecctraSES(board, args.ses)
         print(f"Imported Freerouting SES ({ok}): {args.ses}")
+        # Stitch J_SMS adjacent GND pins 19 <-> 20 <-> 21 directly on F.Cu + strip dead copper islands
+        j_sms = board.FindFootprintByReference("J_SMS")
+        if j_sms is not None:
+            p19 = j_sms.FindPadByNumber("19").GetPosition()
+            p20 = j_sms.FindPadByNumber("20").GetPosition()
+            p21 = j_sms.FindPadByNumber("21").GetPosition()
+            gnd_net = board.FindNet("GND")
+            if gnd_net is not None:
+                mid = pcbnew.VECTOR2I(p19.x + mm(0.30), (p19.y + p20.y) // 2)
+                for a, b in [(p19, mid), (mid, p20), (p19, p21)]:
+                    t = pcbnew.PCB_TRACK(board)
+                    t.SetStart(a)
+                    t.SetEnd(b)
+                    t.SetLayer(pcbnew.F_Cu)
+                    t.SetWidth(mm(0.30))
+                    t.SetNet(gnd_net)
+                    board.Add(t)
+                # Pad 19 is solidly stitched to Pads 20 & 21 on F.Cu; skip starved isolated In1.Cu island
+                j_sms.FindPadByNumber("19").SetLocalZoneConnection(pcbnew.ZONE_CONNECTION_NONE)
+        for z in board.Zones():
+            z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
         # Clamp any aggressive QFN neck-downs to >= 0.102 mm (4 mil, PCBWay standard 4-layer capability)
         widened = 0
         for trk in board.GetTracks():

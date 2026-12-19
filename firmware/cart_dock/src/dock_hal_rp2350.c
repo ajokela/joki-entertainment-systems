@@ -30,6 +30,34 @@ static uint32_t g_sm_latch = 0;
 static uint8_t  g_prg_lo = 0xFF, g_prg_hi = 0xFF;
 static uint8_t  g_chr_lo = 0xFF, g_chr_hi = 0xFF;
 
+/*
+ * SN74AHCT574PW does not include Ioff partial-power-down isolation.
+ * Always park LBUS0..7 and LCLK0..3 at 0V whenever +5V_CART is powered off
+ * so zero current can back-power +5V_CART through input ESD clamp diodes.
+ */
+static void nes_park_latches_low(void) {
+    pio_sm_set_enabled(pio0, g_sm_latch, false);
+    for (uint u = 0; u < 8; u++) {
+        gpio_init(NES_PIN_LBUS_BASE + u);
+        gpio_set_dir(NES_PIN_LBUS_BASE + u, GPIO_OUT);
+        gpio_put(NES_PIN_LBUS_BASE + u, 0);
+    }
+    for (uint u = 0; u < 4; u++) {
+        gpio_init(NES_PIN_LCLK_CHR_L + u);
+        gpio_set_dir(NES_PIN_LCLK_CHR_L + u, GPIO_OUT);
+        gpio_put(NES_PIN_LCLK_CHR_L + u, 0);
+    }
+}
+
+static void nes_unpark_latches_pio(void) {
+    for (uint u = 0; u < 8; u++) pio_gpio_init(pio0, NES_PIN_LBUS_BASE + u);
+    for (uint u = 0; u < 4; u++) pio_gpio_init(pio0, NES_PIN_LCLK_CHR_L + u);
+    pio_sm_set_consecutive_pindirs(pio0, g_sm_latch, NES_PIN_LBUS_BASE, 8, true);
+    pio_sm_set_consecutive_pindirs(pio0, g_sm_latch, NES_PIN_LCLK_CHR_L, 4, true);
+    pio_sm_clear_fifos(pio0, g_sm_latch);
+    pio_sm_set_enabled(pio0, g_sm_latch, true);
+}
+
 static inline void nes_set_prg_data_dir(bool out) {
     if (out) {
         gpio_put(NES_PIN_PRG_DIR, 1); /* A->B (3.3V -> 5V) */
@@ -105,19 +133,15 @@ static void nes_init_hw(void) {
         gpio_init(u); gpio_set_dir(u, GPIO_IN);
     }
 
-    /* Configure PIO0 SM0 for ultra-fast 74AHCT574 latch writes (LBUS0..7 + LCLK0..3) */
+    /* Configure PIO0 SM0 for ultra-fast 74AHCT574 latch writes, then park LOW while +5V_CART=0V */
     uint off = pio_add_program(pio0, &nes_latch_write_program);
     g_sm_latch = pio_claim_unused_sm(pio0, true);
     pio_sm_config c = nes_latch_write_program_get_default_config(off);
     sm_config_set_out_pins(&c, NES_PIN_LBUS_BASE, 8);
     sm_config_set_sideset_pins(&c, NES_PIN_LCLK_CHR_L);
     sm_config_set_clkdiv(&c, 2.0f); /* 75 MHz PIO clock -> ~13.3ns setup/hold */
-    for (uint u = 0; u < 8; u++) pio_gpio_init(pio0, NES_PIN_LBUS_BASE + u);
-    for (uint u = 0; u < 4; u++) pio_gpio_init(pio0, NES_PIN_LCLK_CHR_L + u);
-    pio_sm_set_consecutive_pindirs(pio0, g_sm_latch, NES_PIN_LBUS_BASE, 8, true);
-    pio_sm_set_consecutive_pindirs(pio0, g_sm_latch, NES_PIN_LCLK_CHR_L, 4, true);
     pio_sm_init(pio0, g_sm_latch, off, &c);
-    pio_sm_set_enabled(pio0, g_sm_latch, true);
+    nes_park_latches_low();
 }
 
 static bool nes_is_powered(void) { return g_powered; }
@@ -139,6 +163,7 @@ static bool nes_power_set(bool enable) {
         gpio_put(NES_PIN_LATCH_OE_N, 1);
         busy_wait_us_32(10);
         gpio_put(NES_PIN_CART_OE_N, 1); /* Ioff Hi-Z isolation */
+        nes_park_latches_low();       /* Zero back-powering into unpowered SN74AHCT574PW */
         nes_set_prg_data_dir(false);
         nes_set_chr_data_dir(false);
         gpio_put(NES_PIN_CART_PWR_EN, 0);
@@ -149,6 +174,7 @@ static bool nes_power_set(bool enable) {
     }
 
     /* Safe power-up sequence */
+    nes_park_latches_low();
     gpio_put(NES_PIN_CART_OE_N, 1);
     gpio_put(NES_PIN_LATCH_OE_N, 1);
     gpio_put(NES_PIN_PRG_CE_N, 1);
@@ -167,6 +193,7 @@ static bool nes_power_set(bool enable) {
     }
 
     gpio_put(NES_PIN_CART_OE_N, 0);
+    nes_unpark_latches_pio();
     g_prg_lo = g_prg_hi = g_chr_lo = g_chr_hi = 0xFF;
     nes_set_prg_addr(0x8000u);
     nes_set_chr_addr(0x0000u);

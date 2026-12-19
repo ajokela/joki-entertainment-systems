@@ -113,6 +113,8 @@
     (component R_0603_1608Metric::1
       (place R37 121000 -118500 front 90 (PN 1k))
       (place R46 135200 -88500 front 90 (PN 10k))
+      (place R57 80800 -56200 front 90 (PN 15k))
+      (place R56 71200 -56200 front 90 (PN 15k))
       (place R55 78500 -60400 front 90 (PN 27R))
       (place R54 74500 -60400 front 90 (PN 27R))
       (place R27 56500 -60400 front 90 (PN 27R))
@@ -203,7 +205,7 @@
       (place J_HDMI 114000 -49715 front 90 (PN HDMI_Type_A))
     )
     (component "SOIC-8_3.9x4.9mm_P1.27mm"
-      (place U5 100500 -92500 front 0 (PN "APS6404L-3SQR"))
+      (place U5 100500 -92500 front 0 (PN "APS6404L-3SQR-SN"))
     )
     (component "SOIC-8_5.3x5.3mm_P1.27mm"
       (place U4 100500 -83000 front 0 (PN W25Q128JVSIQ))
@@ -612,14 +614,14 @@
       (pin Oval[A]Pad_1000.000000x1800.000000_um SH@1 -4320 -1075)
       (pin Oval[A]Pad_1000.000000x2100.000000_um SH@2 4320 3105)
       (pin Oval[A]Pad_1000.000000x1800.000000_um SH@3 4320 -1075)
-      (keepout "" (circle F.Cu 1150 -2890 2605))
-      (keepout "" (circle In1.Cu 1150 -2890 2605))
-      (keepout "" (circle In2.Cu 1150 -2890 2605))
-      (keepout "" (circle B.Cu 1150 -2890 2605))
-      (keepout "" (circle F.Cu 1150 2890 2605))
-      (keepout "" (circle In1.Cu 1150 2890 2605))
-      (keepout "" (circle In2.Cu 1150 2890 2605))
-      (keepout "" (circle B.Cu 1150 2890 2605))
+      (keepout "" (circle F.Cu 1010 -2890 2605))
+      (keepout "" (circle In1.Cu 1010 -2890 2605))
+      (keepout "" (circle In2.Cu 1010 -2890 2605))
+      (keepout "" (circle B.Cu 1010 -2890 2605))
+      (keepout "" (circle F.Cu 1010 2890 2605))
+      (keepout "" (circle In1.Cu 1010 2890 2605))
+      (keepout "" (circle In2.Cu 1010 2890 2605))
+      (keepout "" (circle B.Cu 1010 2890 2605))
     )
     (image R_0402_1005Metric
       (outline (polygon signal 0  925 465  925 -465  -925 -465  -925 465))
@@ -1240,24 +1242,24 @@
         J_SD-SH@1 J_SD-SH@2 J_SD-SH@3 C17-1 C16-1 C15-1 J_ESP-1 U3-1 U3-15 U3-38 U3-39
         U3-39@1 U3-39@2 U3-39@3 U3-39@4 U3-39@5 U3-39@6 U3-39@7 U3-39@8 U3-39@9 U3-39@10
         U3-39@11 U3-39@12 U3-39@13 U3-39@14 U3-39@15 U3-39@16 U3-39@17 U3-39@18 U3-39@19
-        U3-39@20 D4-1 D3-1 C23-2 U10-10 U10-15 U10-16 U10-17 D1-1 C14-2 C12-2 U6-2
-        D5-1 R47-2 C26-2 C25-2 C24-2 U11-2 U12-2 J_ACC-A1 J_ACC-A12 J_ACC-B1 J_ACC-B12
-        J_ACC-SH J_ACC-SH@1 J_ACC-SH@2 J_ACC-SH@3 U7-2 R25-2 R24-1 J_USB-A1 J_USB-A12
-        J_USB-B1 J_USB-B12 J_USB-SH J_USB-SH@1 J_USB-SH@2 J_USB-SH@3 R21-2 J_HDMI-2
-        J_HDMI-5 J_HDMI-8 J_HDMI-11 J_HDMI-17 J_HDMI-SH J_HDMI-SH@1 J_HDMI-SH@2 J_HDMI-SH@3
-        C11-1 U5-4 C10-1 U4-4 C9-2 C8-2 Y1-2 Y1-4 C7-2 C6-2 C5-2 C4-1 C3-1 U2-62 U2-81
-        C22-2 U9-3 C21-2 U8-3 R41-2 C20-1 C19-1 R7-2 R4-2 C2-1 C1-1 J_DBG-1 U1B-29
-        U1A-21 H4-1 H3-1 H2-1 H1-1)
+        U3-39@20 D4-1 D3-1 C23-2 U10-10 U10-15 U10-16 U10-17 D1-1 C14-2 C12-2 U6-4
+        D5-1 R47-2 C26-2 C25-2 C24-2 U11-2 R57-2 R56-2 U12-2 J_ACC-A1 J_ACC-A12 J_ACC-B1
+        J_ACC-B12 J_ACC-SH J_ACC-SH@1 J_ACC-SH@2 J_ACC-SH@3 U7-2 R25-2 R24-1 J_USB-A1
+        J_USB-A12 J_USB-B1 J_USB-B12 J_USB-SH J_USB-SH@1 J_USB-SH@2 J_USB-SH@3 R21-2
+        J_HDMI-2 J_HDMI-5 J_HDMI-8 J_HDMI-11 J_HDMI-17 J_HDMI-SH J_HDMI-SH@1 J_HDMI-SH@2
+        J_HDMI-SH@3 C11-1 U5-4 C10-1 U4-4 C9-2 C8-2 Y1-2 Y1-4 C7-2 C6-2 C5-2 C4-1
+        C3-1 U2-62 U2-81 C22-2 U9-3 C21-2 U8-3 R41-2 C20-1 C19-1 R7-2 R4-2 C2-1 C1-1
+        J_DBG-1 U1B-29 U1A-21 H4-1 H3-1 H2-1 H1-1)
     )
     (net +3V3
       (pins R36-2 R35-2 R34-2 R33-2 R32-2 C18-1 J_SD-4 R31-2 R30-2 R29-1 C16-2 C15-2
-        U3-2 R46-2 C23-1 U10-9 R28-2 C14-1 L2-2 U6-3 R51-2 R11-2 C11-2 U5-8 R10-2
+        U3-2 R46-2 C23-1 U10-9 R28-2 C14-1 L2-2 U6-1 R51-2 R11-2 C11-2 U5-8 R10-2
         C10-2 U4-8 R9-2 C7-1 C5-1 C4-2 U2-5 U2-15 U2-24 U2-29 U2-41 U2-50 U2-59 U2-60
         U2-61 U2-64 U2-68 U2-69 U2-76 R45-2 R44-2 R43-2 C22-1 U9-5 C21-1 U8-5 R42-2
         C20-2 C19-2 R39-2 R5-2 C2-2 C1-2 R3-1 R2-1 R1-1 U1B-11 U1A-8)
     )
     (net +5V_VBUS
-      (pins C12-1 U6-4 U6-5 C26-1 U11-5 U7-5 J_USB-A4 J_USB-A9 J_USB-B4 J_USB-B9 R20-1)
+      (pins C12-1 U6-2 U6-3 C26-1 U11-5 U7-5 J_USB-A4 J_USB-A9 J_USB-B4 J_USB-B9 R20-1)
     )
     (net +5V_HDMI
       (pins R23-2 R22-2 R20-2 J_HDMI-18)
@@ -1296,10 +1298,10 @@
       (pins R53-1 J_ACC-B5)
     )
     (net ACC_DP_CONN
-      (pins R55-1 U12-3 U12-4 J_ACC-A6 J_ACC-B6)
+      (pins R57-1 R55-1 U12-3 U12-4 J_ACC-A6 J_ACC-B6)
     )
     (net ACC_DM_CONN
-      (pins R54-1 U12-1 U12-6 J_ACC-A7 J_ACC-B7)
+      (pins R56-1 R54-1 U12-1 U12-6 J_ACC-A7 J_ACC-B7)
     )
     (net USB_HOST_DP
       (pins R55-2 U2-20)
@@ -1335,10 +1337,10 @@
       (pins R50-1 D5-2)
     )
     (net BUCK_SW
-      (pins L2-1 C13-2 U6-6)
+      (pins L2-1 C13-2 U6-5)
     )
     (net BUCK_BST
-      (pins C13-1 U6-1)
+      (pins C13-1 U6-6)
     )
     (net XIN
       (pins C8-1 Y1-1 U2-30)

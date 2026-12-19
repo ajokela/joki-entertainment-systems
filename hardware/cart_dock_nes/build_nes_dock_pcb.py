@@ -65,11 +65,12 @@ class NESCartDockBuilder:
         b.SetLayerName(pcbnew.B_Cu, "B.Cu")
 
         ds = b.GetDesignSettings()
-        ds.m_TrackMinWidth = mm(0.15)
-        ds.m_MinClearance = mm(0.15)
+        ds.m_TrackMinWidth = mm(0.10)
+        ds.m_MinClearance = mm(0.127)
         ds.m_ViasMinSize = mm(0.45)
         ds.m_ViasMinDrill = mm(0.20)
         ds.m_MinThroughDrill = mm(0.20)
+        ds.m_HoleClearance = mm(0.18)
         ds.m_HoleToHoleMin = mm(0.20)
         ds.m_CopperEdgeClearance = mm(0.30)
 
@@ -806,6 +807,8 @@ def main():
         print(f"Prepared unrouted NES Dock PCB & exported DSN ({ok}): {args.dsn}")
     elif args.stage == "finalize":
         board = pcbnew.LoadBoard(pcb_path)
+        board.GetDesignSettings().m_HoleClearance = mm(0.18)
+        board.GetDesignSettings().m_TrackMinWidth = mm(0.10)
         ok = pcbnew.ImportSpecctraSES(board, args.ses)
         print(f"Imported Freerouting SES ({ok}): {args.ses}")
         widened = 0

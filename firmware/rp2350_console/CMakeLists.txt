@@ -17,6 +17,7 @@ pico_sdk_init()
 add_executable(jes_phase0_console
     src/main_console.c
     src/mcp23s17.c
+    src/jes_selftest.c
     src/hstx_hdmi.c
     src/jacc_cart_bridge.c
     ../chipset/jes_chipset.c

@@ -13,10 +13,12 @@
  */
 
 #include "jes_board_rev04.h"
+#include "jes_selftest.h"
 #include "jes_chipset.h"
 #include "jes_bios_rom.h"
 #include "jes_ipc_proto.h"
 #include "jacc_cart_bridge.h"
+#include <stdio.h>
 
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
@@ -47,7 +49,19 @@ static void spi1_mcp_xfer(const uint8_t *tx, uint8_t *rx, size_t len, void *ctx)
 
 static void mcp_delay_us(uint32_t us, void *ctx) {
     (void)ctx;
-    busy_wait_us_32(us);
+    /* W65C02S needs >= 2 PHI2 edges and Z84C00 needs >= 3 CLK edges while RESB=0. */
+    if (!g_mcp.reset_released && us >= 100u) {
+        for (int i = 0; i < 8; i++) {
+            gpio_put(JES_PIN_CPU_PHI2, 1);
+            gpio_put(JES_PIN_Z80_CLK, 1);
+            busy_wait_us_32(1);
+            gpio_put(JES_PIN_CPU_PHI2, 0);
+            gpio_put(JES_PIN_Z80_CLK, 0);
+            busy_wait_us_32(1);
+        }
+        us = (us > 16u) ? (us - 16u) : 0u;
+    }
+    if (us > 0u) busy_wait_us_32(us);
 }
 
 static inline void set_data_bus_out(uint8_t val) {
@@ -147,6 +161,78 @@ static void run_physical_z80_tstates(uint32_t tstates) {
     set_data_bus_in();
 }
 
+static void selftest_hw_65c02_step(uint8_t (*mem_read)(uint16_t, void *),
+                                   void (*mem_write)(uint16_t, uint8_t, void *),
+                                   void *mctx, void *ctx) {
+    (void)ctx;
+    gpio_put(JES_PIN_CPU_NMIB, 1);
+    gpio_put(JES_PIN_CPU_IRQB, 1);
+    gpio_put(JES_PIN_CPU_PHI2, 0);
+    set_data_bus_in();
+    busy_wait_at_least_cycles(20);
+
+    uint16_t addr = read_addr_bus();
+    bool is_read  = gpio_get(JES_PIN_BUS_RW_N);
+    if (is_read) {
+        set_data_bus_out(mem_read(addr, mctx));
+        gpio_put(JES_PIN_CPU_PHI2, 1);
+        busy_wait_at_least_cycles(30);
+    } else {
+        gpio_put(JES_PIN_CPU_PHI2, 1);
+        busy_wait_at_least_cycles(24);
+        mem_write(addr, read_data_bus(), mctx);
+    }
+    gpio_put(JES_PIN_CPU_PHI2, 0);
+    set_data_bus_in();
+}
+
+static void selftest_hw_z80_step(uint8_t (*mem_read)(uint16_t, void *),
+                                 void (*mem_write)(uint16_t, uint8_t, void *),
+                                 uint8_t (*io_read)(uint8_t, void *),
+                                 void (*io_write)(uint8_t, uint8_t, void *),
+                                 void *mctx, void *ctx) {
+    (void)ctx;
+    gpio_put(JES_PIN_CPU_NMIB, 1);
+    gpio_put(JES_PIN_CPU_IRQB, 1);
+    gpio_put(JES_PIN_Z80_CLK, 1);
+    busy_wait_at_least_cycles(20); /* ~3.58 MHz safe 3.3V Z84C00 timing */
+
+    bool mreq_n = gpio_get(JES_PIN_Z80_MREQ_QUAL_N);
+    bool iorq_n = gpio_get(JES_PIN_Z80_IORQ_N);
+    bool wr_n   = gpio_get(JES_PIN_BUS_RW_N);
+    if (!mreq_n) {
+        uint16_t addr = read_addr_bus();
+        if (wr_n) set_data_bus_out(mem_read(addr, mctx));
+        else { set_data_bus_in(); mem_write(addr, read_data_bus(), mctx); }
+    } else if (!iorq_n) {
+        uint8_t port = (uint8_t)(read_addr_bus() & 0xFFu);
+        if (wr_n) set_data_bus_out(io_read(port, mctx));
+        else { set_data_bus_in(); io_write(port, read_data_bus(), mctx); }
+    } else {
+        set_data_bus_in();
+    }
+    gpio_put(JES_PIN_Z80_CLK, 0);
+    busy_wait_at_least_cycles(20);
+}
+
+static bool run_hw_bringup_selftest(void) {
+    jes_selftest_hal_t hal = {
+        .ctx = NULL,
+        .step_65c02_cycle = selftest_hw_65c02_step,
+        .step_z80_cycle   = selftest_hw_z80_step,
+        .on_cpu_reset     = NULL,
+    };
+    jes_selftest_report_t rep;
+    bool ok = jes_selftest_run(&g_mcp, &hal, &rep);
+    printf("[JES SELFTEST] %s | U10_MCP=%d U11_AP2171=%d U1A_65C02=%d(0x%02X) U1B_Z80_3V3=%d(0x%02X) Z80_IO=%d(0x%02X)\n",
+           ok ? "PASS" : "CHECK",
+           rep.mcp_spi_ok, rep.ap2171_vbus_ok,
+           rep.cpu_65c02_ok, rep.w65c02_observed_val,
+           rep.cpu_z80_3v3_ok, rep.z80_observed_mem_val,
+           rep.z80_io_ok, rep.z80_observed_io_val);
+    return rep.ap2171_vbus_ok;
+}
+
 static void core1_media_and_ipc_entry(void) {
     jes_hstx_hdmi_init();
     while (true) {
@@ -165,6 +251,7 @@ static void core1_media_and_ipc_entry(void) {
 int main(void) {
     /* 151.2 MHz system clock (6x 25.2 MHz CEA-861 HDMI pixel clock!) */
     set_sys_clock_khz(151200, true);
+    stdio_init_all();
 
     /* Configure SPI1 for U10 MCP23S17 (10 MHz) and U3 ESP32 IPC */
     spi_init(spi1, 10000000);
@@ -176,7 +263,6 @@ int main(void) {
 
     /* Initialize POR-safe MCP23S17 bus arbiter (keeps both CPUs in reset & tri-stated) */
     jes_mcp_init(&g_mcp, spi1_mcp_xfer, mcp_delay_us, NULL);
-    jes_mcp_set_acc_vbus(&g_mcp, true); /* Power J_ACC 5V 1A host rail safely */
 
     /* Configure shared dual-CPU bus GPIOs */
     for (uint u = 0; u < 8; u++)  { gpio_init(JES_PIN_CPU_D_BASE + u); gpio_set_dir(JES_PIN_CPU_D_BASE + u, GPIO_IN); }
@@ -189,6 +275,11 @@ int main(void) {
     gpio_init(JES_PIN_CPU_SYNC);        gpio_set_dir(JES_PIN_CPU_SYNC, GPIO_IN);
     gpio_init(JES_PIN_Z80_MREQ_QUAL_N); gpio_set_dir(JES_PIN_Z80_MREQ_QUAL_N, GPIO_IN);
     gpio_init(JES_PIN_Z80_IORQ_N);      gpio_set_dir(JES_PIN_Z80_IORQ_N, GPIO_IN);
+
+    /* Run quick non-destructive hardware IC bring-up self-test (logs over USB-CDC) */
+    if (run_hw_bringup_selftest()) {
+        jes_mcp_set_acc_vbus(&g_mcp, true); /* Power J_ACC 5V 1A host rail safely */
+    }
 
     /* Initialize portable JES chipset + embedded 32KB W65C02S Boot Menu BIOS */
     jes_init(&g_sys, g_prg_arena, g_chr_arena);

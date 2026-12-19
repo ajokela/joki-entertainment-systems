@@ -65,6 +65,7 @@ class JESBoardBuilder:
         ds.m_ViasMinSize = mm(0.45)
         ds.m_ViasMinDrill = mm(0.20)
         ds.m_MinThroughDrill = mm(0.20)
+        ds.m_HoleClearance = mm(0.18)
         ds.m_HoleToHoleMin = mm(0.20)
         ds.m_CopperEdgeClearance = mm(0.30)
 
@@ -78,7 +79,7 @@ class JESBoardBuilder:
         tb = b.GetTitleBlock()
         tb.SetTitle("Joki Entertainment System (JES) - Phase 0 Dual-CPU + USB-C Host Console")
         tb.SetCompany("Joki Entertainment Systems / tinycomputers.io")
-        tb.SetRevision("v0.4")
+        tb.SetRevision("v0.5")
         tb.SetDate("2026-12-18")
 
         for name in [
@@ -447,9 +448,9 @@ class JESBoardBuilder:
         self.bind("R10", {"1": "QSPI_SS_N", "2": "+3V3"})
 
         self.place_fp(
-            "U5", "APS6404L-3SQR", "Package_SO", "SOIC-8_3.9x4.9mm_P1.27mm",
+            "U5", "APS6404L-3SQR-SN", "Package_SO", "SOIC-8_3.9x4.9mm_P1.27mm",
             100.5, 92.5, 0.0,
-            mfg="AP Memory", mpn="APS6404L-3SQR-ZR",
+            mfg="AP Memory", mpn="APS6404L-3SQR-SN",
             desc="64Mbit (8MB) 3.3V Quad-SPI PSRAM 133MHz SOIC-8 150mil",
             ref_offset=(0.0, -3.5),
         )
@@ -574,6 +575,11 @@ class JESBoardBuilder:
         self.bind("R54", {"1": "ACC_DM_CONN", "2": "USB_HOST_DM"})
         self.place_fp("R55", "27R", "Resistor_SMD", "R_0603_1608Metric", 78.5, 60.4, 90, mfg="Yageo", mpn="RC0603FR-0727RL", desc="RES 27R 1% 0603 USB Host DP", ref_offset=(1.6, 0))
         self.bind("R55", {"1": "ACC_DP_CONN", "2": "USB_HOST_DP"})
+        # USB 2.0 Host (DFP) spec-required 15k pull-downs on D-/D+ for reliable PIO-USB attach detection
+        self.place_fp("R56", "15k", "Resistor_SMD", "R_0603_1608Metric", 71.2, 56.2, 90, mfg="Yageo", mpn="RC0603FR-0715KL", desc="RES 15K 1% 0603 USB Host DM PD", ref_offset=(-1.6, 0))
+        self.bind("R56", {"1": "ACC_DM_CONN", "2": "GND"})
+        self.place_fp("R57", "15k", "Resistor_SMD", "R_0603_1608Metric", 80.8, 56.2, 90, mfg="Yageo", mpn="RC0603FR-0715KL", desc="RES 15K 1% 0603 USB Host DP PD", ref_offset=(1.6, 0))
+        self.bind("R57", {"1": "ACC_DP_CONN", "2": "GND"})
 
         # U11: AP2171WG-7 Current-Limited 5V 1A USB Host Power Switch (SOT-23-5) + Bulk Caps
         self.place_fp("U11", "AP2171WG-7", "Package_TO_SOT_SMD", "SOT-23-5", 88.4, 53.6, 0, mfg="Diodes Incorporated", mpn="AP2171WG-7", desc="5V 1A Current-Limited USB Host Power Switch SOT-23-5", ref_offset=(0, -2.3))
@@ -596,10 +602,12 @@ class JESBoardBuilder:
         self.bind("R50", {"1": "LED_ACC_A", "2": "LED_ACC_DRV"})
 
         # 3.3V Synchronous Buck Converter (U6: AP63203WU-7 fixed 3.3V 2A TSOT-23-6)
+        # Verified pinout (Diodes Inc. datasheet & KiCad Regulator_Switching:AP63203WU):
+        #   1=FB (+3V3), 2=EN (+5V_VBUS), 3=IN (+5V_VBUS), 4=GND, 5=SW (BUCK_SW), 6=BST (BUCK_BST)
         self.place_fp("U6", "AP63203WU-7", "Package_TO_SOT_SMD", "TSOT-23-6", 97.6, 55.8, 0, mfg="Diodes Incorporated", mpn="AP63203WU-7", desc="3.3V 2A Synchronous Buck Converter TSOT-23-6", ref_offset=(0, -2.5))
         self.bind("U6", {
-            "1": "BUCK_BST", "2": "GND", "3": "+3V3",
-            "4": "+5V_VBUS", "5": "+5V_VBUS", "6": "BUCK_SW",
+            "1": "+3V3", "2": "+5V_VBUS", "3": "+5V_VBUS",
+            "4": "GND", "5": "BUCK_SW", "6": "BUCK_BST",
         })
         self.place_fp("C12", "10uF", "Capacitor_SMD", "C_0805_2012Metric", 93.2, 55.8, 90, mfg="Samsung", mpn="CL21A106KAYNNNE", desc="CAP CER 10UF 25V X5R 0805", ref_offset=(-1.8, 0))
         self.bind("C12", {"1": "+5V_VBUS", "2": "GND"})
@@ -750,7 +758,7 @@ class JESBoardBuilder:
 
         add_text("JOKI ENTERTAINMENT SYSTEM", 121.0, 100.8, size=1.45, thick=0.23, bold=True)
         add_text("65C02 + Z80 + RP2350B + USB-C HOST", 121.0, 103.6, size=0.90, thick=0.14)
-        add_text("tinycomputers.io  ·  REV 0.4", 121.0, 106.0, size=0.85, thick=0.14)
+        add_text("tinycomputers.io  ·  REV 0.5", 121.0, 106.0, size=0.85, thick=0.14)
 
         # Twin Framed CPU Bays (no "(HAND-SOLDER)" text per user preference)
         for x0, x1, label in [
@@ -958,8 +966,70 @@ def main():
         print(f"Prepared unrouted PCB & exported DSN ({ok}): {args.dsn}")
     elif args.stage == "finalize":
         board = pcbnew.LoadBoard(pcb_path)
+        board.GetDesignSettings().m_HoleClearance = mm(0.18)
         ok = pcbnew.ImportSpecctraSES(board, args.ses)
         print(f"Imported Freerouting SES ({ok}): {args.ses}")
+
+        # Pull any bottom-edge-hugging BT_PAIR_BTN_N F.Cu trace (which Freerouting
+        # squeezed under J_SD.SH at y=129.72 mm, 0.20 mm from BY1=130.0 mm) onto
+        # open B.Cu at y=128.0 mm (2.0 mm inside the board edge) via two vias.
+        bt_edge_segs = [
+            t for t in board.GetTracks()
+            if type(t).__name__ == "PCB_TRACK"
+            and t.GetNetname() == "BT_PAIR_BTN_N"
+            and t.GetLayer() == pcbnew.F_Cu
+            and (to_mm(t.GetStart().y) > BY1 - 0.45 or to_mm(t.GetEnd().y) > BY1 - 0.45)
+        ]
+        if bt_edge_segs:
+            bt_net = bt_edge_segs[0].GetNet()
+            # Identify the two outer endpoints (the ones that appear only once).
+            counts = defaultdict(int)
+            for seg in bt_edge_segs:
+                counts[(seg.GetStart().x, seg.GetStart().y)] += 1
+                counts[(seg.GetEnd().x, seg.GetEnd().y)] += 1
+            endpoints = [pt for pt, c in counts.items() if c == 1]
+            if len(endpoints) == 2:
+                endpoints.sort(key=lambda pt: pt[0])
+                (x1, y1), (x2, y2) = endpoints
+                for seg in bt_edge_segs:
+                    board.Remove(seg)
+                y_run = mm(BY1 - 2.00)  # y = 128.00 mm (well inside 0.30 mm edge rule & below SW2.2)
+                # Drop on F.Cu from (x1, y1) down to (x1, y_run) to stay well clear of SW2.2 pad,
+                # then drop via to B.Cu and run horizontally underneath J_SD to (x2, y2).
+                f_drop = pcbnew.PCB_TRACK(board)
+                f_drop.SetStart(pcbnew.VECTOR2I(x1, y1))
+                f_drop.SetEnd(pcbnew.VECTOR2I(x1, y_run))
+                f_drop.SetLayer(pcbnew.F_Cu)
+                f_drop.SetWidth(mm(0.16))
+                f_drop.SetNet(bt_net)
+                board.Add(f_drop)
+                for vx, vy in [(x1, y_run), (x2, y2)]:
+                    via = pcbnew.PCB_VIA(board)
+                    via.SetPosition(pcbnew.VECTOR2I(vx, vy))
+                    via.SetWidth(mm(0.50))
+                    via.SetDrill(mm(0.25))
+                    via.SetViaType(pcbnew.VIATYPE_THROUGH)
+                    via.SetNet(bt_net)
+                    board.Add(via)
+                pts = [
+                    (x1, y_run),
+                    (x2 - (y_run - y2), y_run),
+                    (x2, y2),
+                ]
+                for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+                    if ax == bx and ay == by:
+                        continue
+                    trk = pcbnew.PCB_TRACK(board)
+                    trk.SetStart(pcbnew.VECTOR2I(ax, ay))
+                    trk.SetEnd(pcbnew.VECTOR2I(bx, by))
+                    trk.SetLayer(pcbnew.B_Cu)
+                    trk.SetWidth(mm(0.16))
+                    trk.SetNet(bt_net)
+                    board.Add(trk)
+                print("Rerouted bottom-edge BT_PAIR_BTN_N segment onto B.Cu at y=128.00mm (2.0mm edge clearance).")
+
+        for z in board.Zones():
+            z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
         pcbnew.SaveBoard(pcb_path, board)
         print(f"Saved finalized 4-layer routed PCB: {pcb_path}")

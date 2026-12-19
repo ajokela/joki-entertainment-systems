@@ -6,8 +6,11 @@
  */
 
 #include "jes_board_rev04.h"
+#include "jes_selftest.h"
 #include "jacc_cart_bridge.h"
 #include "jes_chipset.h"
+#include "cpu_65c02.h"
+#include "cpu_z80.h"
 #include "dock_hw.h"
 #include <assert.h>
 #include <stdio.h>
@@ -196,10 +199,137 @@ static void test_jacc_end_to_end_cart_launch(void) {
     printf("  [PASS] J_ACC USB-C Cart Bridge -> jes_chipset SMS launch & .sav writeback OK!\n");
 }
 
+/* ============================================================================
+ * 3. Hardware IC Bring-Up Self-Test Verification (Exercises real 65C02 & Z80!)
+ * ============================================================================ */
+typedef struct {
+    mock_mcp_t *hw;
+    uint16_t pc65;
+    uint8_t  a65;
+    bool     reset65_done;
+    uint16_t pcz80;
+    uint8_t  az80;
+} selftest_sim_ctx_t;
+
+static void sim_on_reset(void *vctx) {
+    selftest_sim_ctx_t *s = (selftest_sim_ctx_t *)vctx;
+    s->reset65_done = false;
+    s->pc65 = 0;
+    s->a65  = 0;
+    s->pcz80 = 0;
+    s->az80  = 0;
+}
+
+static void sim_step_65c02(uint8_t (*rd)(uint16_t, void *),
+                           void (*wr)(uint16_t, uint8_t, void *),
+                           void *mctx, void *vctx) {
+    selftest_sim_ctx_t *s = (selftest_sim_ctx_t *)vctx;
+    /* Assert 65C02 actually owns the bus! */
+    assert((s->hw->regs[MCP23S17_REG_OLATA] & MCP_BIT_BE_6502) != 0);
+    assert((s->hw->regs[MCP23S17_REG_OLATA] & MCP_BIT_Z80_BUSRQ_N) == 0);
+    if (!s->reset65_done) {
+        s->pc65 = (uint16_t)rd(0xFFFCu, mctx) | ((uint16_t)rd(0xFFFDu, mctx) << 8);
+        s->reset65_done = true;
+        return;
+    }
+    uint8_t op = rd(s->pc65++, mctx);
+    if (op == 0xA9u) { /* LDA #imm */
+        s->a65 = rd(s->pc65++, mctx);
+    } else if (op == 0x49u) { /* EOR #imm */
+        s->a65 ^= rd(s->pc65++, mctx);
+    } else if (op == 0x8Du) { /* STA abs */
+        uint16_t addr = (uint16_t)rd(s->pc65, mctx) | ((uint16_t)rd((uint16_t)(s->pc65 + 1u), mctx) << 8);
+        s->pc65 += 2u;
+        wr(addr, s->a65, mctx);
+    } else if (op == 0x4Cu) { /* JMP abs */
+        s->pc65 = (uint16_t)rd(s->pc65, mctx) | ((uint16_t)rd((uint16_t)(s->pc65 + 1u), mctx) << 8);
+    }
+}
+
+static void sim_step_z80(uint8_t (*rd)(uint16_t, void *),
+                         void (*wr)(uint16_t, uint8_t, void *),
+                         uint8_t (*iord)(uint8_t, void *),
+                         void (*iowr)(uint8_t, uint8_t, void *),
+                         void *mctx, void *vctx) {
+    (void)iord;
+    selftest_sim_ctx_t *s = (selftest_sim_ctx_t *)vctx;
+    /* Assert Z80 actually owns the bus! */
+    assert((s->hw->regs[MCP23S17_REG_OLATA] & MCP_BIT_Z80_BUSRQ_N) != 0);
+    assert((s->hw->regs[MCP23S17_REG_OLATA] & MCP_BIT_BE_6502) == 0);
+    uint8_t op = rd(s->pcz80++, mctx);
+    if (op == 0x3Eu) { /* LD A, imm */
+        s->az80 = rd(s->pcz80++, mctx);
+    } else if (op == 0x2Fu) { /* CPL */
+        s->az80 = (uint8_t)~s->az80;
+    } else if (op == 0x32u) { /* LD (nn), A */
+        uint16_t addr = (uint16_t)rd(s->pcz80, mctx) | ((uint16_t)rd((uint16_t)(s->pcz80 + 1u), mctx) << 8);
+        s->pcz80 += 2u;
+        wr(addr, s->az80, mctx);
+    } else if (op == 0xD3u) { /* OUT (n), A */
+        uint8_t port = rd(s->pcz80++, mctx);
+        iowr(port, s->az80, mctx);
+    } else if (op == 0x18u) { /* JR d */
+        int8_t d = (int8_t)rd(s->pcz80++, mctx);
+        s->pcz80 = (uint16_t)(s->pcz80 + d);
+    }
+}
+
+static void test_ic_bringup_selftest(void) {
+    mock_mcp_t hw;
+    memset(&hw, 0, sizeof(hw));
+    jes_mcp23s17_t mcp;
+    jes_mcp_init(&mcp, mock_mcp_spi, mock_delay, &hw);
+
+    selftest_sim_ctx_t sctx;
+    memset(&sctx, 0, sizeof(sctx));
+    sctx.hw = &hw;
+
+    jes_selftest_hal_t hal = {
+        .ctx = &sctx,
+        .step_65c02_cycle = sim_step_65c02,
+        .step_z80_cycle   = sim_step_z80,
+        .on_cpu_reset     = sim_on_reset,
+    };
+    jes_selftest_report_t rep;
+    assert(jes_selftest_run(&mcp, &hal, &rep));
+    assert(rep.mcp_spi_ok && rep.ap2171_vbus_ok);
+    assert(rep.cpu_65c02_ok && rep.w65c02_observed_val == 0x5Au);
+    assert(rep.cpu_z80_3v3_ok && rep.z80_observed_mem_val == 0xC3u);
+    assert(rep.z80_io_ok && rep.z80_observed_io_val == 0xC3u);
+
+    /* Also verify exact same machine-code bytes execute cleanly on real cpu_65c02.c & cpu_z80.c! */
+    static uint8_t prg[JES_MAX_PRG_SIZE], chr[JES_MAX_CHR_SIZE], bios_img[32768];
+    jes_system_t sys;
+    jes_init(&sys, prg, chr);
+    static const uint8_t rom65[] = { 0xA9, 0xA5, 0x49, 0xFF, 0x8D, 0x00, 0x02, 0x4C, 0x07, 0x80 };
+    memset(bios_img, 0xEA, sizeof(bios_img));
+    memcpy(bios_img, rom65, sizeof(rom65));
+    bios_img[0x7FFCu] = 0x00u; bios_img[0x7FFDu] = 0x80u;
+    jes_load_bios(&sys, bios_img, sizeof(bios_img));
+    cpu_65c02_t c65;
+    cpu_65c02_reset(&c65, &sys);
+    for (int i = 0; i < 16; i++) cpu_65c02_step(&c65, &sys);
+    assert(sys.low_ram[0x0200u] == 0x5Au);
+
+    static const uint8_t romz80[] = { 0x3E, 0x3C, 0x2F, 0x32, 0x00, 0xC0, 0xD3, 0x7F, 0x18, 0xFE };
+    jes_init(&sys, prg, chr);
+    memset(prg, 0x00, 32768u);
+    memcpy(prg, romz80, sizeof(romz80));
+    sys.prg_rom_size = 32768u;
+    sys.cpu_mode = JES_CPU_MODE_Z80_SOLO;
+    cpu_z80_t cz;
+    cpu_z80_reset(&cz);
+    for (int i = 0; i < 16; i++) cpu_z80_step(&cz, &sys);
+    assert(sys.z80_ram[0x0000u] == 0xC3u);
+
+    printf("  [PASS] Bring-up IC Self-Test: U10 MCP23S17, U11 AP2171, U1A W65C02S (0x5A), U1B Z80 (0xC3) OK!\n");
+}
+
 int main(void) {
-    printf("=== JES Phase 0 Rev 0.4 Console Firmware Verification Suite ===\n");
+    printf("=== JES Phase 0 Rev 0.5 Console Firmware Verification Suite ===\n");
     test_mcp23s17_arbiter();
     test_jacc_end_to_end_cart_launch();
+    test_ic_bringup_selftest();
     printf("=== ALL CONSOLE FIRMWARE TESTS PASSED! ===\n");
     return 0;
 }
