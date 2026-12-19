@@ -24,3 +24,8 @@ hardware/*-backups/
 *.blend1
 promo/jes_1985_soundtrack.wav
 promo/textures/*.ppm
+renders/exploded_assembly/frames/
+renders/exploded_assembly/assets/
+renders/exploded_assembly/previews/
+renders/exploded_assembly/jes_console_exploded.blend
+renders/exploded_assembly/jes_console_exploded_assembly.mp4

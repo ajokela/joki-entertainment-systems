@@ -29,7 +29,7 @@ deck_h = plinth_h + 2 * deck_overhang;       // 78.5 mm
 
 split_z  = floor_t + standoff_h + pcb_t + 2.4; // 11.0 mm
 total_h  = floor_t + standoff_h + 15.6;         // 22.6 mm (flush with J_NES top shoulders)
-roof_t   = 2.6;
+roof_t   = 3.0;
 bevel    = 2.0;
 shroud_h = 18.0;
 
@@ -68,7 +68,7 @@ module beveled_deck(w, d, h, ch = 1.8, top_b = 2.0) {
 module rear_usb_cutout() {
     z_top = oz + pcb_t;
     translate([ox + 62.0 - 5.8, deck_h - deck_overhang - wall - 4.0, z_top - 0.8])
-        cube([11.6, deck_overhang + wall + 8.0, 5.8]);
+        cube([11.6, deck_overhang + wall + 8.0, 6.4]);
 }
 
 module nes_dock_bottom() {
@@ -83,10 +83,10 @@ module nes_dock_bottom() {
                         cbox(plinth_w - 2 * wall, plinth_h - 2 * wall, split_z + 1.0, 1.0);
                 }
                 difference() {
-                    translate([wall - 1.1, wall - 1.1, split_z - 0.1])
-                        cbox(plinth_w - 2 * (wall - 1.1), plinth_h - 2 * (wall - 1.1), 1.6, 1.2);
+                    translate([wall - 1.2, wall - 1.2, split_z - 0.1])
+                        cbox(plinth_w - 2 * (wall - 1.2), plinth_h - 2 * (wall - 1.2), 1.1, 1.2);
                     translate([wall, wall, split_z - 0.2])
-                        cbox(plinth_w - 2 * wall, plinth_h - 2 * wall, 2.0, 1.0);
+                        cbox(plinth_w - 2 * wall, plinth_h - 2 * wall, 1.4, 1.0);
                 }
             }
             for (p = m3_holes) {
@@ -147,7 +147,7 @@ module nes_dock_top() {
                     translate([deck_overhang + wall, deck_overhang + wall, -0.5])
                         cbox(plinth_w - 2 * wall, plinth_h - 2 * wall, upper_h - roof_t + 0.5, 1.0);
                     translate([deck_overhang - 0.15, deck_overhang - 0.15, -0.1])
-                        cbox(plinth_w + 0.3, plinth_h + 0.3, 1.8, 1.5);
+                        cbox(plinth_w + 0.3, plinth_h + 0.3, 1.2, 1.5);
                 }
             }
             nes_swept_cradle();
@@ -167,10 +167,9 @@ module nes_dock_top() {
 
         // FRONT-FASCIA 3-BAR LED LENS APERTURES (Visible straight from the front!)
         //   D1 (PWR Green @ 16.5, 5.0), D2 (CART Cyan @ 24.0, 5.0), D3 (ERR Red @ 31.5, 5.0)
-        // Recessed horizontal front bezel + through-slots for 90-deg TIR light pipes @ Z=12.8..15.0 mm
-        translate([ox + 13.0, -0.3, 12.1]) cube([22.0, 1.0, 3.6]);
+        // Clean flush through-slots at Z=13.3..15.5mm (>=1.2mm above Z=12.1mm seat, >=1.5mm below Z=17.0mm stripe!)
         for (lx = [16.5, 24.0, 31.5]) {
-            translate([ox + lx - 1.8, -0.5, 12.8]) cube([3.6, deck_overhang + wall + 5.0, 2.2]);
+            translate([ox + lx - 1.8, -0.5, 13.3]) cube([3.6, deck_overhang + wall + 5.0, 2.2]);
         }
 
         // Recessed front-right square NES button pocket for READ/EJECT (X=108.0, Y=5.8)
@@ -189,13 +188,10 @@ module nes_dock_top() {
         translate([bevel + 1.0, -0.2, total_h - bevel - 3.6])
             cube([deck_w - 2 * (bevel + 1.0), 1.4, 2.2]);
 
-        // Retro 1985 typography on rear-left deck
-        translate([ox + 48.0, oy + 51.0, total_h - 0.7])
+        // Retro 1985 typography on rear-left deck (DFM-safe chunky >=1.1mm stroke width!)
+        translate([ox + 48.0, oy + 49.0, total_h - 0.7])
             linear_extrude(height = 1.0)
-                text("JES · NES", size = 6.2, font = "Helvetica:style=Bold", halign = "center", valign = "center");
-        translate([ox + 48.0, oy + 42.5, total_h - 0.6])
-            linear_extrude(height = 0.9)
-                text("72-PIN CARTRIDGE DECK", size = 2.6, font = "Helvetica:style=Bold", halign = "center", valign = "center");
+                text("NES", size = 8.6, font = "Helvetica:style=Bold", halign = "center", valign = "center");
 
         rear_usb_cutout();
     }
@@ -208,7 +204,7 @@ module nes_dock_trim() {
 
 module nes_tir_pipe(lx) {
     z_pickup = oz + pcb_t + 1.1; // 0.3mm above 0603 LED
-    z_lens   = 12.95;
+    z_lens   = 13.45;
     lens_h   = 1.9;
     lens_w   = 3.3;
     y_led    = oy + 5.0;

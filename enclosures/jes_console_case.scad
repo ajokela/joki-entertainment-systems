@@ -39,7 +39,7 @@ deck_h = plinth_h + 2 * deck_overhang;      // 96.9 mm
 
 split_z = floor_t + standoff_h + pcb_t + 2.8; // 12.0 mm (clean split seam!)
 total_h = 28.5;                                // sleek low-slung 1980s console height
-roof_t  = 2.6;
+roof_t  = 3.2;                                 // beefy >=1.2mm wall thickness above all recesses/rebates
 bevel   = 2.2;                                 // crisp 45° top edge architectural bevel
 
 // PCB local origin inside assembly coordinates (centered in deck_w x deck_h)
@@ -76,31 +76,27 @@ module beveled_deck(w, d, h, ch = 1.8, top_b = 2.2) {
 
 module rear_port_cutouts() {
     z_top = oz + pcb_t;
-    // J_USB (PWR/DBG) @ PCB X=22.5
+    // J_USB (PWR/DBG) @ PCB X=22.5 (Z_max=15.4 >= 1.9mm above registration seat for zero thin ledge!)
     translate([ox + 22.5 - 5.8, deck_h - deck_overhang - wall - 4.0, z_top - 0.8])
-        cube([11.6, deck_overhang + wall + 8.0, 5.8]);
+        cube([11.6, deck_overhang + wall + 8.0, 7.0]);
     // J_ACC (USB-C Host) @ PCB X=44.5
     translate([ox + 44.5 - 5.8, deck_h - deck_overhang - wall - 4.0, z_top - 0.8])
-        cube([11.6, deck_overhang + wall + 8.0, 5.8]);
+        cube([11.6, deck_overhang + wall + 8.0, 7.0]);
     // J_HDMI (Type-A) @ PCB X=82.0
     translate([ox + 82.0 - 8.8, deck_h - deck_overhang - wall - 4.0, z_top - 0.8])
-        cube([17.6, deck_overhang + wall + 8.0, 8.0]);
+        cube([17.6, deck_overhang + wall + 8.0, 8.2]);
 }
 
 module front_port_cutouts() {
     z_top = oz + pcb_t;
     // J_SD Push-Push microSD @ PCB X=117.6 (Hirose DM3AT-SF-PEJM5):
-    //   - Inner card-entry slot: 16.4 x 5.2 mm clearing metal shell & seated card
-    //   - Outer 45°-flared fingertip relief bay (19.6 x 8.4 mm) through the 5.45mm front overhang
-    //     so fingertips can easily push-click (+0.88mm) and pinch-pull the ejected card (+4.88mm)!
-    //   - Stays cleanly below the front crimson racing stripe (Z=22.1mm).
-    translate([ox + 117.6 - 8.2, -2.0, z_top - 1.2])
-        cube([16.4, deck_overhang + wall + 6.5, 5.4]);
+    //   - Clean straight-roof fingertip bay (Z=7.8..15.4mm, >=1.9mm above registration seat -> zero thin wedge!)
+    //   - 45°-flared horizontal fingertip wings (16.4mm inner -> 20.0mm outer) for easy push-click eject!
     hull() {
-        translate([ox + 117.6 - 8.2, deck_overhang + wall - 0.5, z_top - 1.2])
-            cube([16.4, 0.5, 5.4]);
-        translate([ox + 117.6 - 10.0, -0.5, z_top - 2.4])
-            cube([20.0, 0.5, 8.2]);
+        translate([ox + 117.6 - 8.2, deck_overhang + wall - 0.5, z_top - 1.4])
+            cube([16.4, 4.5, 7.6]);
+        translate([ox + 117.6 - 10.0, -0.5, z_top - 1.4])
+            cube([20.0, 0.5, 7.6]);
     }
 }
 
@@ -116,12 +112,12 @@ module console_bottom() {
                     translate([wall, wall, floor_t])
                         cbox(plinth_w - 2 * wall, plinth_h - 2 * wall, split_z + 1.0, 1.0);
                 }
-                // Inner locating step for upper shell registration
+                // Inner locating step for upper shell registration (1.3mm tall, 1.2mm thick)
                 difference() {
-                    translate([wall - 1.1, wall - 1.1, split_z - 0.1])
-                        cbox(plinth_w - 2 * (wall - 1.1), plinth_h - 2 * (wall - 1.1), 1.8, 1.2);
+                    translate([wall - 1.2, wall - 1.2, split_z - 0.1])
+                        cbox(plinth_w - 2 * (wall - 1.2), plinth_h - 2 * (wall - 1.2), 1.4, 1.2);
                     translate([wall, wall, split_z - 0.2])
-                        cbox(plinth_w - 2 * wall, plinth_h - 2 * wall, 2.2, 1.0);
+                        cbox(plinth_w - 2 * wall, plinth_h - 2 * wall, 1.8, 1.0);
                 }
             }
             // 4x M3 standoffs
@@ -164,9 +160,9 @@ module console_top() {
                     // Hollow interior
                     translate([deck_overhang + wall, deck_overhang + wall, -0.5])
                         cbox(plinth_w - 2 * wall, plinth_h - 2 * wall, upper_h - roof_t + 0.5, 1.0);
-                    // Registration seat onto lower plinth top
+                    // Registration seat onto lower plinth top (1.5mm deep -> Z=13.5mm)
                     translate([deck_overhang - 0.15, deck_overhang - 0.15, -0.1])
-                        cbox(plinth_w + 0.3, plinth_h + 0.3, 1.9, 1.6);
+                        cbox(plinth_w + 0.3, plinth_h + 0.3, 1.6, 1.6);
                 }
             }
             // M3 upper bosses
@@ -194,12 +190,12 @@ module console_top() {
         // 2. SIGNATURE TWIN DIP-40 SILICON SHOWCASE WINDOW (W65C02S + Z84C00 + Amber/Cyan LEDs!)
         translate([ox + 8.0, oy + 7.0, total_h - roof_t - 1.0])
             cbox(51.5, 57.0, roof_t + 2.0, 1.4);
-        // 45-degree chamfered viewing rim around window
+        // 45-degree chamfered viewing rim around window (0.8mm deep -> >=1.2mm solid bridge above rebate!)
         hull() {
-            translate([ox + 8.0, oy + 7.0, total_h - 1.3]) cbox(51.5, 57.0, 0.1, 1.4);
-            translate([ox + 6.5, oy + 5.5, total_h + 0.2]) cbox(54.5, 60.0, 0.1, 1.8);
+            translate([ox + 8.0, oy + 7.0, total_h - 0.8]) cbox(51.5, 57.0, 0.1, 1.4);
+            translate([ox + 7.1, oy + 6.1, total_h + 0.2]) cbox(53.3, 58.8, 0.1, 1.8);
         }
-        // Inner 1.5mm clear acrylic snap-in rebate on underside of roof
+        // Inner 1.2mm clear acrylic snap-in rebate on underside of roof (Z=25.3..26.5mm, 1.2mm bridge!)
         translate([ox + 6.2, oy + 5.2, total_h - roof_t - 0.1])
             cbox(55.1, 60.6, 1.3, 1.6);
 
@@ -215,11 +211,9 @@ module console_top() {
         //   D3 (65C02 Amber) @ PCB X=23.2, Y=3.2
         //   D4 (Z80 Cyan)    @ PCB X=49.8, Y=3.2
         //   D2 (BT Blue)     @ PCB X=89.0, Y=5.8
-        // Recessed horizontal dark-shadow bezel + through-window @ Z = 16.5..18.9 mm
+        // Clean >=1.1mm-walled bezel surround + through-window @ Z = 16.5..18.9 mm
         for (lx = [23.2, 49.8, 89.0]) {
-            // Crisp outer chamfered bezel surround on front vertical face
-            translate([ox + lx - 3.3, -0.3, 15.8]) cube([6.6, 1.0, 3.8]);
-            // Through-channel for 90-degree TIR light pipe into interior
+            translate([ox + lx - 3.6, -0.2, 15.4]) cube([7.2, 1.1, 4.6]);
             translate([ox + lx - 2.4, -0.5, 16.5]) cube([4.8, deck_overhang + wall + 4.0, 2.4]);
         }
 
@@ -234,19 +228,10 @@ module console_top() {
         translate([ox + 66.5, oy + 14.5, total_h - 0.9])
             cube([58.0, 2.0, 1.2]);
 
-        // 5. MID-1980s ARCHITECTURAL TYPOGRAPHY
-        translate([ox + 95.5, oy + 24.5, total_h - 0.7])
+        // 5. MID-1980s ARCHITECTURAL TYPOGRAPHY (DFM-safe chunky >=1.1mm stroke width!)
+        translate([ox + 95.5, oy + 23.0, total_h - 0.7])
             linear_extrude(height = 1.0)
-                text("JOKI", size = 7.4, font = "Helvetica:style=Bold", halign = "center", valign = "center");
-        translate([ox + 95.5, oy + 18.8, total_h - 0.6])
-            linear_extrude(height = 0.9)
-                text("ENTERTAINMENT SYSTEM", size = 2.65, font = "Helvetica:style=Bold", halign = "center", valign = "center");
-        translate([ox + 20.5, oy + 70.5, total_h - 0.6])
-            linear_extrude(height = 0.9)
-                text("65C02", size = 3.0, font = "Helvetica:style=Bold", halign = "center", valign = "center");
-        translate([ox + 47.0, oy + 70.5, total_h - 0.6])
-            linear_extrude(height = 0.9)
-                text("Z80", size = 3.0, font = "Helvetica:style=Bold", halign = "center", valign = "center");
+                text("JOKI", size = 9.0, font = "Helvetica:style=Bold", halign = "center", valign = "center");
 
         // Recessed side grip grooves (classic Atari/NES horizontal fluting!)
         for (gz = [split_z + 3.2, split_z + 6.2]) {
