@@ -69,6 +69,20 @@ Drop your own legally obtained `.nes` or `.sms` ROMs into `sdcard/roms/` to play
 * **Mute Audio:** `M`
 * **Hardware Reset to Boot Menu:** `Cmd+R`, `F12`, `A+B+Select+Start`, or hold `Select+Start` (0.75 s)
 
+### Bonus Mode: Texas Instruments TI-85 (`JES_CPU_MODE_TI85`, Zero Hardware Changes)
+
+The shared Z80 chipset (`firmware/chipset/jes_chipset.c`) also implements TI-85 hardware (6.00 MHz `Z84C00`, 128 KB 8-page Port `$05` ROM, 32 KB RAM, ASIC Ports `$00–$07`, 240 Hz `IM 1` timer, 7×8 keypad matrix, and exact 2× `128×64` olive-green LCD):
+
+```bash
+# Run the built-in 100% original MIT self-test & grapher demo (.85r)
+./sim/jes_sim roms/z80_ti85/jes85_grapher_demo.85r
+
+# Or boot your own legally dumped 128 KB (131,072-byte) TI-85 ROM (v3.0A-v10.0)
+./sim/jes_sim ~/Downloads/TI85.ROM
+```
+
+Press **`Q`** (`ON`) on a fresh TI-85 ROM to wake the calculator (`Mem cleared / Defaults set`), then **`F6`** (`GRAPH`) → **`F1`** (`y(x)=`) → type an equation → **`Enter`** → **`Alt`** (`2nd`) + **`F5`** (`GRAPH`). Back up your own physical TI-85 using `TiLP` + `ROM85` (`ticalc.org`) over a 2.5 mm TI-Graph Link cable; no copyrighted TI ROMs are included or linked in this repository.
+
 ---
 
 ## Repository Structure

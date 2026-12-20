@@ -658,7 +658,7 @@ static void test_hid_kbd_translator(void) {
  * 8. RetroShield Z80 SBC Mode (Intel 8251 + MC6850 ACIA + IM 1 + CRT Terminal)
  * ============================================================================ */
 typedef struct {
-    char   buf[2048];
+    char   buf[8192];
     size_t len;
 } uart_cap_t;
 
@@ -746,6 +746,136 @@ static void test_z80_sbc_dual_uart_and_terminal(void) {
     assert(strstr(cap.buf, "\r\n42\r\n") != NULL);
 
     printf("  [PASS] RetroShield Z80 SBC: 8251 Monitor (56KB RAM) + MC6850 Tiny BASIC (6*7=42) + CRT OK!\n");
+
+    /* C. Real Z80 CP/M 2.2 Disk Image (256 KB, Virtual FDC $10-$14) + All 5 .COM Languages! */
+    static uint8_t cpm_img[262144];
+    f = fopen("sdcard/roms/JES CP-M 2.2.z80", "rb");
+    assert(f != NULL);
+    rsz = fread(cpm_img, 1, sizeof(cpm_img), f);
+    fclose(f);
+    assert(rsz == 262144u);
+
+    jes_init(&sys, prg, chr);
+    memset(&cap, 0, sizeof(cap));
+    sys.uart_tx_cb = capture_uart_tx;
+    sys.uart_tx_user_data = &cap;
+    sys.kbd_connected = true;
+    assert(jes_load_z80_sbc_rom(&sys, cpm_img, rsz));
+    assert(sys.cpu_mode == JES_CPU_MODE_Z80_SBC && sys.sbc_rom_end == 0u);
+    cpu_z80_reset(&z80);
+
+    run_sbc_frames(&sys, &z80, 260,
+        "DIR\r"
+        "HELLO\r"
+        "FORTH\rDEMO\rBYE\r"
+    );
+    run_sbc_frames(&sys, &z80, 320,
+        "LISP\r(DEMO)\r(BYE)\r"
+    );
+    run_sbc_frames(&sys, &z80, 260,
+        "BASIC\rLOAD SINE.BAS\rRUN\rBYE\r"
+    );
+    run_sbc_frames(&sys, &z80, 160,
+        "MON\rQ\r"
+        "STAT\r"
+    );
+    if (!strstr(cap.buf, "JES-01 CP/M 2.2") ||
+        !strstr(cap.buf, "Hello from real Z80 CP/M 2.2") ||
+        !strstr(cap.buf, "144") ||
+        !strstr(cap.buf, "720") ||
+        !strstr(cap.buf, "(1 4 9 16 25)") ||
+        !strstr(cap.buf, "JES-01 Z80 ASCII WAVE") ||
+        !strstr(cap.buf, "JES-01 Z80 MONITOR (CP/M") ||
+        !strstr(cap.buf, "TPA: 53K")) {
+        fprintf(stderr, "CP/M TEST OUTPUT:\n%s\n", cap.buf);
+        assert(false);
+    }
+    printf("  [PASS] JES CP/M 2.2 (256KB Drive A:): DIR + HELLO + FORTH(144) + LISP(720/MAP) + BASIC(SINE.BAS) + MON + STAT OK!\n");
+}
+
+/* 9. Texas Instruments TI-85 Z80 Hardware Mode (128KB Banked ROM, 32KB RAM, 240Hz IM1, 7x8 Keypad, 128x64 LCD) */
+static void test_ti85_z80_hardware_mode(void) {
+    static uint8_t prg[JES_MAX_PRG_SIZE];
+    static uint8_t chr[JES_MAX_CHR_SIZE];
+    static uint8_t rom[131072];
+    static uint32_t scanline[JES_SCREEN_W];
+
+    FILE *f = fopen("roms/z80_ti85/jes85_grapher_demo.85r", "rb");
+    assert(f != NULL);
+    size_t rsz = fread(rom, 1, sizeof(rom), f);
+    fclose(f);
+    assert(rsz == 131072u);
+
+    jes_system_t sys;
+    cpu_z80_t z80;
+    jes_init(&sys, prg, chr);
+    assert(jes_load_ti85_rom(&sys, rom, rsz));
+    assert(sys.cpu_mode == JES_CPU_MODE_TI85);
+    cpu_z80_reset(&z80);
+
+    /* Boot 12 frames (48 IM 1 timer ticks @ 240 Hz) */
+    for (int fr = 0; fr < 12; fr++) {
+        jes_begin_frame(&sys);
+        for (uint16_t y = 0; y < 262u; y++) {
+            uint32_t ts = 0;
+            while (ts < 382u) ts += cpu_z80_step(&z80, &sys);
+            if (y < JES_SCREEN_H) jes_render_scanline(&sys, y, scanline);
+            jes_end_scanline(&sys, y);
+        }
+    }
+
+    /* Verify Page-3 ROM bank verification ("JS85" LUT), LCD ON, active curve 0, and non-blank LCD */
+    assert(sys.wram[0] == 'J' && sys.wram[1] == 'S');
+    assert(sys.wram[2] == 1u); /* Port $05 ROM Page 3 signature verified! */
+    assert(sys.wram[3] == 0u); /* Initial curve: F1:SIN */
+    assert(sys.ti85_lcd_on);
+    assert(sys.ti85_lcd_base == 0x3Cu);
+    assert(sys.ti85_contrast == 0x16u);
+
+    /* Snapshot LCD pixels for Mode 0 */
+    uint8_t lcd_snap0[1024];
+    uint32_t lit_px0 = 0;
+    memcpy(lcd_snap0, &sys.wram[0x7C00], 1024u);
+    for (int i = 0; i < 1024; i++) {
+        for (int b = 0; b < 8; b++) if (lcd_snap0[i] & (1u << b)) lit_px0++;
+    }
+    assert(lit_px0 > 400u && lit_px0 < 4000u);
+
+    /* Press F2 (col 3, row 6) via TI-85 7x8 matrix keypad -> switches plotted curve to Y2=COS(2X)! */
+    jes_ti85_set_key(&sys, 3u, 6u, true);
+    for (int fr = 0; fr < 20; fr++) {
+        jes_begin_frame(&sys);
+        for (uint16_t y = 0; y < 262u; y++) {
+            uint32_t ts = 0;
+            while (ts < 382u) ts += cpu_z80_step(&z80, &sys);
+            jes_end_scanline(&sys, y);
+        }
+    }
+    jes_ti85_clear_keys(&sys);
+    assert(sys.wram[3] == 1u); /* Curve switched to F2:COS via Port $01 keypad matrix! */
+    assert(memcmp(lcd_snap0, &sys.wram[0x7C00], 1024u) != 0);
+
+    /* Verify 2x olive-green LCD scanline produces distinct ink & background tones */
+    uint32_t fg_col = 0, bg_col = 0;
+    int distinct = 0;
+    for (uint16_t y = 24u; y < 152u; y++) {
+        jes_render_scanline(&sys, y, scanline);
+        for (int x = 0; x < 256; x++) {
+            if (bg_col == 0u) bg_col = scanline[x];
+            else if (scanline[x] != bg_col) { fg_col = scanline[x]; distinct = 1; }
+        }
+    }
+    assert(distinct == 1 && fg_col != bg_col);
+
+    /* Verify Port $07 link port idle read (0xC3) and [ON] key active-low bit 3 on Port $03 */
+    assert(jes_z80_io_read(&sys, 0x07u) == 0xC3u);
+    jes_ti85_set_on(&sys, true);
+    assert((jes_z80_io_read(&sys, 0x03u) & 0x08u) == 0u);
+    jes_ti85_set_on(&sys, false);
+    assert((jes_z80_io_read(&sys, 0x03u) & 0x08u) == 0x08u);
+
+    printf("  [PASS] TI-85 Z80 Hardware Mode: 128KB Port $05 paging + 240Hz IM1 + 7x8 keypad (F2) + 2x 128x64 LCD (%u px) OK!\n",
+           lit_px0);
 }
 
 int main(void) {
@@ -758,6 +888,7 @@ int main(void) {
     test_shared_osd();
     test_hid_kbd_translator();
     test_z80_sbc_dual_uart_and_terminal();
+    test_ti85_z80_hardware_mode();
     printf("=== ALL CONSOLE FIRMWARE TESTS PASSED! ===\n");
     return 0;
 }

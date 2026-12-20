@@ -12,6 +12,9 @@ extern uint8_t sbc_getc(void);
 extern uint8_t sbc_kbhit(void);
 extern void    sbc_call_addr(uint16_t addr);
 extern uint8_t sbc_memtest_56k(void);
+#ifdef CPM_COM
+extern void    cpm_exit(void);
+#endif
 
 static char     g_line[64];
 static uint16_t g_dump_addr = 0x0000u;
@@ -204,11 +207,18 @@ static void cmd_ascii(void) {
 void main(void) {
     sbc_putc(0x0Cu); /* Clear CRT */
     puts_s("========================================\r\n");
+#ifdef CPM_COM
+    puts_s("  JES-01 Z80 MONITOR (CP/M 2.2 .COM)\r\n");
+    puts_s("  Z84C00 4.00 MHz | TPA $0100-$D3FF\r\n");
+    puts_s("========================================\r\n");
+    puts_s("Type H for help, D 0100, or Q for A>.\r\n\r\n");
+#else
     puts_s("  JES-01 Z80 SBC MONITOR v1.0 (MIT)\r\n");
     puts_s("  Z84C00 4.00 MHz | 56 KB Flat RAM\r\n");
     puts_s("  8251 ($00/$01) + IM 1 RX Interrupts\r\n");
     puts_s("========================================\r\n");
     puts_s("Type H for help (e.g. D 0000, M, A).\r\n\r\n");
+#endif
 
     for (;;) {
         puts_s("Z80> ");
@@ -255,6 +265,11 @@ void main(void) {
             case 'C':
                 sbc_putc(0x0Cu);
                 break;
+#ifdef CPM_COM
+            case 'Q':
+                cpm_exit();
+                break;
+#endif
             default:
                 puts_s("?Unknown command. Type H for help.\r\n");
                 break;

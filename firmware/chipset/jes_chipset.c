@@ -564,15 +564,40 @@ void jes_reset(jes_system_t *sys, bool cold_boot) {
         sys->kbd_rx_tail = 0u;
         sys->sbc_8251_cmd = 0u;
         sys->sbc_6850_ctrl = 0x15u;
+        sys->sbc_fdc_sec = 0u;
+        sys->sbc_fdc_dma = 0u;
+        sys->sbc_fdc_stat = 0u;
         sys->sbc_int_cooldown = 0u;
         sys->sbc_bel_samples = 0u;
         if (cold_boot) {
             memset(sys->wram, 0, sizeof(sys->wram));
-            if (sys->sbc_rom_end == 0u && sys->prg_rom_size > 0u) {
-                uint32_t copy_n = sys->prg_rom_size > sizeof(sys->wram) ? (uint32_t)sizeof(sys->wram) : sys->prg_rom_size;
-                memcpy(sys->wram, sys->prg_rom, copy_n);
-            }
-            jes_sbc_term_clear(sys);
+        }
+        if (sys->sbc_rom_end == 0u && sys->prg_rom_size > 0u) {
+            /* Disk images (>64 KB, e.g. CP/M) reload 512 B cold boot sector at $0000; Drive A: in prg_rom is preserved */
+            uint32_t copy_n = (sys->prg_rom_size > 65536u) ? 512u : sys->prg_rom_size;
+            memcpy(sys->wram, sys->prg_rom, copy_n);
+        }
+        jes_sbc_term_clear(sys);
+    }
+    if (sys->cpu_mode == JES_CPU_MODE_TI85) {
+        sys->ti85_lcd_base = 0x3Cu;
+        sys->ti85_kbd_mask = 0x7Fu;
+        sys->ti85_contrast = 0x12u;
+        sys->ti85_on_irq_mask = 0u;
+        sys->ti85_lcd_mask = 0u;
+        sys->ti85_timer_mask = 0u;
+        sys->ti85_lcd_on = false;
+        sys->ti85_on_irq_stat = false;
+        sys->ti85_timer_irq_stat = false;
+        sys->ti85_port4 = 0u;
+        sys->ti85_rom_page = 1u;
+        sys->ti85_power_mode = 0u;
+        sys->ti85_link_pcr = 0xC0u;
+        memset(sys->ti85_keys, 0, sizeof(sys->ti85_keys));
+        sys->ti85_on_pressed = false;
+        sys->ti85_on_prev = false;
+        if (cold_boot) {
+            memset(sys->wram, 0, 32768u);
         }
     }
 
@@ -805,16 +830,18 @@ bool jes_load_sms_rom(jes_system_t *sys, const uint8_t *data, size_t size) {
 }
 
 bool jes_load_z80_sbc_rom(jes_system_t *sys, const uint8_t *data, size_t size) {
-    if (!data || size < 16u || size > 65536u) return false;
+    if (!data || size < 16u || size > JES_MAX_PRG_SIZE) return false;
 
-    memset(sys->prg_rom, 0xFF, 65536u);
+    if (size < 65536u) {
+        memset(sys->prg_rom, 0xFF, 65536u);
+    }
     memcpy(sys->prg_rom, data, size);
     sys->prg_rom_size = (uint32_t)size;
 
-    /* Small <= 1 KB binaries (e.g. RetroShield monitor/ram-test) live in writable RAM at $0000;
-     * larger ROMs (8 KB Grant Searle BASIC, 16 KB EFEX, 32 KB kz80_smalltalk) are write-protected
+    /* Small <= 1 KB binaries and > 64 KB CP/M disk images run in flat 64 KB writable RAM;
+     * 1 KB..64 KB ROMs (8 KB Monitor, 16 KB Tiny BASIC, 32 KB language ROMs) are write-protected
      * up to the next 8 KB boundary, leaving all remaining space up to $FFFF as flat RAM! */
-    if (size <= 1024u) {
+    if (size <= 1024u || size > 65536u) {
         sys->sbc_rom_end = 0u;
     } else {
         uint32_t end = ((uint32_t)size + 8191u) & ~8191u;
@@ -834,6 +861,41 @@ bool jes_load_z80_sbc_rom(jes_system_t *sys, const uint8_t *data, size_t size) {
     jes_reset(sys, true);
     sys->z80_reset_req = true;
     return true;
+}
+
+bool jes_load_ti85_rom(jes_system_t *sys, const uint8_t *data, size_t size) {
+    if (!data || size != 131072u) return false;
+
+    memcpy(sys->prg_rom, data, 131072u);
+    sys->prg_rom_size = 131072u;
+
+    sys->cpu_mode = JES_CPU_MODE_TI85;
+    sys->is_jes_rom = false;
+    sys->native_unlocked = false;
+    sys->sys_ctrl = 0u;
+    sys->jpu_ctrl = 0u;
+    sys->z80_ctrl = JES_Z80_RUN | JES_Z80_ACTIVE;
+    sys->z80_bank = 0u;
+    sys->mapper_id = 0u;
+
+    jes_reset(sys, true);
+    sys->z80_reset_req = true;
+    return true;
+}
+
+void jes_ti85_set_key(jes_system_t *sys, uint8_t bit_col, uint8_t group_row, bool pressed) {
+    if (bit_col >= 8u || group_row >= 7u) return;
+    if (pressed) sys->ti85_keys[bit_col] |= (uint8_t)(1u << group_row);
+    else         sys->ti85_keys[bit_col] &= (uint8_t)~(1u << group_row);
+}
+
+void jes_ti85_set_on(jes_system_t *sys, bool pressed) {
+    sys->ti85_on_pressed = pressed;
+}
+
+void jes_ti85_clear_keys(jes_system_t *sys) {
+    memset(sys->ti85_keys, 0, sizeof(sys->ti85_keys));
+    sys->ti85_on_pressed = false;
 }
 
 /* --- Internal NES PPU VRAM helpers ($0000-$3FFF) --- */
@@ -1423,6 +1485,9 @@ void jes_begin_frame(jes_system_t *sys) {
         }
         return;
     }
+    if (sys->cpu_mode == JES_CPU_MODE_TI85) {
+        return;
+    }
     if (sys->cpu_mode == JES_CPU_MODE_SMS) {
         bool pause_now = (sys->pad_buttons[0] & JES_BTN_START) != 0;
         if (pause_now && !sys->sms_prev_pause) {
@@ -1865,11 +1930,140 @@ static void render_sbc_terminal_scanline(const jes_system_t *sys, uint16_t y, ui
     }
 }
 
+/* Helper: draw centered or left-aligned 5x7 ASCII text onto a single scanline */
+static void ti85_draw_text_row(uint32_t *out, int x0, uint32_t glyph_y, const char *str, uint32_t fg) {
+    if (glyph_y >= 7u) return;
+    for (int i = 0; str[i]; i++) {
+        uint8_t ch = (uint8_t)str[i];
+        if (ch < 0x20u || ch > 0x7Eu) ch = ' ';
+        uint8_t bits = k_term_font5x7[ch - 0x20u][glyph_y];
+        int bx = x0 + i * 6;
+        for (int px = 0; px < 5; px++) {
+            int dx = bx + px;
+            if (dx >= 0 && dx < 256 && (bits & (0x10u >> px))) {
+                out[dx] = fg;
+            }
+        }
+    }
+}
+
+/* Texas Instruments TI-85 128x64 Reflective Olive-Green LCD (2x integer = 256x128) */
+static void render_ti85_lcd_scanline(const jes_system_t *sys, uint16_t y, uint32_t *out) {
+    const uint32_t bezel_bg  = 0xFF1A1E22u;
+    const uint32_t panel_bg  = 0xFF14181Cu;
+    const uint32_t div_col   = 0xFF2E3740u;
+    const uint32_t hdr_fg    = 0xFFD8E6C8u;
+    const uint32_t ti_yellow = 0xFFE8C547u;
+    const uint32_t ti_blue   = 0xFF6BB7E8u;
+    const uint32_t leg_fg    = 0xFFB8C2CCu;
+
+    /* 1. Top 8 px hardware telemetry status bar */
+    if (y < 8u) {
+        if (y == 7u) {
+            for (int x = 0; x < 256; x++) out[x] = div_col;
+            return;
+        }
+        for (int x = 0; x < 256; x++) out[x] = panel_bg;
+        char hdr[43];
+        if (sys->ti85_lcd_on) {
+            memcpy(hdr, "TI-85 Z80 6MHZ  PG:0  CTR:00  LCD:ON      ", 42);
+        } else {
+            memcpy(hdr, "TI-85 Z80 6MHZ  PG:0  CTR:00  PRESS Q:ON  ", 42);
+        }
+        hdr[19] = (char)('0' + (sys->ti85_rom_page & 7u));
+        hdr[26] = (char)('0' + ((sys->ti85_contrast / 10u) % 10u));
+        hdr[27] = (char)('0' + (sys->ti85_contrast % 10u));
+        hdr[42] = '\0';
+        ti85_draw_text_row(out, 2, y, hdr, hdr_fg);
+        return;
+    }
+
+    /* 2. Upper TI-85 calculator faceplate bezel (y = 8..23) */
+    if (y < 24u) {
+        uint32_t row_col = (y == 22u) ? 0xFF0E1114u : (y == 23u) ? 0xFF424E45u : bezel_bg;
+        for (int x = 0; x < 256; x++) out[x] = row_col;
+        if (y >= 11u && y < 18u) {
+            ti85_draw_text_row(out, 14, (uint32_t)(y - 11u), "TEXAS INSTRUMENTS", 0xFFD4DCE2u);
+            ti85_draw_text_row(out, 206, (uint32_t)(y - 11u), "TI-85", ti_yellow);
+        }
+        return;
+    }
+
+    /* 3. Exact 2x integer-scaled 128x64 monochrome LCD (y = 24..151 -> 256x128) */
+    if (y < 152u) {
+        int c = (int)(sys->ti85_contrast & 0x1Fu);
+        /* Reflective olive-sage LCD substrate; gently darkens only at very high contrast */
+        int bg_r = 182 - (c > 21 ? (c - 21) * 5 : 0);
+        int bg_g = 202 - (c > 21 ? (c - 21) * 5 : 0);
+        int bg_b = 170 - (c > 21 ? (c - 21) * 4 : 0);
+        if (bg_r < 90) bg_r = 90;
+        if (bg_g < 105) bg_g = 105;
+        if (bg_b < 90) bg_b = 90;
+        uint32_t lcd_bg = 0xFF000000u | ((uint32_t)bg_r << 16) | ((uint32_t)bg_g << 8) | (uint32_t)bg_b;
+
+        if (!sys->ti85_lcd_on) {
+            uint32_t off_col = 0xFF9FB499u;
+            for (int x = 0; x < 256; x++) out[x] = off_col;
+            return;
+        }
+
+        /* Active pixel ink smoothly deepens with contrast 0..12 so cold-boot CTR:10 is sharp */
+        int ink = (c >= 12) ? 256 : (c * 21);
+        int fg_r = bg_r + (((20 - bg_r) * ink) >> 8);
+        int fg_g = bg_g + (((34 - bg_g) * ink) >> 8);
+        int fg_b = bg_b + (((42 - bg_b) * ink) >> 8);
+        uint32_t lcd_fg = 0xFF000000u | ((uint32_t)fg_r << 16) | ((uint32_t)fg_g << 8) | (uint32_t)fg_b;
+
+        uint32_t lcd_y   = (uint32_t)(y - 24u) >> 1;
+        uint32_t ram_off = 0x4000u + (((uint32_t)(sys->ti85_lcd_base & 0x3Fu)) << 8) + (lcd_y * 16u);
+        for (uint32_t bx = 0; bx < 16u; bx++) {
+            uint8_t bits = sys->wram[(ram_off + bx) & 0x7FFFu];
+            uint32_t *dst = &out[bx * 16u];
+            for (int bit = 0; bit < 8; bit++) {
+                uint32_t px_col = (bits & (0x80u >> bit)) ? lcd_fg : lcd_bg;
+                dst[bit * 2 + 0] = px_col;
+                dst[bit * 2 + 1] = px_col;
+            }
+        }
+        return;
+    }
+
+    /* 4. Lower bezel recess (y = 152..159) */
+    if (y < 160u) {
+        uint32_t row_col = (y == 152u) ? 0xFF424E45u : (y == 153u) ? 0xFF0E1114u : bezel_bg;
+        for (int x = 0; x < 256; x++) out[x] = row_col;
+        return;
+    }
+
+    /* 5. Lower keypad legend deck (y = 160..239) */
+    for (int x = 0; x < 256; x++) out[x] = panel_bg;
+    if (y == 160u) {
+        for (int x = 0; x < 256; x++) out[x] = div_col;
+        return;
+    }
+
+    if (y >= 166u && y < 173u) {
+        ti85_draw_text_row(out, 4, (uint32_t)(y - 166u), "F1-F5:MENU  F6:GRAPH  F7:STAT  F8:PRGM", ti_yellow);
+    } else if (y >= 179u && y < 186u) {
+        ti85_draw_text_row(out, 4, (uint32_t)(y - 179u), "ESC:EXIT  ALT:2ND  CAPS:ALPHA  `:MORE", ti_blue);
+    } else if (y >= 192u && y < 199u) {
+        ti85_draw_text_row(out, 4, (uint32_t)(y - 192u), "X:x-VAR  S:SIN C:COS T:TAN  L:LN G:LOG", leg_fg);
+    } else if (y >= 205u && y < 212u) {
+        ti85_draw_text_row(out, 4, (uint32_t)(y - 205u), "0-9 . + - * / ( ) , ^  TAB:STO>  ENTER", leg_fg);
+    } else if (y >= 218u && y < 225u) {
+        ti85_draw_text_row(out, 4, (uint32_t)(y - 218u), "Q:ON/OFF  BKSP:DEL  DEL:CLEAR  F12:BIOS", hdr_fg);
+    } else if (y >= 230u && y < 237u) {
+        ti85_draw_text_row(out, 4, (uint32_t)(y - 230u), "JES-01 Z80 SILICON  128K ROM / 32K RAM", 0xFF6B7784u);
+    }
+}
+
 void jes_render_scanline(jes_system_t *sys, uint16_t y, uint32_t *argb_out_256) {
     sys->jpu_scanline = y;
     if (y >= JES_SCREEN_H) return;
 
-    if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
+    if (sys->cpu_mode == JES_CPU_MODE_TI85) {
+        render_ti85_lcd_scanline(sys, y, argb_out_256);
+    } else if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
         render_sbc_terminal_scanline(sys, y, argb_out_256);
     } else if (sys->cpu_mode == JES_CPU_MODE_SMS) {
         if (y == 24u) sys->sms_vscroll_latch = sys->sms_vdp_reg[9];
@@ -1882,6 +2076,26 @@ void jes_render_scanline(jes_system_t *sys, uint16_t y, uint32_t *argb_out_256) 
 }
 
 void jes_end_scanline(jes_system_t *sys, uint16_t y) {
+    if (sys->cpu_mode == JES_CPU_MODE_TI85) {
+        /* 4 ticks per 60 Hz frame = 240 Hz TI-85 timer & [ON] edge IRQ */
+        if (y == 0u || y == 65u || y == 130u || y == 195u) {
+            if (sys->ti85_on_pressed) {
+                if (sys->ti85_on_irq_mask && !sys->ti85_on_prev) {
+                    sys->ti85_on_irq_stat = true;
+                    if (!sys->ti85_timer_mask) sys->ti85_timer_mask = 2u;
+                    sys->z80_int_pending = true;
+                }
+                sys->ti85_on_prev = true;
+            } else {
+                sys->ti85_on_prev = false;
+                if (sys->ti85_timer_mask) {
+                    sys->ti85_timer_irq_stat = true;
+                    sys->z80_int_pending = true;
+                }
+            }
+        }
+        return;
+    }
     if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
         if (sys->sbc_int_cooldown > 0u) {
             sys->sbc_int_cooldown--;
@@ -1974,6 +2188,16 @@ void jes_end_scanline(jes_system_t *sys, uint16_t y) {
 
 /* --- Z80 Shared-Bus Memory & ~IORQ Port Interface (JES Native + SMS + RetroShield SBC) --- */
 uint8_t jes_z80_mem_read(jes_system_t *sys, uint16_t addr) {
+    if (sys->cpu_mode == JES_CPU_MODE_TI85) {
+        if (addr < 0x4000u) {
+            return sys->prg_rom[addr];
+        } else if (addr < 0x8000u) {
+            uint32_t pg = (uint32_t)(sys->ti85_rom_page & 0x07u);
+            return sys->prg_rom[(pg << 14) | (addr & 0x3FFFu)];
+        } else {
+            return sys->wram[addr - 0x8000u];
+        }
+    }
     if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
         if (addr < sys->sbc_rom_end) {
             return (addr < sys->prg_rom_size) ? sys->prg_rom[addr] : 0xFFu;
@@ -2024,6 +2248,12 @@ uint8_t jes_z80_mem_read(jes_system_t *sys, uint16_t addr) {
 }
 
 void jes_z80_mem_write(jes_system_t *sys, uint16_t addr, uint8_t val) {
+    if (sys->cpu_mode == JES_CPU_MODE_TI85) {
+        if (addr >= 0x8000u) {
+            sys->wram[addr - 0x8000u] = val;
+        }
+        return;
+    }
     if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
         if (addr >= sys->sbc_rom_end) {
             sys->wram[addr] = val;
@@ -2057,6 +2287,43 @@ void jes_z80_mem_write(jes_system_t *sys, uint16_t addr, uint8_t val) {
 
 uint8_t jes_z80_io_read(jes_system_t *sys, uint16_t port) {
     uint8_t p = (uint8_t)(port & 0xFFu);
+    if (sys->cpu_mode == JES_CPU_MODE_TI85) {
+        switch (p & 0x07u) {
+            case 0x01u: { /* 7x8 active-low matrix keypad read */
+                uint8_t data = 0xFFu;
+                if (sys->ti85_kbd_mask != 0x7Fu) {
+                    for (uint8_t row = 0; row < 7u; row++) {
+                        if (((~sys->ti85_kbd_mask) & (1u << row)) != 0u) {
+                            for (uint8_t col = 0; col < 8u; col++) {
+                                if (sys->ti85_keys[col] & (1u << row)) {
+                                    data &= (uint8_t)~(1u << col);
+                                }
+                            }
+                        }
+                    }
+                }
+                return data;
+            }
+            case 0x03u: { /* Interrupt status, LCD status, live [ON] key state */
+                uint8_t data = 0u;
+                if (sys->ti85_lcd_on)         data |= sys->ti85_lcd_mask;
+                if (sys->ti85_on_irq_stat)    data |= 0x01u;
+                if (sys->ti85_timer_irq_stat) data |= 0x04u;
+                if (!sys->ti85_on_pressed)    data |= 0x08u;
+                sys->ti85_on_irq_stat = false;
+                sys->ti85_timer_irq_stat = false;
+                sys->z80_int_pending = false;
+                return data;
+            }
+            case 0x05u: return sys->ti85_rom_page;
+            case 0x06u: return sys->ti85_power_mode;
+            case 0x07u: /* Link port (idle tip & ring pulled high) */
+                return (uint8_t)((~((sys->ti85_link_pcr >> 2) & (sys->ti85_link_pcr >> 4)) & 0x03u)
+                               | (sys->ti85_link_pcr & 0xFCu));
+            default:
+                return 0xFFu;
+        }
+    }
     if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
         bool avail = (sys->kbd_rx_head != sys->kbd_rx_tail);
         switch (p) {
@@ -2064,6 +2331,11 @@ uint8_t jes_z80_io_read(jes_system_t *sys, uint16_t port) {
                 return jes_keyboard_pop_ascii(sys);
             case 0x01u: /* Intel 8251 STATUS: DSR(0x80)|TxE(0x04)|TxRDY(0x01) + RxRDY(0x02) */
                 return (uint8_t)(0x85u | (avail ? 0x02u : 0x00u));
+            case 0x10u: return (uint8_t)(sys->sbc_fdc_sec & 0xFFu);
+            case 0x11u: return (uint8_t)(sys->sbc_fdc_sec >> 8);
+            case 0x12u: return (uint8_t)(sys->sbc_fdc_dma & 0xFFu);
+            case 0x13u: return (uint8_t)(sys->sbc_fdc_dma >> 8);
+            case 0x14u: return sys->sbc_fdc_stat;
             case 0x80u: { /* Motorola MC6850 ACIA STATUS: TDRE(0x02) + RDRF(0x01) + IRQ(0x80) */
                 uint8_t st = 0x02u;
                 if (avail) {
@@ -2152,6 +2424,29 @@ uint8_t jes_z80_io_read(jes_system_t *sys, uint16_t port) {
 
 void jes_z80_io_write(jes_system_t *sys, uint16_t port, uint8_t val) {
     uint8_t p = (uint8_t)(port & 0xFFu);
+    if (sys->cpu_mode == JES_CPU_MODE_TI85) {
+        switch (p & 0x07u) {
+            case 0x00u: sys->ti85_lcd_base = val; break;
+            case 0x01u: sys->ti85_kbd_mask = val & 0x7Fu; break;
+            case 0x02u: sys->ti85_contrast = val & 0x1Fu; break;
+            case 0x03u:
+                if (!(val & 0x08u)) {
+                    sys->ti85_timer_mask = 0u;
+                } else if (val & 0x02u) {
+                    sys->ti85_timer_mask = 2u;
+                }
+                sys->ti85_on_irq_mask = val & 0x01u;
+                sys->ti85_lcd_mask    = val & 0x02u;
+                sys->ti85_lcd_on      = (val & 0x08u) != 0;
+                break;
+            case 0x04u: sys->ti85_port4 = val; break;
+            case 0x05u: sys->ti85_rom_page = val; break;
+            case 0x06u: sys->ti85_power_mode = val; break;
+            case 0x07u: sys->ti85_link_pcr = val & 0xFCu; break;
+            default: break;
+        }
+        return;
+    }
     if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
         switch (p) {
             case 0x00u: /* Intel 8251 DATA / Direct RetroShield UART TX */
@@ -2161,6 +2456,31 @@ void jes_z80_io_write(jes_system_t *sys, uint16_t port, uint8_t val) {
             case 0x01u: /* Intel 8251 MODE/CMD */
                 sys->sbc_8251_cmd = val;
                 break;
+            case 0x10u: sys->sbc_fdc_sec = (uint16_t)((sys->sbc_fdc_sec & 0xFF00u) | val); break;
+            case 0x11u: sys->sbc_fdc_sec = (uint16_t)((sys->sbc_fdc_sec & 0x00FFu) | ((uint16_t)val << 8)); break;
+            case 0x12u: sys->sbc_fdc_dma = (uint16_t)((sys->sbc_fdc_dma & 0xFF00u) | val); break;
+            case 0x13u: sys->sbc_fdc_dma = (uint16_t)((sys->sbc_fdc_dma & 0x00FFu) | ((uint16_t)val << 8)); break;
+            case 0x14u: { /* Virtual CP/M 128-byte Sector Transfer (1=Read Disk->RAM, 2=Write RAM->Disk) */
+                uint32_t off = (uint32_t)sys->sbc_fdc_sec * 128u;
+                if (off + 128u <= sys->prg_rom_size) {
+                    if (val == 1u) {
+                        for (uint32_t i = 0; i < 128u; i++) {
+                            sys->wram[(uint16_t)(sys->sbc_fdc_dma + i)] = sys->prg_rom[off + i];
+                        }
+                        sys->sbc_fdc_stat = 0u;
+                    } else if (val == 2u) {
+                        for (uint32_t i = 0; i < 128u; i++) {
+                            sys->prg_rom[off + i] = sys->wram[(uint16_t)(sys->sbc_fdc_dma + i)];
+                        }
+                        sys->sbc_fdc_stat = 0u;
+                    } else {
+                        sys->sbc_fdc_stat = 1u;
+                    }
+                } else {
+                    sys->sbc_fdc_stat = 1u;
+                }
+                break;
+            }
             case 0x80u: /* Motorola MC6850 ACIA CTRL */
                 if ((val & 0x03u) == 0x03u) {
                     sys->sbc_6850_ctrl = 0x00u; /* Master reset */
@@ -2319,6 +2639,10 @@ void jes_audio_tick_cpu_cycles(jes_system_t *sys, uint32_t cpu_cycles, bool turb
 
 void jes_audio_render_samples(jes_system_t *sys, int16_t *stereo_lr_out, size_t frames, bool turbo_3m58) {
     (void)turbo_3m58;
+    if (sys->cpu_mode == JES_CPU_MODE_TI85) {
+        memset(stereo_lr_out, 0, frames * 2u * sizeof(int16_t));
+        return;
+    }
     if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
         /* Silent terminal idle, or crisp 880 Hz square beep on ASCII BEL (0x07) */
         for (size_t s = 0; s < frames; s++) {

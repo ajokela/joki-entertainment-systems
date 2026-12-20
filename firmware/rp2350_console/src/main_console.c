@@ -397,7 +397,8 @@ static void on_bios_launch_cb(jes_system_t *sys, uint8_t rom_index, void *user_d
 }
 
 static void save_active_wram_hw(void) {
-    if (g_sys.cpu_mode == JES_CPU_MODE_Z80_SBC) return;
+    if (g_sys.cpu_mode == JES_CPU_MODE_Z80_SBC ||
+        g_sys.cpu_mode == JES_CPU_MODE_TI85) return;
     if (g_active_rom_idx >= 0) {
         pause_core1_ipc(true);
         (void)esp_ipc_write_sav(&g_esp, (uint8_t)g_active_rom_idx, g_sys.wram);
@@ -424,7 +425,7 @@ static void boot_to_bios_menu_hw(void) {
 static void launch_sdcard_rom_hw(uint8_t rom_idx) {
     pause_core1_ipc(true);
     bool ok = esp_ipc_load_rom(&g_esp, &g_sys, rom_idx, g_rom_stage_buf, JES_PSRAM_STAGE_SIZE);
-    if (ok && g_sys.cpu_mode != JES_CPU_MODE_Z80_SBC) {
+    if (ok && g_sys.cpu_mode != JES_CPU_MODE_Z80_SBC && g_sys.cpu_mode != JES_CPU_MODE_TI85) {
         memset(g_sys.wram, 0, sizeof(g_sys.wram));
         (void)esp_ipc_load_sav(&g_esp, rom_idx, g_sys.wram);
     }
@@ -441,7 +442,8 @@ static void launch_sdcard_rom_hw(uint8_t rom_idx) {
     g_z80_last_mreq_val = 0u;
     jes_bus_owner_t owner = (g_sys.cpu_mode == JES_CPU_MODE_Z80_SOLO ||
                              g_sys.cpu_mode == JES_CPU_MODE_SMS ||
-                             g_sys.cpu_mode == JES_CPU_MODE_Z80_SBC)
+                             g_sys.cpu_mode == JES_CPU_MODE_Z80_SBC ||
+                             g_sys.cpu_mode == JES_CPU_MODE_TI85)
                           ? JES_BUS_OWNER_Z80
                           : JES_BUS_OWNER_65C02;
     jes_mcp_set_bus_owner(&g_mcp, owner);
@@ -700,8 +702,11 @@ int main(void) {
                 run_physical_65c02_cycles(turbo ? 227u : 114u, turbo);
             } else if (g_sys.cpu_mode == JES_CPU_MODE_Z80_SOLO ||
                        g_sys.cpu_mode == JES_CPU_MODE_SMS ||
-                       g_sys.cpu_mode == JES_CPU_MODE_Z80_SBC) {
-                run_physical_z80_tstates(g_sys.cpu_mode == JES_CPU_MODE_SMS ? 228u : 254u);
+                       g_sys.cpu_mode == JES_CPU_MODE_Z80_SBC ||
+                       g_sys.cpu_mode == JES_CPU_MODE_TI85) {
+                uint32_t ts = (g_sys.cpu_mode == JES_CPU_MODE_TI85) ? 382u
+                            : (g_sys.cpu_mode == JES_CPU_MODE_SMS)  ? 228u : 254u;
+                run_physical_z80_tstates(ts);
                 if (g_sys.cpu_mode == JES_CPU_MODE_Z80_SOLO) {
                     jes_audio_tick_cpu_cycles(&g_sys, 114u, false);
                 }

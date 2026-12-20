@@ -126,6 +126,14 @@ def build_all_z80_sbc_roms(sd_roms_dir: str = SD_ROMS_DIR):
         out_path=os.path.join(sd_roms_dir, "JES Z80 Tiny BASIC.z80"),
     )
 
+    cpm_builder = os.path.join(ROMS_DIR, "z80_cpm", "build_cpm_disk.py")
+    if os.path.exists(cpm_builder):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("build_cpm_disk", cpm_builder)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.build_cpm_disk(sd_roms_dir)
+
 
 if __name__ == "__main__":
     build_all_z80_sbc_roms()

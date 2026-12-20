@@ -15,6 +15,12 @@
 extern void    sbc_putc(uint8_t c);
 extern uint8_t sbc_getc(void);
 extern uint8_t sbc_kbhit(void);
+#ifdef CPM_COM
+extern void    cpm_exit(void);
+extern uint8_t cpm_bdos_open(void *fcb);
+extern uint8_t cpm_bdos_read(void *fcb);
+extern void    cpm_bdos_setdma(void *dma);
+#endif
 
 #define MAX_LINES      128u
 #define LINE_TEXT_MAX  56u
@@ -96,10 +102,39 @@ static void b_error(const char *msg) {
     g_running = false;
 }
 
+static uint8_t g_rx_q[32];
+static uint8_t g_rx_rd = 0u;
+static uint8_t g_rx_wr = 0u;
+
+static uint8_t b_getc_raw(void) {
+    if (g_rx_rd != g_rx_wr) {
+        uint8_t c = g_rx_q[g_rx_rd];
+        g_rx_rd = (uint8_t)((g_rx_rd + 1u) & 31u);
+        return c;
+    }
+    return sbc_getc();
+}
+
+static bool poll_break(void) {
+    while (sbc_kbhit()) {
+        uint8_t k = sbc_getc();
+        if (k == 0x03u) {
+            g_rx_rd = g_rx_wr = 0u;
+            return true;
+        }
+        uint8_t nxt = (uint8_t)((g_rx_wr + 1u) & 31u);
+        if (nxt != g_rx_rd) {
+            g_rx_q[g_rx_wr] = k;
+            g_rx_wr = nxt;
+        }
+    }
+    return false;
+}
+
 static uint8_t b_readline(void) {
     uint8_t len = 0u;
     for (;;) {
-        uint8_t c = sbc_getc();
+        uint8_t c = b_getc_raw();
         if (c == 0x03u) {
             b_puts("^C\r\n");
             g_inbuf[0] = '\0';
@@ -332,15 +367,13 @@ static void run_program(void) {
     g_cur_idx = 0;
 
     while (g_running && g_cur_idx >= 0 && (uint8_t)g_cur_idx < g_prog_cnt) {
-        /* Poll Ctrl+C break between lines */
-        while (sbc_kbhit()) {
-            if (sbc_getc() == 0x03u) {
-                b_puts("\r\nBREAK IN ");
-                b_put_i16((int16_t)g_prog[g_cur_idx].num);
-                b_crlf();
-                g_running = false;
-                return;
-            }
+        /* Poll Ctrl+C break between lines without losing type-ahead */
+        if (poll_break()) {
+            b_puts("\r\nBREAK IN ");
+            b_put_i16((int16_t)g_prog[g_cur_idx].num);
+            b_crlf();
+            g_running = false;
+            return;
         }
         g_next_idx = g_cur_idx + 1;
         exec_stmt(g_prog[g_cur_idx].text);
@@ -381,6 +414,78 @@ static void exec_stmt(const char *p) {
         load_demo_program();
         return;
     }
+
+#ifdef CPM_COM
+    if (match_kw(&p, "BYE") || match_kw(&p, "SYSTEM")) {
+        cpm_exit();
+        return;
+    }
+
+    if (match_kw(&p, "LOAD")) {
+        static uint8_t fcb[36];
+        static uint8_t dma[128];
+        p = skip_sp(p);
+        if (*p == '"') p++;
+        memset(fcb, 0, sizeof(fcb));
+        memset(fcb + 1, ' ', 11u);
+        uint8_t ni = 0u;
+        while (*p && *p != '"' && *p != ' ' && *p != '.') {
+            if (ni < 8u) fcb[1u + ni++] = (uint8_t)upc(*p);
+            p++;
+        }
+        if (*p == '.') {
+            p++;
+            uint8_t ei = 0u;
+            while (*p && *p != '"' && *p != ' ') {
+                if (ei < 3u) fcb[9u + ei++] = (uint8_t)upc(*p);
+                p++;
+            }
+        } else {
+            fcb[9] = 'B'; fcb[10] = 'A'; fcb[11] = 'S';
+        }
+        if (cpm_bdos_open(fcb) == 0xFFu) {
+            b_error("FILE NOT FOUND");
+            return;
+        }
+        g_prog_cnt = 0u;
+        cpm_bdos_setdma(dma);
+        char lbuf[64];
+        uint8_t llen = 0u;
+        bool done = false;
+        while (!done && cpm_bdos_read(fcb) == 0u) {
+            for (uint8_t i = 0u; i < 128u; i++) {
+                uint8_t ch = dma[i];
+                if (ch == 0x1Au || ch == 0x00u) { done = true; break; }
+                if (ch == '\r') continue;
+                if (ch == '\n') {
+                    lbuf[llen] = '\0';
+                    const char *lp = skip_sp(lbuf);
+                    if (*lp >= '0' && *lp <= '9') {
+                        uint16_t ln = 0u;
+                        while (*lp >= '0' && *lp <= '9') { ln = (uint16_t)(ln * 10u + (uint16_t)(*lp - '0')); lp++; }
+                        if (ln > 0u) store_line(ln, lp);
+                    }
+                    llen = 0u;
+                } else if (ch >= 0x20u && ch <= 0x7Eu && llen < 62u) {
+                    lbuf[llen++] = (char)ch;
+                }
+            }
+        }
+        if (llen > 0u) {
+            lbuf[llen] = '\0';
+            const char *lp = skip_sp(lbuf);
+            if (*lp >= '0' && *lp <= '9') {
+                uint16_t ln = 0u;
+                while (*lp >= '0' && *lp <= '9') { ln = (uint16_t)(ln * 10u + (uint16_t)(*lp - '0')); lp++; }
+                if (ln > 0u) store_line(ln, lp);
+            }
+        }
+        b_puts("Loaded ");
+        b_put_i16((int16_t)g_prog_cnt);
+        b_puts(" lines.\r\n");
+        return;
+    }
+#endif
 
     if (match_kw(&p, "LIST")) {
         for (uint8_t i = 0u; i < g_prog_cnt; i++) {
@@ -599,11 +704,18 @@ static void exec_stmt(const char *p) {
 void main(void) {
     b_putc(0x0Cu);
     b_puts("========================================\r\n");
+#ifdef CPM_COM
+    b_puts("  JES-01 Z80 TINY BASIC (CP/M .COM)\r\n");
+    b_puts("  Z84C00 4.00 MHz | BDOS ($0005)\r\n");
+    b_puts("  Type LOAD SINE.BAS, DEMO, or BYE\r\n");
+    b_puts("========================================\r\n\r\n");
+#else
     b_puts("  JES-01 Z80 TINY BASIC v1.0 (MIT)\r\n");
     b_puts("  Z84C00 4.00 MHz | MC6850 ($80/$81)\r\n");
     b_puts("  48 KB RAM Free  | 16-bit Integer\r\n");
     b_puts("========================================\r\n");
     b_puts("Type HELP, DEMO then RUN, or code!\r\n\r\n");
+#endif
 
     for (;;) {
         b_puts("OK\r\n");

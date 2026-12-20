@@ -60,6 +60,7 @@ extern "C" {
 #define JES_DIR_DUAL_CPU    (1u << 3)
 #define JES_DIR_SMS         (1u << 4)
 #define JES_DIR_Z80_SBC     (1u << 5) /* Raw .z80/.sbc RetroShield Z80 Computer ROM */
+#define JES_DIR_TI85        (1u << 6) /* Texas Instruments TI-85 128KB Z80 Calculator ROM */
 
 /* RetroShield Z80 SBC HDMI CRT Terminal Geometry & Keyboard RX FIFO */
 #define JES_SBC_TERM_COLS   42u
@@ -76,7 +77,8 @@ typedef enum {
     JES_CPU_MODE_Z80_SOLO  = 1,
     JES_CPU_MODE_DUAL_COOP = 2,
     JES_CPU_MODE_SMS       = 3,  /* Sega Master System (Z84C00 @ 3.58MHz + VDP + SN76489) */
-    JES_CPU_MODE_Z80_SBC   = 4   /* RetroShield Z80 Computer (64KB flat ROM/RAM + 8251/6850 + CRT) */
+    JES_CPU_MODE_Z80_SBC   = 4,  /* RetroShield Z80 Computer (64KB flat ROM/RAM + 8251/6850 + CRT) */
+    JES_CPU_MODE_TI85      = 5   /* Texas Instruments TI-85 (Z84C00 @ 6MHz, 128KB ROM, 32KB RAM, 128x64 LCD) */
 } jes_cpu_mode_t;
 
 /* Nametable mirroring modes */
@@ -325,6 +327,9 @@ struct jes_system {
     uint32_t sbc_rom_end;         /* Write-protected ROM ceiling ($0000..sbc_rom_end-1); 0=RAM */
     uint8_t  sbc_8251_cmd;        /* Intel 8251 USART mode/command latch (Port $01) */
     uint8_t  sbc_6850_ctrl;       /* Motorola MC6850 ACIA control latch (Port $80) */
+    uint16_t sbc_fdc_sec;         /* Virtual CP/M 128-byte sector index (Ports $10/$11) */
+    uint16_t sbc_fdc_dma;         /* Virtual CP/M Z80 RAM DMA address (Ports $12/$13) */
+    uint8_t  sbc_fdc_stat;        /* Virtual CP/M FDC status (Port $14: 0=OK, 1=ERR) */
     uint8_t  sbc_int_cooldown;    /* Scanline pacing for multi-byte paste into IM 1 ISR */
     uint8_t  sbc_term_col;        /* 0..JES_SBC_TERM_COLS-1 */
     uint8_t  sbc_term_row;        /* 0..JES_SBC_TERM_ROWS-1 */
@@ -335,6 +340,24 @@ struct jes_system {
     uint32_t sbc_frame_cnt;       /* Blinking block cursor timer */
     jes_uart_tx_cb_t uart_tx_cb;
     void            *uart_tx_user_data;
+
+    /* Texas Instruments TI-85 ASIC State (Ports $00-$07, 128KB Banked ROM, 32KB RAM in wram[0..32767]) */
+    uint8_t  ti85_lcd_base;       /* Port $00: LCD VRAM base = $C000 + (val & 0x3F) * $100 */
+    uint8_t  ti85_kbd_mask;       /* Port $01: 7-bit active-low keypad scan row mask */
+    uint8_t  ti85_contrast;       /* Port $02: 0..31 LCD contrast level */
+    uint8_t  ti85_on_irq_mask;    /* Port $03 bit 0: [ON] key interrupt enable */
+    uint8_t  ti85_lcd_mask;       /* Port $03 bit 1: LCD status/interrupt mask bit */
+    uint8_t  ti85_timer_mask;     /* Internal 240 Hz timer IRQ enable gate */
+    bool     ti85_lcd_on;         /* Port $03 bit 3: 1 = LCD powered ON, 0 = LCD OFF */
+    bool     ti85_on_irq_stat;    /* Port $03 read bit 0: latched [ON] IRQ flag */
+    bool     ti85_timer_irq_stat; /* Port $03 read bit 2: latched timer IRQ flag */
+    uint8_t  ti85_port4;          /* Port $04: LCD width (bits 4:3) & IRQ speed (bits 2:1) */
+    uint8_t  ti85_rom_page;       /* Port $05: 16 KB ROM page (0..7) at $4000-$7FFF */
+    uint8_t  ti85_power_mode;     /* Port $06: power mode register */
+    uint8_t  ti85_link_pcr;       /* Port $07: link port PCR ($C0 idle) */
+    uint8_t  ti85_keys[8];        /* 8 return-bit columns (BIT0..BIT7) x 7 scan rows (1 = pressed) */
+    bool     ti85_on_pressed;     /* Live [ON] key state (Port $03 bit 3 is active-low) */
+    bool     ti85_on_prev;        /* Previous timer tick [ON] state for rising-edge IRQ */
 };
 
 /* Lifecycle & ROM Loading */
@@ -343,8 +366,14 @@ void jes_reset(jes_system_t *sys, bool cold_boot);
 bool jes_load_rom_image(jes_system_t *sys, const uint8_t *data, size_t size);
 bool jes_load_sms_rom(jes_system_t *sys, const uint8_t *data, size_t size);
 bool jes_load_z80_sbc_rom(jes_system_t *sys, const uint8_t *data, size_t size);
+bool jes_load_ti85_rom(jes_system_t *sys, const uint8_t *data, size_t size);
 void jes_load_bios(jes_system_t *sys, const uint8_t *bios_32k, size_t size);
 void jes_populate_rom_dir_wram(jes_system_t *sys, uint8_t page64);
+
+/* TI-85 7x8 Matrix Keypad & [ON] Key Control */
+void jes_ti85_set_key(jes_system_t *sys, uint8_t bit_col, uint8_t group_row, bool pressed);
+void jes_ti85_set_on(jes_system_t *sys, bool pressed);
+void jes_ti85_clear_keys(jes_system_t *sys);
 
 /* Keyboard RX FIFO & RetroShield Z80 SBC Terminal Helpers */
 bool    jes_keyboard_push_ascii(jes_system_t *sys, uint8_t ch);
