@@ -1,0 +1,61 @@
+#ifndef ESP32_IPC_CLIENT_H
+#define ESP32_IPC_CLIENT_H
+
+#include "jes_ipc_proto.h"
+#include "jes_chipset.h"
+#include <stdbool.h>
+#include <stdint.h>
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/*
+ * Portable RP2350B SPI1 Master Client for U3 (ESP32-WROOM-32E Slave)
+ *
+ * Transport-abstracted so the exact same code runs on RP2350B SPI1 (protected
+ * by a critical_section_t) and inside host C unit tests against a simulated
+ * ESP32 SPI slave.
+ */
+
+typedef struct {
+    void (*spi_xfer)(const uint8_t *tx, uint8_t *rx, size_t len, void *ctx);
+    void (*delay_us)(uint32_t us, void *ctx);
+    void *ctx;
+} esp_ipc_transport_t;
+
+typedef struct {
+    esp_ipc_transport_t io;
+    uint8_t             seq;
+    jes_ipc_pad_state_t last_pads;
+    bool                esp_online;
+} esp_ipc_client_t;
+
+void esp_ipc_init(esp_ipc_client_t *c, esp_ipc_transport_t io);
+
+/* Fast 1-transaction CRC-16 poll of live Bluetooth controller state */
+bool esp_ipc_poll_pads(esp_ipc_client_t *c, jes_ipc_pad_state_t *out_pads);
+
+/* Scan /sdcard/roms and populate sys->rom_dir[0..bios_rom_count-1] */
+bool esp_ipc_scan_and_load_dir(esp_ipc_client_t *c, jes_system_t *sys);
+
+/* Stream ROM `rom_idx` from ESP32 microSD into `stage_buf`, load into `sys` */
+bool esp_ipc_load_rom(esp_ipc_client_t *c,
+                      jes_system_t *sys,
+                      uint8_t rom_idx,
+                      uint8_t *stage_buf,
+                      size_t stage_cap);
+
+/* Load/save 8 KB battery-backed WRAM (.sav) for `rom_idx` */
+bool esp_ipc_load_sav(esp_ipc_client_t *c, uint8_t rom_idx, uint8_t *wram_8k);
+bool esp_ipc_write_sav(esp_ipc_client_t *c, uint8_t rom_idx, const uint8_t *wram_8k);
+
+/* Control ESP32 Bluepad32 pairing inquiry (mode: 0=off, 1=on, 2=forget keys) */
+bool esp_ipc_set_bt_pair(esp_ipc_client_t *c, uint8_t mode, bool *out_pairing);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* ESP32_IPC_CLIENT_H */

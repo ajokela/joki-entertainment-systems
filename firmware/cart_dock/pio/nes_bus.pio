@@ -8,7 +8,7 @@
 ; ============================================================================
 
 .program nes_latch_write
-.side_set 4 opt             ; GPIO24..27 = LCLK_CHR_L, LCLK_CHR_H, LCLK_PRG_L, LCLK_PRG_H
+.side_set 4                 ; GPIO24..27 = LCLK_CHR_L, LCLK_CHR_H, LCLK_PRG_L, LCLK_PRG_H
 
 ; TX FIFO word format (32-bit):
 ;   bits [7:0]   = 8-bit address/control byte placed on LBUS0..7

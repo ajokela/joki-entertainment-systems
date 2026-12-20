@@ -72,6 +72,253 @@ static const int16_t k_psg_vol[16] = {
      349,  277,  220,  175,  139,  110,   88,    0
 };
 
+/* Crisp 5x7 CRT Terminal Bitmap Font for all 95 printable ASCII glyphs (0x20..0x7E) */
+static const uint8_t k_term_font5x7[95][7] = {
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* 0x20 ' ' */
+    {0x04,0x04,0x04,0x04,0x04,0x00,0x04}, /* 0x21 '!' */
+    {0x0A,0x0A,0x0A,0x00,0x00,0x00,0x00}, /* 0x22 '"' */
+    {0x0A,0x0A,0x1F,0x0A,0x1F,0x0A,0x0A}, /* 0x23 '#' */
+    {0x04,0x0F,0x14,0x0E,0x05,0x1E,0x04}, /* 0x24 '$' */
+    {0x18,0x19,0x02,0x04,0x08,0x13,0x03}, /* 0x25 '%' */
+    {0x0C,0x12,0x14,0x08,0x15,0x12,0x0D}, /* 0x26 '&' */
+    {0x04,0x04,0x08,0x00,0x00,0x00,0x00}, /* 0x27 ''' */
+    {0x02,0x04,0x08,0x08,0x08,0x04,0x02}, /* 0x28 '(' */
+    {0x08,0x04,0x02,0x02,0x02,0x04,0x08}, /* 0x29 ')' */
+    {0x00,0x0A,0x04,0x1F,0x04,0x0A,0x00}, /* 0x2A '*' */
+    {0x00,0x04,0x04,0x1F,0x04,0x04,0x00}, /* 0x2B '+' */
+    {0x00,0x00,0x00,0x00,0x04,0x04,0x08}, /* 0x2C ',' */
+    {0x00,0x00,0x00,0x1F,0x00,0x00,0x00}, /* 0x2D '-' */
+    {0x00,0x00,0x00,0x00,0x00,0x0C,0x0C}, /* 0x2E '.' */
+    {0x01,0x01,0x02,0x04,0x08,0x10,0x10}, /* 0x2F '/' */
+    {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E}, /* 0x30 '0' */
+    {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E}, /* 0x31 '1' */
+    {0x0E,0x11,0x01,0x06,0x08,0x10,0x1F}, /* 0x32 '2' */
+    {0x1F,0x02,0x04,0x06,0x01,0x11,0x0E}, /* 0x33 '3' */
+    {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02}, /* 0x34 '4' */
+    {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E}, /* 0x35 '5' */
+    {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E}, /* 0x36 '6' */
+    {0x1F,0x01,0x02,0x04,0x08,0x08,0x08}, /* 0x37 '7' */
+    {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E}, /* 0x38 '8' */
+    {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C}, /* 0x39 '9' */
+    {0x00,0x0C,0x0C,0x00,0x0C,0x0C,0x00}, /* 0x3A ':' */
+    {0x00,0x04,0x04,0x00,0x04,0x04,0x08}, /* 0x3B ';' */
+    {0x02,0x04,0x08,0x10,0x08,0x04,0x02}, /* 0x3C '<' */
+    {0x00,0x00,0x1F,0x00,0x1F,0x00,0x00}, /* 0x3D '=' */
+    {0x08,0x04,0x02,0x01,0x02,0x04,0x08}, /* 0x3E '>' */
+    {0x0E,0x11,0x01,0x06,0x04,0x00,0x04}, /* 0x3F '?' */
+    {0x0E,0x11,0x17,0x15,0x17,0x10,0x0E}, /* 0x40 '@' */
+    {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11}, /* 0x41 'A' */
+    {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E}, /* 0x42 'B' */
+    {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E}, /* 0x43 'C' */
+    {0x1C,0x12,0x11,0x11,0x11,0x12,0x1C}, /* 0x44 'D' */
+    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F}, /* 0x45 'E' */
+    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10}, /* 0x46 'F' */
+    {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F}, /* 0x47 'G' */
+    {0x11,0x11,0x11,0x1F,0x11,0x11,0x11}, /* 0x48 'H' */
+    {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E}, /* 0x49 'I' */
+    {0x07,0x02,0x02,0x02,0x12,0x12,0x0C}, /* 0x4A 'J' */
+    {0x11,0x12,0x14,0x18,0x14,0x12,0x11}, /* 0x4B 'K' */
+    {0x10,0x10,0x10,0x10,0x10,0x10,0x1F}, /* 0x4C 'L' */
+    {0x11,0x1B,0x15,0x15,0x11,0x11,0x11}, /* 0x4D 'M' */
+    {0x11,0x19,0x15,0x13,0x11,0x11,0x11}, /* 0x4E 'N' */
+    {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E}, /* 0x4F 'O' */
+    {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10}, /* 0x50 'P' */
+    {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D}, /* 0x51 'Q' */
+    {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11}, /* 0x52 'R' */
+    {0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E}, /* 0x53 'S' */
+    {0x1F,0x04,0x04,0x04,0x04,0x04,0x04}, /* 0x54 'T' */
+    {0x11,0x11,0x11,0x11,0x11,0x11,0x0E}, /* 0x55 'U' */
+    {0x11,0x11,0x11,0x11,0x11,0x0A,0x04}, /* 0x56 'V' */
+    {0x11,0x11,0x11,0x15,0x15,0x1B,0x11}, /* 0x57 'W' */
+    {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11}, /* 0x58 'X' */
+    {0x11,0x11,0x0A,0x04,0x04,0x04,0x04}, /* 0x59 'Y' */
+    {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F}, /* 0x5A 'Z' */
+    {0x0E,0x08,0x08,0x08,0x08,0x08,0x0E}, /* 0x5B '[' */
+    {0x10,0x10,0x08,0x04,0x02,0x01,0x01}, /* 0x5C '\' */
+    {0x0E,0x02,0x02,0x02,0x02,0x02,0x0E}, /* 0x5D ']' */
+    {0x04,0x0A,0x11,0x00,0x00,0x00,0x00}, /* 0x5E '^' */
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x1F}, /* 0x5F '_' */
+    {0x08,0x04,0x02,0x00,0x00,0x00,0x00}, /* 0x60 '`' */
+    {0x00,0x00,0x0E,0x01,0x0F,0x11,0x0F}, /* 0x61 'a' */
+    {0x10,0x10,0x16,0x19,0x11,0x11,0x1E}, /* 0x62 'b' */
+    {0x00,0x00,0x0E,0x10,0x10,0x11,0x0E}, /* 0x63 'c' */
+    {0x01,0x01,0x0D,0x13,0x11,0x11,0x0F}, /* 0x64 'd' */
+    {0x00,0x00,0x0E,0x11,0x1F,0x10,0x0E}, /* 0x65 'e' */
+    {0x06,0x09,0x08,0x1C,0x08,0x08,0x08}, /* 0x66 'f' */
+    {0x00,0x0F,0x11,0x11,0x0F,0x01,0x0E}, /* 0x67 'g' */
+    {0x10,0x10,0x16,0x19,0x11,0x11,0x11}, /* 0x68 'h' */
+    {0x04,0x00,0x0C,0x04,0x04,0x04,0x0E}, /* 0x69 'i' */
+    {0x02,0x00,0x06,0x02,0x02,0x12,0x0C}, /* 0x6A 'j' */
+    {0x10,0x10,0x12,0x14,0x18,0x14,0x12}, /* 0x6B 'k' */
+    {0x0C,0x04,0x04,0x04,0x04,0x04,0x0E}, /* 0x6C 'l' */
+    {0x00,0x00,0x1A,0x15,0x15,0x11,0x11}, /* 0x6D 'm' */
+    {0x00,0x00,0x16,0x19,0x11,0x11,0x11}, /* 0x6E 'n' */
+    {0x00,0x00,0x0E,0x11,0x11,0x11,0x0E}, /* 0x6F 'o' */
+    {0x00,0x00,0x1E,0x11,0x1E,0x10,0x10}, /* 0x70 'p' */
+    {0x00,0x00,0x0D,0x13,0x0F,0x01,0x01}, /* 0x71 'q' */
+    {0x00,0x00,0x16,0x19,0x10,0x10,0x10}, /* 0x72 'r' */
+    {0x00,0x00,0x0E,0x10,0x0E,0x01,0x1E}, /* 0x73 's' */
+    {0x08,0x08,0x1C,0x08,0x08,0x09,0x06}, /* 0x74 't' */
+    {0x00,0x00,0x11,0x11,0x11,0x13,0x0D}, /* 0x75 'u' */
+    {0x00,0x00,0x11,0x11,0x11,0x0A,0x04}, /* 0x76 'v' */
+    {0x00,0x00,0x11,0x11,0x15,0x15,0x0A}, /* 0x77 'w' */
+    {0x00,0x00,0x11,0x0A,0x04,0x0A,0x11}, /* 0x78 'x' */
+    {0x00,0x00,0x11,0x11,0x0F,0x01,0x0E}, /* 0x79 'y' */
+    {0x00,0x00,0x1F,0x02,0x04,0x08,0x1F}, /* 0x7A 'z' */
+    {0x02,0x04,0x04,0x08,0x04,0x04,0x02}, /* 0x7B '{' */
+    {0x04,0x04,0x04,0x04,0x04,0x04,0x04}, /* 0x7C '|' */
+    {0x08,0x04,0x04,0x02,0x04,0x04,0x08}, /* 0x7D '}' */
+    {0x00,0x08,0x15,0x02,0x00,0x00,0x00}, /* 0x7E '~' */
+};
+
+/* --- Keyboard RX FIFO & RetroShield Z80 SBC HDMI CRT Terminal --- */
+void jes_sbc_term_clear(jes_system_t *sys) {
+    memset(sys->jpu_vram, ' ', JES_SBC_TERM_COLS * JES_SBC_TERM_ROWS);
+    sys->sbc_term_col = 0u;
+    sys->sbc_term_row = 0u;
+    sys->sbc_ansi_state = 0u;
+    sys->sbc_ansi_param = 0u;
+}
+
+void jes_sbc_term_cycle_theme(jes_system_t *sys) {
+    sys->sbc_term_theme = (uint8_t)((sys->sbc_term_theme + 1u) % 3u);
+}
+
+uint8_t jes_keyboard_avail(const jes_system_t *sys) {
+    return (uint8_t)((sys->kbd_rx_head - sys->kbd_rx_tail) & (JES_KBD_FIFO_SIZE - 1u));
+}
+
+bool jes_keyboard_push_ascii(jes_system_t *sys, uint8_t ch) {
+    uint8_t next = (uint8_t)((sys->kbd_rx_head + 1u) & (JES_KBD_FIFO_SIZE - 1u));
+    if (next == sys->kbd_rx_tail) return false;
+    bool was_empty = (sys->kbd_rx_head == sys->kbd_rx_tail);
+    sys->kbd_rx_buf[sys->kbd_rx_head] = ch;
+    sys->kbd_rx_head = next;
+    if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC && was_empty && sys->sbc_int_cooldown == 0u) {
+        sys->z80_int_pending = true;
+    }
+    return true;
+}
+
+uint8_t jes_keyboard_pop_ascii(jes_system_t *sys) {
+    if (sys->kbd_rx_head == sys->kbd_rx_tail) return 0x00u;
+    uint8_t ch = sys->kbd_rx_buf[sys->kbd_rx_tail];
+    sys->kbd_rx_tail = (uint8_t)((sys->kbd_rx_tail + 1u) & (JES_KBD_FIFO_SIZE - 1u));
+    if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
+        sys->z80_int_pending = false;
+        /* Pace subsequent IM 1 interrupts by 4 scanlines (~38400 baud) so BASIC's 63B serBuf never overflows on paste */
+        if (sys->kbd_rx_head != sys->kbd_rx_tail) {
+            sys->sbc_int_cooldown = 4u;
+        }
+    }
+    return ch;
+}
+
+static void sbc_term_scroll(jes_system_t *sys) {
+    memmove(sys->jpu_vram,
+            sys->jpu_vram + JES_SBC_TERM_COLS,
+            JES_SBC_TERM_COLS * (JES_SBC_TERM_ROWS - 1u));
+    memset(sys->jpu_vram + JES_SBC_TERM_COLS * (JES_SBC_TERM_ROWS - 1u),
+           ' ', JES_SBC_TERM_COLS);
+    sys->sbc_term_row = (uint8_t)(JES_SBC_TERM_ROWS - 1u);
+}
+
+static void sbc_term_putc(jes_system_t *sys, uint8_t ch) {
+    if (sys->uart_tx_cb) {
+        sys->uart_tx_cb(ch, sys->uart_tx_user_data);
+    }
+
+    /* Minimal VT100/ANSI CSI support (ESC[2J, ESC[H, ESC[K) */
+    if (sys->sbc_ansi_state == 1u) {
+        if (ch == '[') {
+            sys->sbc_ansi_state = 2u;
+            sys->sbc_ansi_param = 0u;
+        } else {
+            sys->sbc_ansi_state = 0u;
+        }
+        return;
+    }
+    if (sys->sbc_ansi_state == 2u) {
+        if (ch >= '0' && ch <= '9') {
+            sys->sbc_ansi_param = (uint8_t)(sys->sbc_ansi_param * 10u + (ch - '0'));
+            return;
+        }
+        if (ch == ';') {
+            sys->sbc_ansi_param = 0u;
+            return;
+        }
+        if (ch == 'J' && sys->sbc_ansi_param == 2u) {
+            jes_sbc_term_clear(sys);
+        } else if (ch == 'H' || ch == 'f') {
+            sys->sbc_term_col = 0u;
+            sys->sbc_term_row = 0u;
+        } else if (ch == 'K') {
+            for (uint8_t c = sys->sbc_term_col; c < JES_SBC_TERM_COLS; c++) {
+                sys->jpu_vram[sys->sbc_term_row * JES_SBC_TERM_COLS + c] = ' ';
+            }
+        }
+        sys->sbc_ansi_state = 0u;
+        return;
+    }
+
+    ch &= 0x7Fu;
+    if (ch == 0x1Bu) {
+        sys->sbc_ansi_state = 1u;
+        return;
+    }
+    if (ch == 0x0Cu) { /* Form Feed / Clear Screen (Grant Searle CS=0x0C) */
+        jes_sbc_term_clear(sys);
+        return;
+    }
+    if (ch == 0x07u) { /* Terminal BEL: 80 ms 880 Hz retro beep */
+        sys->sbc_bel_samples = (JES_AUDIO_RATE * 80u) / 1000u;
+        return;
+    }
+    if (ch == '\r') {
+        sys->sbc_term_col = 0u;
+        return;
+    }
+    if (ch == '\n') {
+        sys->sbc_term_row++;
+        if (sys->sbc_term_row >= JES_SBC_TERM_ROWS) {
+            sbc_term_scroll(sys);
+        }
+        return;
+    }
+    if (ch == '\b' || ch == 0x7Fu) {
+        if (sys->sbc_term_col > 0u) {
+            sys->sbc_term_col--;
+        } else if (sys->sbc_term_row > 0u) {
+            sys->sbc_term_row--;
+            sys->sbc_term_col = (uint8_t)(JES_SBC_TERM_COLS - 1u);
+        }
+        sys->jpu_vram[sys->sbc_term_row * JES_SBC_TERM_COLS + sys->sbc_term_col] = ' ';
+        return;
+    }
+    if (ch == '\t') {
+        uint8_t next_col = (uint8_t)((sys->sbc_term_col + 4u) & ~3u);
+        if (next_col >= JES_SBC_TERM_COLS) {
+            sys->sbc_term_col = 0u;
+            sys->sbc_term_row++;
+            if (sys->sbc_term_row >= JES_SBC_TERM_ROWS) sbc_term_scroll(sys);
+        } else {
+            sys->sbc_term_col = next_col;
+        }
+        return;
+    }
+    if (ch >= 0x20u && ch <= 0x7Eu) {
+        sys->jpu_vram[sys->sbc_term_row * JES_SBC_TERM_COLS + sys->sbc_term_col] = ch;
+        sys->sbc_term_col++;
+        if (sys->sbc_term_col >= JES_SBC_TERM_COLS) {
+            sys->sbc_term_col = 0u;
+            sys->sbc_term_row++;
+            if (sys->sbc_term_row >= JES_SBC_TERM_ROWS) {
+                sbc_term_scroll(sys);
+            }
+        }
+    }
+}
+
 static inline void jes_audio_filter_stereo(jes_system_t *sys, int32_t in_l, int32_t in_r, int16_t *out_l, int16_t *out_r) {
     /* 1st-order DC-blocking high-pass (~22 Hz at 48 kHz; signed /256 decays cleanly to exact 0!) */
     int32_t hp_l = (in_l - sys->aud_hp_x_l) + ((sys->aud_hp_y_l * 255) / 256);
@@ -312,6 +559,22 @@ void jes_reset(jes_system_t *sys, bool cold_boot) {
         memset(sys->jpu_vram, 0, 16384);
         memset(sys->sms_cram, 0, sizeof(sys->sms_cram));
     }
+    if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
+        sys->kbd_rx_head = 0u;
+        sys->kbd_rx_tail = 0u;
+        sys->sbc_8251_cmd = 0u;
+        sys->sbc_6850_ctrl = 0x15u;
+        sys->sbc_int_cooldown = 0u;
+        sys->sbc_bel_samples = 0u;
+        if (cold_boot) {
+            memset(sys->wram, 0, sizeof(sys->wram));
+            if (sys->sbc_rom_end == 0u && sys->prg_rom_size > 0u) {
+                uint32_t copy_n = sys->prg_rom_size > sizeof(sys->wram) ? (uint32_t)sizeof(sys->wram) : sys->prg_rom_size;
+                memcpy(sys->wram, sys->prg_rom, copy_n);
+            }
+            jes_sbc_term_clear(sys);
+        }
+    }
 
     if (!sys->is_jes_rom) {
         sys->native_unlocked = false;
@@ -541,6 +804,38 @@ bool jes_load_sms_rom(jes_system_t *sys, const uint8_t *data, size_t size) {
     return true;
 }
 
+bool jes_load_z80_sbc_rom(jes_system_t *sys, const uint8_t *data, size_t size) {
+    if (!data || size < 16u || size > 65536u) return false;
+
+    memset(sys->prg_rom, 0xFF, 65536u);
+    memcpy(sys->prg_rom, data, size);
+    sys->prg_rom_size = (uint32_t)size;
+
+    /* Small <= 1 KB binaries (e.g. RetroShield monitor/ram-test) live in writable RAM at $0000;
+     * larger ROMs (8 KB Grant Searle BASIC, 16 KB EFEX, 32 KB kz80_smalltalk) are write-protected
+     * up to the next 8 KB boundary, leaving all remaining space up to $FFFF as flat RAM! */
+    if (size <= 1024u) {
+        sys->sbc_rom_end = 0u;
+    } else {
+        uint32_t end = ((uint32_t)size + 8191u) & ~8191u;
+        if (end > 65536u) end = 65536u;
+        sys->sbc_rom_end = end;
+    }
+
+    sys->cpu_mode = JES_CPU_MODE_Z80_SBC;
+    sys->is_jes_rom = false;
+    sys->native_unlocked = false;
+    sys->sys_ctrl = 0u;
+    sys->jpu_ctrl = 0u;
+    sys->z80_ctrl = JES_Z80_RUN | JES_Z80_ACTIVE;
+    sys->z80_bank = 0u;
+    sys->mapper_id = 0u;
+
+    jes_reset(sys, true);
+    sys->z80_reset_req = true;
+    return true;
+}
+
 /* --- Internal NES PPU VRAM helpers ($0000-$3FFF) --- */
 static uint16_t map_ciram_addr(const jes_system_t *sys, uint16_t v) {
     uint16_t nt = (v >> 10) & 3u;
@@ -694,6 +989,9 @@ uint8_t jes_bus_read(jes_system_t *sys, uint16_t addr, bool is_opcode_fetch) {
             case 0x4110: return sys->jpu_ctrl;
             case 0x4111: return (uint8_t)(sys->jpu_scanline & 0xFFu);
             case 0x4112: return sys->jpu_irq_line;
+            case 0x4128: return (uint8_t)((jes_keyboard_avail(sys) ? 0x01u : 0x00u) | (sys->kbd_connected ? 0x80u : 0x00u));
+            case 0x4129: return jes_keyboard_pop_ascii(sys);
+            case 0x412A: return sys->kbd_mods;
             case 0x4131: return sys->bios_arg;
             case 0x4132: return sys->bios_rom_count;
             case 0x4134: {
@@ -1118,6 +1416,13 @@ void jes_bus_write(jes_system_t *sys, uint16_t addr, uint8_t val) {
 /* --- Scanline Video Engine (2C02 NES + 9-Bit RGB333 Native JPU) --- */
 void jes_begin_frame(jes_system_t *sys) {
     sys->jpu_scanline = 0;
+    if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
+        sys->sbc_frame_cnt++;
+        if (sys->kbd_rx_head != sys->kbd_rx_tail && sys->sbc_int_cooldown == 0u) {
+            sys->z80_int_pending = true;
+        }
+        return;
+    }
     if (sys->cpu_mode == JES_CPU_MODE_SMS) {
         bool pause_now = (sys->pad_buttons[0] & JES_BTN_START) != 0;
         if (pause_now && !sys->sms_prev_pause) {
@@ -1482,11 +1787,91 @@ static void render_sms_scanline(jes_system_t *sys, uint16_t y, uint32_t *out) {
     }
 }
 
+static void render_sbc_terminal_scanline(const jes_system_t *sys, uint16_t y, uint32_t *out) {
+    uint32_t bg, fg, hdr_bg, hdr_fg, div_col;
+    if (sys->sbc_term_theme == JES_TERM_THEME_GREEN) {
+        bg = 0xFF031206u; fg = 0xFF48FF70u;
+        hdr_bg = 0xFF082410u; hdr_fg = 0xFF98FFB0u; div_col = 0xFF1A6E2Cu;
+    } else if (sys->sbc_term_theme == JES_TERM_THEME_NAVY) {
+        bg = 0xFF081022u; fg = 0xFFE8F0FFu;
+        hdr_bg = 0xFF122244u; hdr_fg = 0xFF58D8FFu; div_col = 0xFF2A5890u;
+    } else { /* JES_TERM_THEME_AMBER (1985 P3 Amber default) */
+        bg = 0xFF120A02u; fg = 0xFFFFB830u;
+        hdr_bg = 0xFF261504u; hdr_fg = 0xFFFFD870u; div_col = 0xFF7A460Au;
+    }
+
+    if (y < 8u) {
+        if (y == 7u) {
+            for (int x = 0; x < 256; x++) out[x] = div_col;
+            return;
+        }
+        for (int x = 0; x < 256; x++) out[x] = hdr_bg;
+
+        /* Compact 42-char live hardware status bar: "JES Z80 SBC 4MHZ 56K RAM [AMB] KBD:READY  " */
+        uint32_t ram_kb = (65536u - sys->sbc_rom_end) / 1024u;
+        char hdr[43];
+        const char *th = (sys->sbc_term_theme == JES_TERM_THEME_GREEN) ? "GRN"
+                       : (sys->sbc_term_theme == JES_TERM_THEME_NAVY)  ? "NVY" : "AMB";
+        const char *kb = sys->kbd_connected ? "BT/USB KBD" : "TERM READY";
+        /* Manual tiny formatter to avoid stdio dependency in chipset core */
+        memcpy(hdr, "JES Z80 SBC 4MHZ   K RAM [   ]            ", 42);
+        hdr[17] = (char)('0' + (ram_kb / 10u) % 10u);
+        hdr[18] = (char)('0' + (ram_kb % 10u));
+        hdr[26] = th[0]; hdr[27] = th[1]; hdr[28] = th[2];
+        for (int i = 0; i < 10 && kb[i]; i++) hdr[31 + i] = kb[i];
+        hdr[42] = '\0';
+
+        for (uint32_t col = 0; col < JES_SBC_TERM_COLS; col++) {
+            uint8_t ch = (uint8_t)hdr[col];
+            if (ch < 0x20u || ch > 0x7Eu) ch = ' ';
+            uint8_t bits = k_term_font5x7[ch - 0x20u][y];
+            int bx = 2 + (int)(col * 6u);
+            for (int px = 0; px < 5; px++) {
+                if (bits & (0x10u >> px)) out[bx + px] = hdr_fg;
+            }
+        }
+        return;
+    }
+
+    if (y == 8u) {
+        for (int x = 0; x < 256; x++) out[x] = bg;
+        return;
+    }
+
+    uint32_t ty = (uint32_t)(y - 9u);
+    uint32_t row = ty >> 3;
+    uint32_t gy  = ty & 7u;
+
+    out[0] = bg; out[1] = bg;
+    out[254] = bg; out[255] = bg;
+
+    bool cursor_on = ((sys->sbc_frame_cnt & 16u) == 0u);
+    const uint8_t *line = &sys->jpu_vram[row * JES_SBC_TERM_COLS];
+
+    for (uint32_t col = 0; col < JES_SBC_TERM_COLS; col++) {
+        bool inv = cursor_on && (row == sys->sbc_term_row) && (col == sys->sbc_term_col);
+        uint32_t c_fg = inv ? bg : fg;
+        uint32_t c_bg = inv ? fg : bg;
+
+        uint8_t ch = line[col];
+        if (ch < 0x20u || ch > 0x7Eu) ch = ' ';
+        uint8_t bits = (gy < 7u) ? k_term_font5x7[ch - 0x20u][gy] : 0u;
+
+        int bx = 2 + (int)(col * 6u);
+        for (int px = 0; px < 5; px++) {
+            out[bx + px] = (bits & (0x10u >> px)) ? c_fg : c_bg;
+        }
+        out[bx + 5] = inv ? c_bg : bg;
+    }
+}
+
 void jes_render_scanline(jes_system_t *sys, uint16_t y, uint32_t *argb_out_256) {
     sys->jpu_scanline = y;
     if (y >= JES_SCREEN_H) return;
 
-    if (sys->cpu_mode == JES_CPU_MODE_SMS) {
+    if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
+        render_sbc_terminal_scanline(sys, y, argb_out_256);
+    } else if (sys->cpu_mode == JES_CPU_MODE_SMS) {
         if (y == 24u) sys->sms_vscroll_latch = sys->sms_vdp_reg[9];
         render_sms_scanline(sys, y, argb_out_256);
     } else if (sys->native_unlocked && (sys->sys_ctrl & JES_SYS_JPU_EN)) {
@@ -1497,6 +1882,15 @@ void jes_render_scanline(jes_system_t *sys, uint16_t y, uint32_t *argb_out_256) 
 }
 
 void jes_end_scanline(jes_system_t *sys, uint16_t y) {
+    if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
+        if (sys->sbc_int_cooldown > 0u) {
+            sys->sbc_int_cooldown--;
+            if (sys->sbc_int_cooldown == 0u && sys->kbd_rx_head != sys->kbd_rx_tail) {
+                sys->z80_int_pending = true;
+            }
+        }
+        return;
+    }
     /* 0. Sega Master System VDP Line Counter & Frame IRQ Timing */
     if (sys->cpu_mode == JES_CPU_MODE_SMS) {
         int sms_line = (y >= 24u) ? ((int)y - 24) : ((int)y + 238);
@@ -1578,8 +1972,14 @@ void jes_end_scanline(jes_system_t *sys, uint16_t y) {
     }
 }
 
-/* --- Z80 Shared-Bus Memory & ~IORQ Port Interface (JES Native + Sega Master System) --- */
+/* --- Z80 Shared-Bus Memory & ~IORQ Port Interface (JES Native + SMS + RetroShield SBC) --- */
 uint8_t jes_z80_mem_read(jes_system_t *sys, uint16_t addr) {
+    if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
+        if (addr < sys->sbc_rom_end) {
+            return (addr < sys->prg_rom_size) ? sys->prg_rom[addr] : 0xFFu;
+        }
+        return sys->wram[addr];
+    }
     if (sys->cpu_mode == JES_CPU_MODE_SMS) {
         if (addr < 0x0400u) {
             /* First 1KB always fixed to ROM $0000-$03FF (Z80 reset/IRQ/NMI vectors!) */
@@ -1624,6 +2024,12 @@ uint8_t jes_z80_mem_read(jes_system_t *sys, uint16_t addr) {
 }
 
 void jes_z80_mem_write(jes_system_t *sys, uint16_t addr, uint8_t val) {
+    if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
+        if (addr >= sys->sbc_rom_end) {
+            sys->wram[addr] = val;
+        }
+        return;
+    }
     if (sys->cpu_mode == JES_CPU_MODE_SMS) {
         if (addr >= 0x8000u && addr < 0xC000u && (sys->sms_ram_ctrl & 0x08u)) {
             uint32_t rbank = (sys->sms_ram_ctrl & 0x04u) ? 16384u : 0u;
@@ -1651,6 +2057,27 @@ void jes_z80_mem_write(jes_system_t *sys, uint16_t addr, uint8_t val) {
 
 uint8_t jes_z80_io_read(jes_system_t *sys, uint16_t port) {
     uint8_t p = (uint8_t)(port & 0xFFu);
+    if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
+        bool avail = (sys->kbd_rx_head != sys->kbd_rx_tail);
+        switch (p) {
+            case 0x00u: /* Intel 8251 DATA / Direct RetroShield UART RX */
+                return jes_keyboard_pop_ascii(sys);
+            case 0x01u: /* Intel 8251 STATUS: DSR(0x80)|TxE(0x04)|TxRDY(0x01) + RxRDY(0x02) */
+                return (uint8_t)(0x85u | (avail ? 0x02u : 0x00u));
+            case 0x80u: { /* Motorola MC6850 ACIA STATUS: TDRE(0x02) + RDRF(0x01) + IRQ(0x80) */
+                uint8_t st = 0x02u;
+                if (avail) {
+                    st |= 0x01u;
+                    if (sys->sbc_6850_ctrl & 0x80u) st |= 0x80u;
+                }
+                return st;
+            }
+            case 0x81u: /* Motorola MC6850 ACIA DATA RX */
+                return jes_keyboard_pop_ascii(sys);
+            default:
+                return 0xFFu;
+        }
+    }
     if (sys->cpu_mode == JES_CPU_MODE_SMS) {
         switch (p & 0xC1u) {
             case 0x40: { /* $7E: VDP V-Counter (exact NTSC 262-line jump at 0xDA -> 0xD5) */
@@ -1725,6 +2152,27 @@ uint8_t jes_z80_io_read(jes_system_t *sys, uint16_t port) {
 
 void jes_z80_io_write(jes_system_t *sys, uint16_t port, uint8_t val) {
     uint8_t p = (uint8_t)(port & 0xFFu);
+    if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
+        switch (p) {
+            case 0x00u: /* Intel 8251 DATA / Direct RetroShield UART TX */
+            case 0x81u: /* Motorola MC6850 ACIA DATA TX */
+                sbc_term_putc(sys, val);
+                break;
+            case 0x01u: /* Intel 8251 MODE/CMD */
+                sys->sbc_8251_cmd = val;
+                break;
+            case 0x80u: /* Motorola MC6850 ACIA CTRL */
+                if ((val & 0x03u) == 0x03u) {
+                    sys->sbc_6850_ctrl = 0x00u; /* Master reset */
+                } else {
+                    sys->sbc_6850_ctrl = val;
+                }
+                break;
+            default:
+                break;
+        }
+        return;
+    }
     if (sys->cpu_mode == JES_CPU_MODE_SMS) {
         switch (p & 0xC1u) {
             case 0x01: /* $3F: I/O Port Control (Region/TH lines) */
@@ -1871,6 +2319,19 @@ void jes_audio_tick_cpu_cycles(jes_system_t *sys, uint32_t cpu_cycles, bool turb
 
 void jes_audio_render_samples(jes_system_t *sys, int16_t *stereo_lr_out, size_t frames, bool turbo_3m58) {
     (void)turbo_3m58;
+    if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
+        /* Silent terminal idle, or crisp 880 Hz square beep on ASCII BEL (0x07) */
+        for (size_t s = 0; s < frames; s++) {
+            int32_t v = 0;
+            if (sys->sbc_bel_samples > 0u) {
+                /* 48000 / 880 ~= 54 samples/cycle -> toggle every 27 samples */
+                v = ((sys->sbc_bel_samples / 27u) & 1u) ? 2400 : -2400;
+                sys->sbc_bel_samples--;
+            }
+            jes_audio_filter_stereo(sys, v, v, &stereo_lr_out[s * 2 + 0], &stereo_lr_out[s * 2 + 1]);
+        }
+        return;
+    }
     if (sys->cpu_mode == JES_CPU_MODE_SMS) {
         /* TI SN76489 PSG @ 3.579545 MHz / 16 = 223,721.56 Hz -> 4.660866 ticks / 48 kHz sample */
         const uint32_t psg_step_fp = 1193u; /* 8.8 fixed-point */

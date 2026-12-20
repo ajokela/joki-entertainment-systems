@@ -59,13 +59,24 @@ extern "C" {
 #define JES_DIR_Z80_SOLO    (1u << 2)
 #define JES_DIR_DUAL_CPU    (1u << 3)
 #define JES_DIR_SMS         (1u << 4)
+#define JES_DIR_Z80_SBC     (1u << 5) /* Raw .z80/.sbc RetroShield Z80 Computer ROM */
+
+/* RetroShield Z80 SBC HDMI CRT Terminal Geometry & Keyboard RX FIFO */
+#define JES_SBC_TERM_COLS   42u
+#define JES_SBC_TERM_ROWS   29u
+#define JES_KBD_FIFO_SIZE   128u
+
+#define JES_TERM_THEME_AMBER 0u /* 1985 P3 Amber Phosphor (default) */
+#define JES_TERM_THEME_GREEN 1u /* Classic P1 Green Phosphor */
+#define JES_TERM_THEME_NAVY  2u /* JES Crisp White-on-Deep-Navy */
 
 /* Active CPU bus arbitration modes */
 typedef enum {
     JES_CPU_MODE_6502_SOLO = 0,
     JES_CPU_MODE_Z80_SOLO  = 1,
     JES_CPU_MODE_DUAL_COOP = 2,
-    JES_CPU_MODE_SMS       = 3   /* Sega Master System (Z84C00 @ 3.58MHz + VDP + SN76489) */
+    JES_CPU_MODE_SMS       = 3,  /* Sega Master System (Z84C00 @ 3.58MHz + VDP + SN76489) */
+    JES_CPU_MODE_Z80_SBC   = 4   /* RetroShield Z80 Computer (64KB flat ROM/RAM + 8251/6850 + CRT) */
 } jes_cpu_mode_t;
 
 /* Nametable mirroring modes */
@@ -153,6 +164,9 @@ typedef struct jes_system jes_system_t;
 
 /* Host callback when 65C02 Boot BIOS writes $4130 = $02 to launch a selected ROM */
 typedef void (*jes_launch_cb_t)(jes_system_t *sys, uint8_t rom_index, void *user_data);
+
+/* Optional host callback invoked whenever RetroShield Z80 SBC writes a UART TX byte */
+typedef void (*jes_uart_tx_cb_t)(uint8_t ch, void *user_data);
 
 struct jes_system {
     /* Operating Mode & Unlock State */
@@ -299,6 +313,28 @@ struct jes_system {
     int32_t  aud_hp_x_l, aud_hp_y_l;
     int32_t  aud_hp_x_r, aud_hp_y_r;
     int32_t  aud_lp_l,   aud_lp_r;
+
+    /* Bluetooth/USB Keyboard RX FIFO & RetroShield Z80 SBC Terminal/UART State */
+    /* Note: 42x29 CRT screen buffer (1218 B) aliases jpu_vram[0..1217] (zero extra SRAM!) */
+    uint8_t  kbd_rx_buf[JES_KBD_FIFO_SIZE];
+    uint8_t  kbd_rx_head;
+    uint8_t  kbd_rx_tail;
+    uint8_t  kbd_mods;
+    bool     kbd_connected;
+
+    uint32_t sbc_rom_end;         /* Write-protected ROM ceiling ($0000..sbc_rom_end-1); 0=RAM */
+    uint8_t  sbc_8251_cmd;        /* Intel 8251 USART mode/command latch (Port $01) */
+    uint8_t  sbc_6850_ctrl;       /* Motorola MC6850 ACIA control latch (Port $80) */
+    uint8_t  sbc_int_cooldown;    /* Scanline pacing for multi-byte paste into IM 1 ISR */
+    uint8_t  sbc_term_col;        /* 0..JES_SBC_TERM_COLS-1 */
+    uint8_t  sbc_term_row;        /* 0..JES_SBC_TERM_ROWS-1 */
+    uint8_t  sbc_term_theme;      /* JES_TERM_THEME_AMBER / GREEN / NAVY */
+    uint8_t  sbc_ansi_state;      /* 0=normal, 1=ESC, 2=CSI */
+    uint8_t  sbc_ansi_param;      /* Numeric CSI parameter accumulator */
+    uint16_t sbc_bel_samples;     /* Remaining 48 kHz samples for 880 Hz terminal BEL beep */
+    uint32_t sbc_frame_cnt;       /* Blinking block cursor timer */
+    jes_uart_tx_cb_t uart_tx_cb;
+    void            *uart_tx_user_data;
 };
 
 /* Lifecycle & ROM Loading */
@@ -306,8 +342,16 @@ void jes_init(jes_system_t *sys, uint8_t *prg_arena, uint8_t *chr_arena);
 void jes_reset(jes_system_t *sys, bool cold_boot);
 bool jes_load_rom_image(jes_system_t *sys, const uint8_t *data, size_t size);
 bool jes_load_sms_rom(jes_system_t *sys, const uint8_t *data, size_t size);
+bool jes_load_z80_sbc_rom(jes_system_t *sys, const uint8_t *data, size_t size);
 void jes_load_bios(jes_system_t *sys, const uint8_t *bios_32k, size_t size);
 void jes_populate_rom_dir_wram(jes_system_t *sys, uint8_t page64);
+
+/* Keyboard RX FIFO & RetroShield Z80 SBC Terminal Helpers */
+bool    jes_keyboard_push_ascii(jes_system_t *sys, uint8_t ch);
+uint8_t jes_keyboard_avail(const jes_system_t *sys);
+uint8_t jes_keyboard_pop_ascii(jes_system_t *sys);
+void    jes_sbc_term_clear(jes_system_t *sys);
+void    jes_sbc_term_cycle_theme(jes_system_t *sys);
 
 /* 6502 Bus Interface (called by Core 0 PIO/SIO loop on RP2350B, or software 65C02 in sim) */
 uint8_t jes_bus_read(jes_system_t *sys, uint16_t addr, bool is_opcode_fetch);

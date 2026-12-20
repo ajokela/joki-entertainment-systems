@@ -6,9 +6,14 @@
  */
 
 #include "jes_board_rev04.h"
+#include "jes_hid_kbd.h"
 #include "jes_selftest.h"
+#include "jes_hdmi_audio.h"
+#include "esp32_ipc_client.h"
+#include "jes_esp_ipc.h"
 #include "jacc_cart_bridge.h"
 #include "jes_chipset.h"
+#include "jes_osd.h"
 #include "cpu_65c02.h"
 #include "cpu_z80.h"
 #include "dock_hw.h"
@@ -325,11 +330,434 @@ static void test_ic_bringup_selftest(void) {
     printf("  [PASS] Bring-up IC Self-Test: U10 MCP23S17, U11 AP2171, U1A W65C02S (0x5A), U1B Z80 (0xC3) OK!\n");
 }
 
+/* ============================================================================
+ * 4. HDMI 1.4b Audio Data Island, BCH ECC, TERC4 & Ringbuffer Verification
+ * ============================================================================ */
+static int popcount16(uint16_t v) {
+    int c = 0;
+    while (v) { c += (v & 1); v >>= 1; }
+    return c;
+}
+
+static void test_hdmi_audio_encoder(void) {
+    /* 1. Verify HDMI 1.4b BCH LFSR against known hardware-verified vectors */
+    uint8_t z3[3] = { 0x00u, 0x00u, 0x00u };
+    uint8_t b01[1] = { 0x01u };
+    uint8_t b80[1] = { 0x80u };
+    assert(jes_hdmi_bch_ecc(z3, 3u) == 0x00u);
+    assert(jes_hdmi_bch_ecc(b01, 1u) == 0xD9u);
+    assert(jes_hdmi_bch_ecc(b80, 1u) == 0x83u);
+
+    /* 2. Verify all 16 TERC4 symbols are unique and exact 5/5 DC-balanced */
+    for (uint8_t i = 0; i < 16u; i++) {
+        uint16_t s = jes_hdmi_terc4(i);
+        assert((s & ~0x3FFu) == 0u);
+        assert(popcount16(s) == 5);
+        for (uint8_t j = 0; j < i; j++) {
+            assert(s != jes_hdmi_terc4(j));
+        }
+    }
+
+    /* 3. Verify ACR packet (N=6144, CTS=25200 -> exact 48 kHz @ 25.2 MHz pixel clock) */
+    jes_hdmi_packet_t pkt;
+    jes_hdmi_build_acr_packet(&pkt, JES_HDMI_ACR_N, JES_HDMI_ACR_CTS);
+    assert(pkt.header[0] == 0x01u);
+    assert(pkt.header[3] == jes_hdmi_bch_ecc(pkt.header, 3u));
+    uint32_t got_cts = ((uint32_t)pkt.subpacket[0][1] << 16) |
+                       ((uint32_t)pkt.subpacket[0][2] << 8)  | pkt.subpacket[0][3];
+    uint32_t got_n   = ((uint32_t)pkt.subpacket[0][4] << 16) |
+                       ((uint32_t)pkt.subpacket[0][5] << 8)  | pkt.subpacket[0][6];
+    assert(got_cts == 25200u && got_n == 6144u);
+
+    /* 4. Verify AVI & Audio InfoFrame CEA-861 checksums (sum of all bytes mod 256 == 0) */
+    jes_hdmi_build_avi_infoframe(&pkt, true);
+    uint32_t sum = pkt.header[0] + pkt.header[1] + pkt.header[2];
+    for (int idx = 0; idx < pkt.header[2] + 1; idx++) {
+        sum += pkt.subpacket[idx / 7][idx % 7];
+    }
+    assert((sum & 0xFFu) == 0u);
+
+    jes_hdmi_build_audio_infoframe(&pkt);
+    sum = pkt.header[0] + pkt.header[1] + pkt.header[2];
+    for (int idx = 0; idx < pkt.header[2] + 1; idx++) {
+        sum += pkt.subpacket[idx / 7][idx % 7];
+    }
+    assert((sum & 0xFFu) == 0u);
+    assert(pkt.subpacket[0][1] == 0x11u && pkt.subpacket[0][2] == 0x0Du);
+
+    /* 5. Verify Audio Sample Packet + Data Island 44-triplet encoding */
+    int16_t pcm[8] = { 1000, -1000, 12345, -12345, 0, 32767, -32768, 42 };
+    uint8_t iec_cnt = 0u;
+    jes_hdmi_build_audio_sample_packet(&pkt, pcm, 4u, &iec_cnt);
+    assert(pkt.header[0] == 0x02u);
+    assert(pkt.header[1] == 0x0Fu); /* 4 stereo samples present */
+    assert((pkt.header[2] & 0x10u) != 0u); /* B.0 set on IEC frame 0 */
+    assert(iec_cnt == 4u);
+
+    uint32_t triplets[44];
+    assert(jes_hdmi_encode_data_island(&pkt, false, true, triplets) == 44u);
+    /* Verify leading & trailing guard bands on Lanes 1 & 2 == 0x133 */
+    assert(((triplets[8] >> 10) & 0x3FFu) == JES_HDMI_GB_DI_L12);
+    assert(((triplets[8] >> 20) & 0x3FFu) == JES_HDMI_GB_DI_L12);
+    assert(triplets[8] == triplets[9] && triplets[42] == triplets[43]);
+
+    /* 6. Verify lock-free SPSC audio ringbuffer push/pop wrap-around */
+    jes_hdmi_audio_ring_t ring;
+    jes_hdmi_audio_ring_init(&ring);
+    int16_t in_buf[512 * 2], out_buf[512 * 2];
+    for (int i = 0; i < 512 * 2; i++) in_buf[i] = (int16_t)(i * 7 - 1000);
+    for (int round = 0; round < 10; round++) {
+        assert(jes_hdmi_audio_ring_push(&ring, in_buf, 512u) == 512u);
+        assert(jes_hdmi_audio_ring_level(&ring) == 512u);
+        assert(jes_hdmi_audio_ring_pop(&ring, out_buf, 512u) == 512u);
+        assert(memcmp(in_buf, out_buf, sizeof(in_buf)) == 0);
+        assert(jes_hdmi_audio_ring_level(&ring) == 0u);
+    }
+
+    printf("  [PASS] HDMI 1.4b Audio Data Island: BCH ECC, TERC4 5/5 balance, ACR/AVI/Audio packets & ring OK!\n");
+}
+
+/* ============================================================================
+ * 5. Full RP2350B Master <-> ESP32 Slave SPI IPC Loopback Verification
+ * ============================================================================ */
+typedef struct {
+    jes_esp_slave_t slave;
+    uint8_t rom_bytes[32768];
+    uint8_t sav_bytes[8192];
+    bool    bt_pairing;
+    bool    corrupt_next_req;
+} mock_esp_loopback_t;
+
+static bool lb_scan_sd(void *ctx, uint8_t *cnt, bool *sd_ok) {
+    (void)ctx;
+    *cnt = 1u;
+    *sd_ok = true;
+    return true;
+}
+static bool lb_get_dir(void *ctx, uint8_t idx, jes_dir_entry_t *de) {
+    (void)ctx;
+    if (idx != 0u) return false;
+    memset(de, 0, sizeof(*de));
+    de->flags = JES_DIR_SMS;
+    de->prg_banks8k = 4u;
+    snprintf(de->title, sizeof(de->title), "SMS Emerald Hill Runner");
+    return true;
+}
+static bool lb_open_rom(void *ctx, uint8_t idx, uint32_t *sz, uint8_t *flags) {
+    mock_esp_loopback_t *lb = (mock_esp_loopback_t *)ctx;
+    if (idx != 0u) return false;
+    *sz = sizeof(lb->rom_bytes);
+    *flags = JES_DIR_SMS;
+    return true;
+}
+static uint16_t lb_read_rom(void *ctx, uint32_t off, uint8_t *dst, uint16_t len) {
+    mock_esp_loopback_t *lb = (mock_esp_loopback_t *)ctx;
+    if (off >= sizeof(lb->rom_bytes)) return 0u;
+    if (off + len > sizeof(lb->rom_bytes)) len = (uint16_t)(sizeof(lb->rom_bytes) - off);
+    memcpy(dst, lb->rom_bytes + off, len);
+    return len;
+}
+static uint16_t lb_load_sav(void *ctx, uint8_t rom_idx, uint16_t off, uint8_t *dst, uint16_t len) {
+    mock_esp_loopback_t *lb = (mock_esp_loopback_t *)ctx;
+    if (rom_idx != 0u || off + len > sizeof(lb->sav_bytes)) return 0u;
+    memcpy(dst, lb->sav_bytes + off, len);
+    return len;
+}
+static uint16_t lb_write_sav(void *ctx, uint8_t rom_idx, uint16_t off, const uint8_t *src, uint16_t len) {
+    mock_esp_loopback_t *lb = (mock_esp_loopback_t *)ctx;
+    if (rom_idx != 0u || off + len > sizeof(lb->sav_bytes)) return 0u;
+    memcpy(lb->sav_bytes + off, src, len);
+    return len;
+}
+static bool lb_bt_pair(void *ctx, uint8_t mode, bool *out_pairing) {
+    mock_esp_loopback_t *lb = (mock_esp_loopback_t *)ctx;
+    lb->bt_pairing = (mode != 0u);
+    *out_pairing = lb->bt_pairing;
+    return true;
+}
+
+static void lb_spi_xfer(const uint8_t *tx, uint8_t *rx, size_t len, void *ctx) {
+    mock_esp_loopback_t *lb = (mock_esp_loopback_t *)ctx;
+    memset(rx, 0, len);
+    (void)jes_esp_slave_prepare_tx(&lb->slave, rx, len);
+
+    uint8_t rx_copy[JES_IPC_HDR_LEN + JES_IPC_MAX_CHUNK + 16u];
+    assert(len <= sizeof(rx_copy));
+    memcpy(rx_copy, tx, len);
+    if (lb->corrupt_next_req) {
+        rx_copy[4] ^= 0xFFu; /* Flip byte inside CRC-protected header */
+        lb->corrupt_next_req = false;
+    }
+    jes_esp_slave_handle_rx(&lb->slave, rx_copy, len);
+}
+
+static void test_esp32_spi_ipc_loopback(void) {
+    static mock_esp_loopback_t lb;
+    memset(&lb, 0, sizeof(lb));
+
+    FILE *f = fopen("sdcard/roms/SMS Emerald Hill Runner.sms", "rb");
+    assert(f != NULL);
+    assert(fread(lb.rom_bytes, 1, sizeof(lb.rom_bytes), f) == sizeof(lb.rom_bytes));
+    fclose(f);
+
+    jes_esp_backend_t be = {
+        .scan_sd = lb_scan_sd, .get_dir_entry = lb_get_dir,
+        .open_rom = lb_open_rom, .read_rom = lb_read_rom,
+        .load_sav = lb_load_sav, .write_sav = lb_write_sav,
+        .set_bt_pair = lb_bt_pair, .ctx = &lb,
+    };
+    jes_esp_slave_init(&lb.slave, be);
+    lb.slave.pads.pad_buttons[0] = JES_BTN_CONNECTED | JES_BTN_A | JES_BTN_RIGHT;
+    lb.slave.pads.bt_connected = 1u;
+    lb.slave.pads.sys_flags = JES_IPC_SYS_SD_PRESENT | JES_IPC_SYS_HOME_COMBO;
+
+    esp_ipc_client_t client;
+    esp_ipc_transport_t io = { .spi_xfer = lb_spi_xfer, .delay_us = NULL, .ctx = &lb };
+    esp_ipc_init(&client, io);
+
+    /* 1. Fast 1-shot POLL_PADS (verify exact 22-byte payload + Bluetooth keyboard batch!) */
+    _Static_assert(sizeof(jes_ipc_pad_state_t) == 22u, "POLL_PADS payload must fit 32B SPI frame");
+    lb.slave.pads.sys_flags |= JES_IPC_SYS_KBD_PRESENT;
+    lb.slave.pads.kbd_seq   = 1u;
+    lb.slave.pads.kbd_mods  = JES_HID_MOD_LSHIFT;
+    lb.slave.pads.kbd_count = 4u;
+    memcpy(lb.slave.pads.kbd_bytes, "RUN\r", 4u);
+
+    jes_ipc_pad_state_t pads;
+    assert(esp_ipc_poll_pads(&client, &pads));
+    assert(pads.bt_connected == 1u);
+    assert(pads.pad_buttons[0] == (JES_BTN_CONNECTED | JES_BTN_A | JES_BTN_RIGHT));
+    assert((pads.sys_flags & (JES_IPC_SYS_HOME_COMBO | JES_IPC_SYS_KBD_PRESENT)) ==
+           (JES_IPC_SYS_HOME_COMBO | JES_IPC_SYS_KBD_PRESENT));
+    assert(pads.kbd_seq == 1u && pads.kbd_count == 4u && memcmp(pads.kbd_bytes, "RUN\r", 4u) == 0);
+    /* Slave MUST clear kbd_count after POLL_PADS completes so keys aren't duplicated */
+    assert(lb.slave.pads.kbd_count == 0u);
+
+    /* Ensure non-POLL commands (like BT_PAIR) do NOT discard staged kbd_bytes */
+    lb.slave.pads.kbd_seq   = 2u;
+    lb.slave.pads.kbd_count = 1u;
+    lb.slave.pads.kbd_bytes[0] = 'X';
+
+    /* 2. CRC corruption rejection */
+    lb.corrupt_next_req = true;
+    bool pairing_out = false;
+    assert(!esp_ipc_set_bt_pair(&client, 1u, &pairing_out));
+
+    /* 3. BT_PAIR control (must NOT drop staged kbd_bytes!) */
+    assert(esp_ipc_set_bt_pair(&client, 1u, &pairing_out) && pairing_out == true);
+    assert(lb.slave.pads.kbd_count == 1u && lb.slave.pads.kbd_bytes[0] == 'X');
+    assert(esp_ipc_set_bt_pair(&client, 0u, &pairing_out) && pairing_out == false);
+    assert(esp_ipc_poll_pads(&client, &pads));
+    assert(pads.kbd_seq == 2u && pads.kbd_count == 1u && pads.kbd_bytes[0] == 'X');
+    assert(lb.slave.pads.kbd_count == 0u);
+
+    /* 4. SCAN_SD + GET_DIR_ENTRY + multi-chunk READ_ROM -> jes_system_t */
+    static uint8_t prg[JES_MAX_PRG_SIZE], chr[JES_MAX_CHR_SIZE], stage[65536];
+    jes_system_t sys;
+    jes_init(&sys, prg, chr);
+    assert(esp_ipc_scan_and_load_dir(&client, &sys));
+    assert(sys.bios_rom_count == 1u);
+    assert(strcmp(sys.rom_dir[0].title, "SMS Emerald Hill Runner") == 0);
+    assert(esp_ipc_load_rom(&client, &sys, 0u, stage, sizeof(stage)));
+    assert(sys.cpu_mode == JES_CPU_MODE_SMS);
+    assert(memcmp(sys.prg_rom, lb.rom_bytes, sizeof(lb.rom_bytes)) == 0);
+
+    /* 5. WRITE_SAV + LOAD_SAV 8 KB WRAM persistence */
+    uint8_t wr_wram[8192], rd_wram[8192];
+    for (size_t i = 0; i < sizeof(wr_wram); i++) wr_wram[i] = (uint8_t)((i * 37u) ^ 0x5Au);
+    assert(esp_ipc_write_sav(&client, 0u, wr_wram));
+    memset(rd_wram, 0, sizeof(rd_wram));
+    assert(esp_ipc_load_sav(&client, 0u, rd_wram));
+    assert(memcmp(wr_wram, rd_wram, sizeof(wr_wram)) == 0);
+
+    printf("  [PASS] RP2350B <-> ESP32 SPI IPC Loopback: 1-shot pads, CRC guard, SD dir, 32KB ROM & 8KB .sav OK!\n");
+}
+
+/* ============================================================================
+ * 6. Shared Portable Hardware OSD Verification (jes_osd.c)
+ * ============================================================================ */
+static void test_shared_osd(void) {
+    jes_osd_state_t osd;
+    jes_osd_init(&osd, true);
+    assert(jes_osd_item_count(&osd) == 7);
+    osd.open = true;
+    osd.dock_present = true;
+
+    assert(jes_osd_handle_buttons(&osd, JES_BTN_DOWN) == JES_OSD_ACT_NONE);
+    assert(osd.cursor == 1);
+    assert(jes_osd_handle_buttons(&osd, 0u) == JES_OSD_ACT_NONE);
+    assert(jes_osd_handle_buttons(&osd, JES_BTN_DOWN) == JES_OSD_ACT_NONE);
+    assert(osd.cursor == 2);
+    assert(jes_osd_handle_buttons(&osd, JES_BTN_A) == JES_OSD_ACT_LOAD_CART);
+
+    static uint8_t prg[16384], chr[8192];
+    static uint16_t fb16[JES_SCREEN_W * JES_SCREEN_H];
+    jes_system_t sys;
+    jes_init(&sys, prg, chr);
+    jes_osd_render_rgb565(&osd, &sys, fb16);
+    /* Verify banner separator line at y=28 and non-blank text pixels rendered in header */
+    assert(fb16[28 * JES_SCREEN_W + 10] != 0u);
+    int lit_header = 0;
+    for (int y = 10; y < 17; y++) {
+        for (int x = 16; x < 160; x++) {
+            if (fb16[y * JES_SCREEN_W + x] != fb16[0]) lit_header++;
+        }
+    }
+    assert(lit_header > 50);
+
+    printf("  [PASS] Shared Hardware OSD: 7-item navigation, J_ACC action & RGB565 render OK!\n");
+}
+
+/* ============================================================================
+ * 7. Shared USB HID Keyboard -> ASCII & Typematic Repeat Verification
+ * ============================================================================ */
+static void test_hid_kbd_translator(void) {
+    jes_hid_kbd_state_t st;
+    jes_hid_kbd_events_t ev;
+    jes_hid_kbd_init(&st);
+
+    /* 'a' (usage 0x04) unshifted -> 'a' */
+    uint8_t k_a[6] = { 0x04u, 0, 0, 0, 0, 0 };
+    jes_hid_kbd_process_report(&st, 0u, k_a, 6u, 100u, &ev);
+    assert(ev.ascii_count == 1u && ev.ascii[0] == 'a');
+
+    /* Holding 'a' emits no duplicate edge, then typematic repeat fires at +450ms */
+    jes_hid_kbd_process_report(&st, 0u, k_a, 6u, 200u, &ev);
+    assert(ev.ascii_count == 0u);
+    assert(jes_hid_kbd_poll_repeat(&st, 500u) == 0u);
+    assert(jes_hid_kbd_poll_repeat(&st, 560u) == 'a');
+
+    /* Shift + '1' (0x1E) -> '!' */
+    uint8_t k_excl[6] = { 0x1Eu, 0, 0, 0, 0, 0 };
+    jes_hid_kbd_process_report(&st, JES_HID_MOD_LSHIFT, k_excl, 6u, 600u, &ev);
+    assert(ev.ascii_count == 1u && ev.ascii[0] == '!');
+
+    /* Caps Lock toggle -> LED mask 0x02, then 'b' (0x05) -> 'B' */
+    uint8_t k_caps[6] = { 0x39u, 0, 0, 0, 0, 0 };
+    jes_hid_kbd_process_report(&st, 0u, k_caps, 6u, 650u, &ev);
+    assert(ev.caps_led_changed && ev.led_mask == JES_HID_LED_CAPS_LOCK);
+    uint8_t k_b[6] = { 0x05u, 0, 0, 0, 0, 0 };
+    jes_hid_kbd_process_report(&st, 0u, k_b, 6u, 700u, &ev);
+    assert(ev.ascii_count == 1u && ev.ascii[0] == 'B');
+
+    /* Ctrl+C (0x06) -> 0x03 (BASIC Break!) */
+    uint8_t k_c[6] = { 0x06u, 0, 0, 0, 0, 0 };
+    jes_hid_kbd_process_report(&st, JES_HID_MOD_LCTRL, k_c, 6u, 750u, &ev);
+    assert(ev.ascii_count == 1u && ev.ascii[0] == 0x03u);
+
+    /* F9 theme, F11 OSD, F12 Reset + Arrow nav mask */
+    uint8_t k_hot[6] = { 0x42u, 0x44u, 0x45u, 0x52u, 0x28u, 0 };
+    jes_hid_kbd_process_report(&st, 0u, k_hot, 6u, 800u, &ev);
+    assert(ev.theme_trigger && ev.home_trigger && ev.reset_trigger);
+    assert((ev.nav_buttons & (JES_KBD_NAV_UP | JES_KBD_NAV_A)) == (JES_KBD_NAV_UP | JES_KBD_NAV_A));
+
+    printf("  [PASS] USB HID Keyboard Translator: QWERTY, Shift, Caps LED, Ctrl+C, repeat & hotkeys OK!\n");
+}
+
+/* ============================================================================
+ * 8. RetroShield Z80 SBC Mode (Intel 8251 + MC6850 ACIA + IM 1 + CRT Terminal)
+ * ============================================================================ */
+typedef struct {
+    char   buf[2048];
+    size_t len;
+} uart_cap_t;
+
+static void capture_uart_tx(uint8_t ch, void *ctx) {
+    uart_cap_t *c = (uart_cap_t *)ctx;
+    if (c->len + 1u < sizeof(c->buf)) {
+        c->buf[c->len++] = (char)ch;
+        c->buf[c->len]   = '\0';
+    }
+}
+
+static void run_sbc_frames(jes_system_t *sys, cpu_z80_t *z80, int frames, const char *input) {
+    size_t ipos = 0u;
+    size_t ilen = input ? strlen(input) : 0u;
+    uint32_t line[JES_SCREEN_W];
+    for (int f = 0; f < frames; f++) {
+        if (f >= 6 && ipos < ilen && (f & 1) == 0) {
+            assert(jes_keyboard_push_ascii(sys, (uint8_t)input[ipos++]));
+        }
+        jes_begin_frame(sys);
+        for (uint16_t y = 0; y < 262u; y++) {
+            uint32_t z = 0u;
+            while (z < 254u) z += cpu_z80_step(z80, sys);
+            if (y < JES_SCREEN_H) jes_render_scanline(sys, y, line);
+            jes_end_scanline(sys, y);
+        }
+    }
+}
+
+static void test_z80_sbc_dual_uart_and_terminal(void) {
+    static uint8_t prg[JES_MAX_PRG_SIZE], chr[JES_MAX_CHR_SIZE], rom_img[65536];
+    jes_system_t sys;
+    cpu_z80_t z80;
+    uart_cap_t cap;
+
+    /* A. Intel 8251 ($00/$01) + IM 1 RX Interrupts -> JES Z80 Monitor.z80 */
+    FILE *f = fopen("sdcard/roms/JES Z80 Monitor.z80", "rb");
+    assert(f != NULL);
+    size_t rsz = fread(rom_img, 1, sizeof(rom_img), f);
+    fclose(f);
+    assert(rsz == 8192u);
+
+    jes_init(&sys, prg, chr);
+    memset(&cap, 0, sizeof(cap));
+    sys.uart_tx_cb = capture_uart_tx;
+    sys.uart_tx_user_data = &cap;
+    sys.kbd_connected = true;
+    assert(jes_load_z80_sbc_rom(&sys, rom_img, rsz));
+    assert(sys.cpu_mode == JES_CPU_MODE_Z80_SBC && sys.sbc_rom_end == 0x2000u);
+    cpu_z80_reset(&z80);
+
+    run_sbc_frames(&sys, &z80, 120, "M\r");
+    assert(strstr(cap.buf, "JES-01 Z80 SBC MONITOR") != NULL);
+    assert(strstr(cap.buf, "56 KB flat RAM verified") != NULL);
+
+    /* Verify P3 Amber CRT scanline renderer draws crisp foreground pixels */
+    uint32_t row_px[JES_SCREEN_W];
+    int fg_px = 0;
+    for (uint16_t y = 8u; y < 96u; y++) {
+        jes_render_scanline(&sys, y, row_px);
+        for (int x = 2; x < 254; x++) {
+            if (row_px[x] == 0xFFFFB830u) fg_px++;
+        }
+    }
+    assert(fg_px > 200);
+
+    /* B. Motorola MC6850 ACIA ($80/$81) + IM 1 RX Interrupts -> JES Z80 Tiny BASIC.z80 */
+    f = fopen("sdcard/roms/JES Z80 Tiny BASIC.z80", "rb");
+    assert(f != NULL);
+    rsz = fread(rom_img, 1, sizeof(rom_img), f);
+    fclose(f);
+    assert(rsz == 16384u);
+
+    jes_init(&sys, prg, chr);
+    memset(&cap, 0, sizeof(cap));
+    sys.uart_tx_cb = capture_uart_tx;
+    sys.uart_tx_user_data = &cap;
+    sys.kbd_connected = true;
+    assert(jes_load_z80_sbc_rom(&sys, rom_img, rsz));
+    assert(sys.cpu_mode == JES_CPU_MODE_Z80_SBC && sys.sbc_rom_end == 0x4000u);
+    cpu_z80_reset(&z80);
+
+    run_sbc_frames(&sys, &z80, 140, "10 PRINT 6*7\rRUN\r");
+    assert(strstr(cap.buf, "JES-01 Z80 TINY BASIC") != NULL);
+    assert(strstr(cap.buf, "\r\n42\r\n") != NULL);
+
+    printf("  [PASS] RetroShield Z80 SBC: 8251 Monitor (56KB RAM) + MC6850 Tiny BASIC (6*7=42) + CRT OK!\n");
+}
+
 int main(void) {
     printf("=== JES Phase 0 Rev 0.5 Console Firmware Verification Suite ===\n");
     test_mcp23s17_arbiter();
     test_jacc_end_to_end_cart_launch();
     test_ic_bringup_selftest();
+    test_hdmi_audio_encoder();
+    test_esp32_spi_ipc_loopback();
+    test_shared_osd();
+    test_hid_kbd_translator();
+    test_z80_sbc_dual_uart_and_terminal();
     printf("=== ALL CONSOLE FIRMWARE TESTS PASSED! ===\n");
     return 0;
 }

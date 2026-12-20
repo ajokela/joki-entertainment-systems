@@ -453,6 +453,8 @@ scroll_x:    .res 2
 beep_timer:  .res 1
 row_idx:     .res 1
 rom_total:   .res 1
+scroll_top:  .res 1
+disp_idx:    .res 1
 
 .segment "CODE"
 reset:
@@ -471,6 +473,7 @@ reset:
     lda #$07
     sta SYS_CTRL
     stz cursor_idx
+    stz scroll_top
     stz prev_pad
     stz frame_cnt
     stz scroll_x
@@ -625,6 +628,25 @@ nmi:
     sta cursor_idx
 
 @moved:
+    ; Keep scroll_top window [scroll_top .. scroll_top+7] framed around cursor_idx
+    lda cursor_idx
+    cmp scroll_top
+    bcs @chk_scroll_dn
+    sta scroll_top
+    bra @scroll_ok
+@chk_scroll_dn:
+    lda scroll_top
+    clc
+    adc #8
+    cmp cursor_idx
+    beq @scroll_dn
+    bcs @scroll_ok
+@scroll_dn:
+    lda cursor_idx
+    sec
+    sbc #7
+    sta scroll_top
+@scroll_ok:
     jsr play_move_blip
     jsr draw_rom_list
 
@@ -642,10 +664,12 @@ nmi:
     ; Gentle 1px cursor arrow breathe + 9-bit color pulse
     stz $2003
     lda cursor_idx
+    sec
+    sbc scroll_top
     asl
     asl
     asl
-    asl                   ; 16px per row
+    asl                   ; 16px per visible row (0..7)
     clc
     adc #64               ; First ROM row Y = 64 (Row 8)
     sta $2004             ; Y
@@ -887,21 +911,19 @@ draw_rom_list:
     stz row_idx
 @item_lp:
     lda row_idx
-    cmp rom_total
+    cmp #8                ; Up to 8 visible rows per viewport
     bcc :+
     jmp @done_list
-:   cmp #8                ; Up to 8 visible rows per page
+:   clc
+    adc scroll_top
+    sta disp_idx
+    cmp rom_total
     bcc :+
     jmp @done_list
 :
 
-    ; Compute $6000 + row_idx * 64
-    stz ptr_hi
-    lda row_idx
-    lsr
-    ror ptr_lo            ; * 128 -> divide by 2:
-    ; Simpler exact *64: (row_idx << 6)
-    lda row_idx
+    ; Compute $6000 + disp_idx * 64
+    lda disp_idx
     asl
     asl
     asl
@@ -909,7 +931,7 @@ draw_rom_list:
     asl
     asl
     sta ptr_lo
-    lda row_idx
+    lda disp_idx
     lsr
     lsr
     ora #$60
@@ -924,10 +946,13 @@ draw_rom_list:
     ldx #3
     jsr set_bg0_xy
 
-    ; Print [JES], [Z80], [DUO], [SMS], or [NES] badge based on entry flags byte (offset 0)
+    ; Print [JES], [Z80], [DUO], [SMS], [SBC], or [NES] badge based on entry flags byte (offset 0)
     ldy #0
     lda (ptr_lo),y
     tax
+    and #$20
+    bne @sbc_badge
+    txa
     and #$10
     bne @sms_badge
     txa
@@ -943,6 +968,12 @@ draw_rom_list:
     ; [JES] in Warm Gold (Palette 2)
     lda #(2 << 2)
     ldx #0
+    bra @emit_badge5
+
+@sbc_badge:
+    ; [SBC] in P3 Amber Gold (Palette 2)
+    lda #(2 << 2)
+    ldx #25
     bra @emit_badge5
 
 @z80_badge:
@@ -985,7 +1016,7 @@ draw_rom_list:
     stz JPU_VDATA
 
     ; Highlight selected title in Bright White/Magenta, unselected in Crisp Silver
-    lda row_idx
+    lda disp_idx
     cmp cursor_idx
     beq @sel_pal
     lda #(0 << 2)
@@ -1220,6 +1251,7 @@ badge_chars:
     .byte '['-32, 'D'-32, 'U'-32, 'O'-32, ']'-32
     .byte '['-32, 'N'-32, 'E'-32, 'S'-32, ']'-32
     .byte '['-32, 'S'-32, 'M'-32, 'S'-32, ']'-32
+    .byte '['-32, 'S'-32, 'B'-32, 'C'-32, ']'-32
 
 ; 8-step 9-Bit RGB333 ($0RGB) breathing tables for cursor & title sheen
 cursor_glow_lo: .byte $20, $30, $40, $51, $62, $51, $40, $30
@@ -2369,22 +2401,33 @@ def main():
         f.write(sms_rom)
     print(f"Built Sega Master System ROM ({len(sms_rom)} bytes, TMR SEGA): {sms_path}")
 
-    # 7. Optionally link your own legally obtained .nes dumps into sdcard/roms/.
-    #    Commercial ROMs are never included in this repository. Point
-    #    JES_EXTRA_NES_DIR at a folder of .nes files to have them appear in the BIOS menu.
-    extra_dir = os.environ.get("JES_EXTRA_NES_DIR")
-    local_nes = []
-    if extra_dir and os.path.isdir(extra_dir):
-        local_nes = [
-            (os.path.join(extra_dir, fn), fn)
-            for fn in sorted(os.listdir(extra_dir))
-            if fn.lower().endswith(".nes")
-        ]
-    for src, dst_name in local_nes:
-        dst = os.path.join(SD_ROMS_DIR, dst_name)
-        if os.path.exists(src) and not os.path.exists(dst):
-            os.symlink(src, dst)
-            print(f"Linked NES ROM: {dst} -> {src}")
+    # 7. Compile SDCC Native Z84C00 9-Bit Arcade Games (Pacific 1943, Iron Citadel, Prism Breaker 512)
+    import sys as _sys
+    _z80_sdk = os.path.join(ROMS_DIR, "z80_sdk")
+    if _z80_sdk not in _sys.path:
+        _sys.path.insert(0, _z80_sdk)
+    from build_z80_games import build_all_z80_games
+    build_all_z80_games(SD_ROMS_DIR)
+
+    # 8. Build Original MIT RetroShield Z80 SBC Computer ROMs (Monitor + Tiny BASIC)
+    _z80_sbc = os.path.join(ROMS_DIR, "z80_sbc")
+    if _z80_sbc not in _sys.path:
+        _sys.path.insert(0, _z80_sbc)
+    from build_z80_sbc_roms import build_all_z80_sbc_roms
+    build_all_z80_sbc_roms(SD_ROMS_DIR)
+
+    # 9. Optionally link your own local .nes or RetroShield .z80/.sbc ROMs into sdcard/roms/.
+    #    Third-party copyrighted binaries are never included in this repository.
+    for env_var, exts in [("JES_EXTRA_NES_DIR", (".nes",)), ("JES_EXTRA_Z80_DIR", (".z80", ".sbc"))]:
+        extra_dir = os.environ.get(env_var)
+        if extra_dir and os.path.isdir(extra_dir):
+            for fn in sorted(os.listdir(extra_dir)):
+                if fn.lower().endswith(exts):
+                    src = os.path.join(extra_dir, fn)
+                    dst = os.path.join(SD_ROMS_DIR, fn)
+                    if os.path.exists(src) and not os.path.exists(dst):
+                        os.symlink(src, dst)
+                        print(f"Linked extra ROM: {dst} -> {src}")
 
 
 if __name__ == "__main__":

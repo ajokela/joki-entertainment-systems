@@ -150,7 +150,7 @@ def build_questions(asset_name: str, brief: str) -> dict[str, Any]:
     }
 
 
-def evaluate(image_path: Path, asset_name: str, brief: str, model: str) -> dict[str, Any]:
+def evaluate(image_path: Path, asset_name: str, brief: str, model: str, art_direction: str | None = None) -> dict[str, Any]:
     if not image_path.exists():
         raise FileNotFoundError(f"Missing render: {image_path}")
     with PILImage.open(image_path) as pil_im:
@@ -166,7 +166,7 @@ def evaluate(image_path: Path, asset_name: str, brief: str, model: str) -> dict[
         raise RuntimeError("TYPESAFE_API_KEY not found in environment or .env.local")
 
     state = {
-        "art_direction": JES_1985_ART_DIRECTION,
+        "art_direction": art_direction or JES_1985_ART_DIRECTION,
         "asset_name": asset_name,
         "asset_brief": brief,
         "render": img,
@@ -229,12 +229,13 @@ def main() -> int:
     ap.add_argument("image", type=Path)
     ap.add_argument("--asset-name", required=True)
     ap.add_argument("--brief", required=True)
+    ap.add_argument("--art-direction", default=None)
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
 
     load_typesafe_key()
-    report = evaluate(args.image, args.asset_name, args.brief, args.model)
+    report = evaluate(args.image, args.asset_name, args.brief, args.model, art_direction=args.art_direction)
     txt = json.dumps(report, indent=2)
     print(txt)
     if args.out:

@@ -75,17 +75,18 @@ Drop your own legally obtained `.nes` or `.sms` ROMs into `sdcard/roms/` to play
 
 * [docs/phase0-spec.md](docs/phase0-spec.md) — Complete hardware pinout, shared-bus arbitration, memory/port maps, and 9-bit JPU/JAPU register specification.
 * [docs/cart-docks-spec.md](docs/cart-docks-spec.md) — Hardware specification for the modular NES (72-pin) and SMS (50-pin) USB-C Cartridge Reader Docks.
+* [docs/flashing-and-bringup.md](docs/flashing-and-bringup.md) — Day-1 hardware bring-up checklist, RP2350B `.uf2` & ESP32 Bluepad32 `.bin` flashing instructions, and 8BitDo pairing steps.
 * [hardware/build_jes_phase0_pcb.py](hardware/build_jes_phase0_pcb.py) — Programmatic KiCad 10 4-layer PCB generator & Specctra `.dsn`/`.ses` Freerouting pipeline (`136 × 86 mm`, 100% routed, 0 DRC shorts/clearances).
 * [hardware/cart_dock_nes/](hardware/cart_dock_nes/) & [hardware/cart_dock_sms/](hardware/cart_dock_sms/) — Modular USB-C Cartridge Reader Dock KiCad 10 boards, PCBWay Turnkey PCBA bundles, and 3D renders.
 * [hardware/fab/pcbway/](hardware/fab/pcbway/) — Ready-to-upload JES Phase 0 PCBWay Turnkey PCBA bundle (`gerbers.zip`, `bom.csv`, `centroid_pos.csv`).
 * [firmware/chipset/](firmware/chipset/) — Portable C11 chipset (`jes_chipset.c`, `cpu_65c02.c`, `cpu_z80.c`, `jes_bios_rom.h`) shared between the desktop simulator and `RP2350B` firmware.
 * [firmware/cart_dock/](firmware/cart_dock/) — Unified Pico SDK (`RP2350B`) + PIO firmware for both NES 72-pin and SMS 50-pin USB-C Cartridge Reader Docks (`JECD` CRC-16 protocol, NROM/MMC1/UxROM/CNROM/MMC3/AxROM/Sega/Codemasters auto-probe, battery-save `.sav` sync) + [tools/jes_cart_tool.py](tools/jes_cart_tool.py) Mac/Linux/Windows CLI dumper.
-* [firmware/rp2350_console/](firmware/rp2350_console/) & [firmware/esp32_coproc/](firmware/esp32_coproc/) — Rev 0.4 dual-core `RP2350B` console firmware (`MCP23S17` break-before-make dual-CPU arbiter, `HSTX` `640×480p60` HDMI, `J_ACC` Cart Bridge) and `ESP32-WROOM-32E` Bluepad32 + microSD SPI IPC co-processor firmware.
+* [firmware/rp2350_console/](firmware/rp2350_console/) & [firmware/esp32_coproc/](firmware/esp32_coproc/) — Rev 0.5 dual-core `RP2350B` console firmware (dual-PLL exact clocks, `APS6404L` QMI PSRAM, `MCP23S17` break-before-make dual-CPU arbiter, `HSTX` `640×480p60` HDMI + 48 kHz L-PCM audio Data Islands, shared OSD, `Pico-PIO-USB` `J_ACC` Host) and `ESP32-WROOM-32E` Bluepad32 (4× BT Classic/BLE) + microSD SPI2 slave co-processor firmware.
 * [enclosures/](enclosures/) — Parametric OpenSCAD `.scad` sources, ready-to-slice `.stl` shells (`bottom` + `top`), and 3D renders for the JES Console (twin DIP-40 showcase window) and both NES & SMS Cartridge Docks (integrated vertical cartridge alignment shrouds).
 * [roms/](roms/) — `65C02` Boot Menu BIOS, native `.jes` games, and symbolic Z80 assembler producing `.jez`, Dual-CPU `.jes`, and `.sms` cartridges.
 * [sim/jes_sim_sdl.c](sim/jes_sim_sdl.c) — SDL2 desktop console simulator (60 Hz video, 48 kHz adaptive-queue stereo audio, USB/BT gamepads).
 
-Run `make test` to execute all virtual-cartridge, `MCP23S17` bus-safety, and end-to-end `J_ACC` Cart Bridge verification tests.
+Run `make test` to execute all virtual-cartridge, `MCP23S17` bus-safety, HDMI audio, RP2350B↔ESP32 SPI IPC loopback, OSD, and 62/62 hardware IC/GPIO parity checks, and `make fw-all` to cross-compile all four target firmware images.
 
 ---
 

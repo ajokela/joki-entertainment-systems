@@ -19,55 +19,7 @@
 #include "../firmware/chipset/cpu_z80.h"
 #include "../firmware/chipset/jes_bios_rom.h"
 #include "../firmware/chipset/jes_chipset.h"
-
-/* Minimal 5x7 pixel OSD font for the RP2350B hardware Home-button overlay */
-static const uint8_t k_osd_font5x7[64][7] = {
-    [' ' - 32] = {0x00,0x00,0x00,0x00,0x00,0x00,0x00},
-    ['(' - 32] = {0x04,0x08,0x10,0x10,0x10,0x08,0x04},
-    [')' - 32] = {0x10,0x08,0x04,0x04,0x04,0x08,0x10},
-    ['+' - 32] = {0x00,0x04,0x04,0x1F,0x04,0x04,0x00},
-    ['-' - 32] = {0x00,0x00,0x00,0x1F,0x00,0x00,0x00},
-    ['.' - 32] = {0x00,0x00,0x00,0x00,0x00,0x0C,0x0C},
-    ['/' - 32] = {0x01,0x02,0x04,0x08,0x10,0x00,0x00},
-    ['0' - 32] = {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E},
-    ['1' - 32] = {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E},
-    ['2' - 32] = {0x0E,0x11,0x01,0x06,0x08,0x10,0x1F},
-    ['3' - 32] = {0x1F,0x02,0x04,0x06,0x01,0x11,0x0E},
-    ['4' - 32] = {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02},
-    ['5' - 32] = {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E},
-    ['6' - 32] = {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E},
-    ['7' - 32] = {0x1F,0x01,0x02,0x04,0x08,0x08,0x08},
-    ['8' - 32] = {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E},
-    ['9' - 32] = {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C},
-    [':' - 32] = {0x00,0x0C,0x0C,0x00,0x0C,0x0C,0x00},
-    ['>' - 32] = {0x10,0x08,0x04,0x02,0x04,0x08,0x10},
-    ['A' - 32] = {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11},
-    ['B' - 32] = {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E},
-    ['C' - 32] = {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E},
-    ['D' - 32] = {0x1C,0x12,0x11,0x11,0x11,0x12,0x1C},
-    ['E' - 32] = {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F},
-    ['F' - 32] = {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10},
-    ['G' - 32] = {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F},
-    ['H' - 32] = {0x11,0x11,0x11,0x1F,0x11,0x11,0x11},
-    ['I' - 32] = {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E},
-    ['J' - 32] = {0x07,0x02,0x02,0x02,0x12,0x12,0x0C},
-    ['K' - 32] = {0x11,0x12,0x14,0x18,0x14,0x12,0x11},
-    ['L' - 32] = {0x10,0x10,0x10,0x10,0x10,0x10,0x1F},
-    ['M' - 32] = {0x11,0x1B,0x15,0x15,0x11,0x11,0x11},
-    ['N' - 32] = {0x11,0x19,0x15,0x13,0x11,0x11,0x11},
-    ['O' - 32] = {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E},
-    ['P' - 32] = {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10},
-    ['Q' - 32] = {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D},
-    ['R' - 32] = {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11},
-    ['S' - 32] = {0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E},
-    ['T' - 32] = {0x1F,0x04,0x04,0x04,0x04,0x04,0x04},
-    ['U' - 32] = {0x11,0x11,0x11,0x11,0x11,0x11,0x0E},
-    ['V' - 32] = {0x11,0x11,0x11,0x11,0x11,0x0A,0x04},
-    ['W' - 32] = {0x11,0x11,0x11,0x15,0x15,0x1B,0x11},
-    ['X' - 32] = {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11},
-    ['Y' - 32] = {0x11,0x11,0x0A,0x04,0x04,0x04,0x04},
-    ['Z' - 32] = {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F},
-};
+#include "../firmware/chipset/jes_osd.h"
 
 typedef struct {
     jes_system_t sys;
@@ -84,9 +36,7 @@ typedef struct {
     bool         pending_launch;
     uint8_t      pending_rom_idx;
 
-    bool         osd_open;
-    int          osd_cursor;
-    bool         wide_4_3;
+    jes_osd_state_t osd;
     bool         audio_muted;
     SDL_AudioDeviceID aud_dev;
     uint8_t      reset_chord_frames;
@@ -109,6 +59,7 @@ static int cmp_rom_entries(const void *a, const void *b) {
 }
 
 static void save_active_wram(sim_app_t *app) {
+    if (app->sys.cpu_mode == JES_CPU_MODE_Z80_SBC) return;
     if (app->active_rom_idx < 0 || app->active_rom_idx >= app->sys.bios_rom_count) return;
     mkdir(app->saves_dir_path, 0755);
     char sav_path[600];
@@ -147,7 +98,8 @@ static void scan_sdcard_roms(sim_app_t *app) {
         const char *dot = strrchr(ent->d_name, '.');
         if (!dot) continue;
         if (strcasecmp(dot, ".jes") == 0 || strcasecmp(dot, ".jez") == 0 ||
-            strcasecmp(dot, ".nes") == 0 || strcasecmp(dot, ".sms") == 0) {
+            strcasecmp(dot, ".nes") == 0 || strcasecmp(dot, ".sms") == 0 ||
+            strcasecmp(dot, ".z80") == 0 || strcasecmp(dot, ".sbc") == 0) {
             snprintf(names[count], sizeof(names[count]), "%s", ent->d_name);
             count++;
         }
@@ -163,23 +115,30 @@ static void scan_sdcard_roms(sim_app_t *app) {
         FILE *f = fopen(full, "rb");
         if (!f) continue;
         uint8_t hdr[16] = {0};
+        fseek(f, 0, SEEK_END);
+        long fsize = ftell(f);
+        fseek(f, 0, SEEK_SET);
         size_t n = fread(hdr, 1, 16, f);
         fclose(f);
-        if (n < 16) continue;
+        if (n < 16 || fsize < 16) continue;
 
         const char *dot = strrchr(names[i], '.');
+        bool is_sbc_ext = (dot && (strcasecmp(dot, ".z80") == 0 || strcasecmp(dot, ".sbc") == 0));
         bool is_sms_ext = (dot && strcasecmp(dot, ".sms") == 0);
         bool is_jes = (memcmp(hdr, "JES\x1A", 4) == 0);
         bool is_jez = (memcmp(hdr, "JEZ\x1A", 4) == 0);
         bool is_nes = (memcmp(hdr, "NES\x1A", 4) == 0);
-        if (!is_jes && !is_jez && !is_nes && !is_sms_ext) continue;
+        if (is_sbc_ext && fsize > 65536) continue;
+        if (!is_sbc_ext && !is_jes && !is_jez && !is_nes && !is_sms_ext) continue;
 
         uint8_t idx = app->sys.bios_rom_count++;
         snprintf(app->rom_full_paths[idx], sizeof(app->rom_full_paths[idx]), "%s", full);
 
         jes_dir_entry_t *de = &app->sys.rom_dir[idx];
         memset(de, 0, sizeof(*de));
-        if (is_sms_ext) {
+        if (is_sbc_ext) {
+            de->flags = JES_DIR_Z80_SBC;
+        } else if (is_sms_ext) {
             de->flags = JES_DIR_SMS;
         } else if (is_jez) {
             de->flags = JES_DIR_NATIVE | JES_DIR_Z80_SOLO;
@@ -189,9 +148,10 @@ static void scan_sdcard_roms(sim_app_t *app) {
             de->flags = 0x00u;
         }
         bool native = (is_jes || is_jez);
-        de->mapper_id = (native || is_sms_ext) ? 0 : (uint8_t)((hdr[7] & 0xF0u) | (hdr[6] >> 4));
-        de->prg_banks8k = is_sms_ext ? 4u : (native ? hdr[5] : (uint8_t)(hdr[4] * 2u));
-        de->chr_banks8k = is_sms_ext ? 0u : (native ? hdr[6] : hdr[5]);
+        de->mapper_id = (native || is_sms_ext || is_sbc_ext) ? 0 : (uint8_t)((hdr[7] & 0xF0u) | (hdr[6] >> 4));
+        de->prg_banks8k = is_sbc_ext ? (uint8_t)((fsize + 8191) / 8192)
+                        : is_sms_ext ? 4u : (native ? hdr[5] : (uint8_t)(hdr[4] * 2u));
+        de->chr_banks8k = (is_sms_ext || is_sbc_ext) ? 0u : (native ? hdr[6] : hdr[5]);
 
         /* Strip file extension for clean TV menu title */
         snprintf(de->title, sizeof(de->title), "%s", names[i]);
@@ -237,9 +197,12 @@ static bool boot_rom_file(sim_app_t *app, const char *path, int dir_idx) {
     fclose(f);
 
     const char *ext = strrchr(path, '.');
-    bool ok = (ext && strcasecmp(ext, ".sms") == 0)
-        ? jes_load_sms_rom(&app->sys, buf, rd)
-        : jes_load_rom_image(&app->sys, buf, rd);
+    bool is_sbc = (ext && (strcasecmp(ext, ".z80") == 0 || strcasecmp(ext, ".sbc") == 0));
+    bool ok = is_sbc
+        ? jes_load_z80_sbc_rom(&app->sys, buf, rd)
+        : (ext && strcasecmp(ext, ".sms") == 0)
+            ? jes_load_sms_rom(&app->sys, buf, rd)
+            : jes_load_rom_image(&app->sys, buf, rd);
     free(buf);
     if (!ok) {
         fprintf(stderr, "Unsupported or corrupt ROM format: %s\n", path);
@@ -248,13 +211,18 @@ static bool boot_rom_file(sim_app_t *app, const char *path, int dir_idx) {
 
     app->active_rom_idx = dir_idx;
     clear_and_prime_audio(app);
-    memset(app->sys.wram, 0, sizeof(app->sys.wram));
-    load_active_wram(app);
+    if (app->sys.cpu_mode != JES_CPU_MODE_Z80_SBC) {
+        memset(app->sys.wram, 0, sizeof(app->sys.wram));
+        load_active_wram(app);
+    }
     cpu_65c02_reset(&app->cpu, &app->sys);
     cpu_z80_reset(&app->z80);
     const char *mode_str = "65C02 1.79 MHz NES";
     const char *sys_tag  = app->sys.is_jes_rom ? "JES 9-BIT" : "NES 8-BIT";
-    if (app->sys.cpu_mode == JES_CPU_MODE_SMS) {
+    if (app->sys.cpu_mode == JES_CPU_MODE_Z80_SBC) {
+        sys_tag  = "Z80 SBC";
+        mode_str = "Z84C00 Z80 4.00 MHz RetroShield Computer";
+    } else if (app->sys.cpu_mode == JES_CPU_MODE_SMS) {
         sys_tag  = "SEGA SMS";
         mode_str = "Z84C00 Z80 3.58 MHz Master System";
     } else if (app->sys.cpu_mode == JES_CPU_MODE_Z80_SOLO) {
@@ -281,7 +249,12 @@ static void step_one_frame(sim_app_t *app, uint32_t *framebuf_256x240, int16_t *
     const uint32_t tstates_z80_per_line = (app->sys.cpu_mode == JES_CPU_MODE_SMS) ? 228u : 254u;
 
     for (uint16_t y = 0; y < 262; y++) {
-        if (app->sys.cpu_mode == JES_CPU_MODE_SMS) {
+        if (app->sys.cpu_mode == JES_CPU_MODE_Z80_SBC) {
+            uint32_t z_acc = 0;
+            while (z_acc < tstates_z80_per_line) {
+                z_acc += cpu_z80_step(&app->z80, &app->sys);
+            }
+        } else if (app->sys.cpu_mode == JES_CPU_MODE_SMS) {
             uint32_t z_acc = 0;
             while (z_acc < tstates_z80_per_line) {
                 z_acc += cpu_z80_step(&app->z80, &app->sys);
@@ -334,85 +307,10 @@ static void step_one_frame(sim_app_t *app, uint32_t *framebuf_256x240, int16_t *
     }
 }
 
-/* --- Hardware Home-Button OSD Overlay Renderer --- */
-static void osd_draw_text(uint32_t *fb, int x, int y, const char *s, uint32_t color) {
-    for (; *s; s++, x += 6) {
-        char c = *s;
-        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
-        if (c < 32 || c >= 96) continue;
-        const uint8_t *glyph = k_osd_font5x7[c - 32];
-        for (int r = 0; r < 7; r++) {
-            int py = y + r;
-            if (py < 0 || py >= JES_SCREEN_H) continue;
-            uint8_t bits = glyph[r];
-            for (int col = 0; col < 5; col++) {
-                int px = x + col;
-                if (px >= 0 && px < JES_SCREEN_W && (bits & (0x10u >> col))) {
-                    fb[py * JES_SCREEN_W + px] = color;
-                }
-            }
-        }
-    }
-}
-
-static void render_osd_overlay(const sim_app_t *app, uint32_t *fb) {
-    /* Clean full-screen System/BIOS Menu canvas so it never draws over underlying menu/game text */
-    for (int y = 0; y < JES_SCREEN_H; y++) {
-        uint32_t bg = (y < 28 || y >= 216) ? 0xFF0B152Cu : 0xFF060B18u;
-        for (int x = 0; x < JES_SCREEN_W; x++) {
-            fb[y * JES_SCREEN_W + x] = bg;
-        }
-    }
-    for (int x = 0; x < JES_SCREEN_W; x++) {
-        fb[28 * JES_SCREEN_W + x]  = 0xFF38B8F8u;
-        fb[215 * JES_SCREEN_W + x] = 0xFF244C78u;
-    }
-
-    osd_draw_text(fb, 16, 10, "JES HARDWARE SYSTEM MENU", 0xFF48D8FFu);
-
-    bool turbo = app->sys.native_unlocked && ((app->sys.sys_ctrl & JES_SYS_TURBO_3M58) != 0);
-    const char *cpu_banner = turbo ? "CPU: W65C02S 3.58MHZ (HALTED)" : "CPU: W65C02S 1.79MHZ (HALTED)";
-    const char *vid_banner = (app->sys.native_unlocked && (app->sys.sys_ctrl & JES_SYS_JPU_EN))
-                           ? "VIDEO: 9-BIT RGB333 (512 COL)"
-                           : "VIDEO: 8-BIT NES 2C02 PPU";
-    if (app->sys.cpu_mode == JES_CPU_MODE_SMS) {
-        cpu_banner = "CPU: Z84C00 Z80 3.58MHZ (SMS)";
-        vid_banner = "VIDEO: SEGA 315-5124 VDP (64C)";
-    } else if (app->sys.cpu_mode == JES_CPU_MODE_Z80_SOLO) {
-        cpu_banner = "CPU: Z84C00 Z80 4.00MHZ (HALTED)";
-    } else if ((app->sys.z80_ctrl & JES_Z80_RUN) != 0) {
-        cpu_banner = "CPU: DUAL 65C02 + Z80 (HALTED)";
-    }
-    osd_draw_text(fb, 16, 38, cpu_banner, 0xFF98B4D0u);
-    osd_draw_text(fb, 16, 48, vid_banner, 0xFF98B4D0u);
-
-    const char *item1 = (app->active_rom_idx >= 0) ? "RETURN TO ROM SELECTOR" : "RESCAN MICROSD (/ROMS)";
-    const char *item4 = app->wide_4_3 ? "TV ASPECT: 4:3 CRT STRETCH" : "TV ASPECT: 1:1 PIXEL EXACT";
-
-    const char *items[6] = {
-        (app->active_rom_idx >= 0) ? "RESUME GAME" : "BACK TO ROM SELECTOR",
-        item1,
-        "SOFT RESET",
-        "SAVE WRAM (.SAV)",
-        item4,
-        "QUIT SIMULATOR"
-    };
-
-    for (int i = 0; i < 6; i++) {
-        bool sel = (app->osd_cursor == i);
-        int iy = 76 + i * 20;
-        if (sel) {
-            for (int ry = iy - 3; ry < iy + 10; ry++) {
-                for (int rx = 16; rx < 240; rx++) {
-                    fb[ry * JES_SCREEN_W + rx] = 0xFF14284Cu;
-                }
-            }
-            osd_draw_text(fb, 22, iy, ">", 0xFFFFB420u);
-        }
-        osd_draw_text(fb, 34, iy, items[i], sel ? 0xFFFFE860u : 0xFFE0E8F0u);
-    }
-
-    osd_draw_text(fb, 16, 224, "UP/DN:SELECT  ENTER:OK  ESC:EXIT", 0xFF48D8FFu);
+/* --- Shared Hardware Home-Button OSD Overlay --- */
+static void render_osd_overlay(sim_app_t *app, uint32_t *fb) {
+    app->osd.active_rom_idx = app->active_rom_idx;
+    jes_osd_render_argb(&app->osd, &app->sys, fb);
 }
 
 static void save_bmp_screenshot(const char *path, const uint32_t *fb) {
@@ -430,6 +328,7 @@ int main(int argc, char **argv) {
     uint8_t *prg_arena = (uint8_t *)malloc(JES_MAX_PRG_SIZE);
     uint8_t *chr_arena = (uint8_t *)malloc(JES_MAX_CHR_SIZE);
     jes_init(&app->sys, prg_arena, chr_arena);
+    jes_osd_init(&app->osd, false);
     app->sys.launch_cb = on_bios_launch_request;
     app->sys.launch_user_data = app;
 
@@ -438,6 +337,7 @@ int main(int argc, char **argv) {
 
     const char *direct_rom = NULL;
     const char *dump_bmp = NULL;
+    const char *type_str = NULL;
     int headless_frames = 0;
 
     for (int i = 1; i < argc; i++) {
@@ -449,6 +349,13 @@ int main(int argc, char **argv) {
             headless_frames = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--dump-bmp") == 0 && i + 1 < argc) {
             dump_bmp = argv[++i];
+        } else if (strcmp(argv[i], "--type") == 0 && i + 1 < argc) {
+            type_str = argv[++i];
+        } else if (strcmp(argv[i], "--theme") == 0 && i + 1 < argc) {
+            const char *th = argv[++i];
+            if (strcasecmp(th, "green") == 0)      app->sys.sbc_term_theme = JES_TERM_THEME_GREEN;
+            else if (strcasecmp(th, "navy") == 0)  app->sys.sbc_term_theme = JES_TERM_THEME_NAVY;
+            else                                   app->sys.sbc_term_theme = JES_TERM_THEME_AMBER;
         }
     }
 
@@ -466,7 +373,31 @@ int main(int argc, char **argv) {
     if (headless_frames > 0) {
         SDL_Init(0);
         app->sys.pad_buttons[0] = JES_BTN_CONNECTED;
+        app->sys.kbd_connected = true;
+
+        /* Unescape \r, \n, \b, \t in --type script */
+        uint8_t type_buf[512];
+        size_t  type_len = 0u, type_pos = 0u;
+        if (type_str) {
+            for (const char *p = type_str; *p && type_len < sizeof(type_buf); p++) {
+                if (*p == '\\' && p[1]) {
+                    p++;
+                    if (*p == 'r')      type_buf[type_len++] = '\r';
+                    else if (*p == 'n') type_buf[type_len++] = '\n';
+                    else if (*p == 'b') type_buf[type_len++] = '\b';
+                    else if (*p == 't') type_buf[type_len++] = '\t';
+                    else                type_buf[type_len++] = (uint8_t)*p;
+                } else {
+                    type_buf[type_len++] = (uint8_t)*p;
+                }
+            }
+        }
+
         for (int f = 0; f < headless_frames; f++) {
+            /* Drip typed characters smoothly starting after 8-frame boot banner */
+            if (f >= 8 && type_pos < type_len && (f & 1) == 0) {
+                (void)jes_keyboard_push_ascii(&app->sys, type_buf[type_pos++]);
+            }
             step_one_frame(app, framebuf, audiobuf, JES_AUDIO_RATE / 60);
         }
         if (dump_bmp) {
@@ -517,11 +448,15 @@ int main(int argc, char **argv) {
         }
     }
 
+    app->sys.kbd_connected = true;
+    SDL_StartTextInput();
+
     app->running = true;
     uint64_t perf_freq = SDL_GetPerformanceFrequency();
     uint64_t next_tick = SDL_GetPerformanceCounter();
 
     while (app->running) {
+        bool sbc_typing = (app->sys.cpu_mode == JES_CPU_MODE_Z80_SBC) && !app->osd.open;
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) {
@@ -533,71 +468,106 @@ int main(int argc, char **argv) {
                         break;
                     }
                 }
-            } else if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
+            } else if (ev.type == SDL_TEXTINPUT && sbc_typing) {
+                for (const char *p = ev.text.text; *p; p++) {
+                    uint8_t ch = (uint8_t)*p;
+                    if (ch >= 0x20u && ch <= 0x7Eu) {
+                        (void)jes_keyboard_push_ascii(&app->sys, ch);
+                    }
+                }
+            } else if (ev.type == SDL_KEYDOWN) {
                 SDL_Keycode k = ev.key.keysym.sym;
-                if (k == SDLK_r && (ev.key.keysym.mod & (KMOD_GUI | KMOD_CTRL))) {
-                    /* Instant keyboard shortcut: Cmd+R / Ctrl+R hard-resets straight to Boot BIOS Menu */
-                    app->osd_open = false;
+                SDL_Keymod km = (SDL_Keymod)ev.key.keysym.mod;
+                if (!ev.key.repeat && k == SDLK_r && (km & KMOD_GUI)) {
+                    /* Instant keyboard shortcut: Cmd+R hard-resets straight to Boot BIOS Menu */
+                    app->osd.open = false;
                     if (aud) SDL_ClearQueuedAudio(aud);
                     boot_to_bios_menu(app);
                     printf("Hard reset -> JES Boot Menu BIOS\n");
-                } else if (k == SDLK_F12) {
-                    app->osd_open = false;
+                } else if (!ev.key.repeat && k == SDLK_F12) {
+                    app->osd.open = false;
                     if (aud) SDL_ClearQueuedAudio(aud);
                     boot_to_bios_menu(app);
                     printf("Hard reset -> JES Boot Menu BIOS\n");
-                } else if (k == SDLK_m && !app->osd_open) {
+                } else if (!ev.key.repeat && k == SDLK_F9) {
+                    jes_sbc_term_cycle_theme(&app->sys);
+                } else if (!ev.key.repeat && k == SDLK_TAB) {
+                    app->osd.open = !app->osd.open;
+                    app->osd.cursor = 0;
+                    clear_and_prime_audio(app);
+                } else if (sbc_typing) {
+                    if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+                        (void)jes_keyboard_push_ascii(&app->sys, '\r');
+                    } else if (k == SDLK_BACKSPACE) {
+                        (void)jes_keyboard_push_ascii(&app->sys, '\b');
+                    } else if (k == SDLK_DELETE) {
+                        (void)jes_keyboard_push_ascii(&app->sys, 0x7Fu);
+                    } else if (k == SDLK_ESCAPE) {
+                        (void)jes_keyboard_push_ascii(&app->sys, 0x1Bu);
+                    } else if ((km & KMOD_CTRL) && k >= SDLK_a && k <= SDLK_z) {
+                        (void)jes_keyboard_push_ascii(&app->sys, (uint8_t)(1u + (k - SDLK_a)));
+                    }
+                } else if (!ev.key.repeat && k == SDLK_r && (km & KMOD_CTRL)) {
+                    app->osd.open = false;
+                    if (aud) SDL_ClearQueuedAudio(aud);
+                    boot_to_bios_menu(app);
+                    printf("Hard reset -> JES Boot Menu BIOS\n");
+                } else if (!ev.key.repeat && k == SDLK_m && !app->osd.open) {
                     app->audio_muted = !app->audio_muted;
                     clear_and_prime_audio(app);
                     printf("Audio %s\n", app->audio_muted ? "MUTED" : "UNMUTED");
-                } else if (k == SDLK_TAB || k == SDLK_ESCAPE) {
-                    app->osd_open = !app->osd_open;
-                    app->osd_cursor = 0;
+                } else if (!ev.key.repeat && k == SDLK_ESCAPE) {
+                    app->osd.open = !app->osd.open;
+                    app->osd.cursor = 0;
                     clear_and_prime_audio(app);
-                } else if (app->osd_open) {
-                    if (k == SDLK_UP)   app->osd_cursor = (app->osd_cursor + 5) % 6;
-                    if (k == SDLK_DOWN) app->osd_cursor = (app->osd_cursor + 1) % 6;
+                } else if (!ev.key.repeat && app->osd.open) {
+                    int n_items = jes_osd_item_count(&app->osd);
+                    if (k == SDLK_UP)   app->osd.cursor = (app->osd.cursor + n_items - 1) % n_items;
+                    if (k == SDLK_DOWN) app->osd.cursor = (app->osd.cursor + 1) % n_items;
                     if (k == SDLK_RETURN || k == SDLK_z || k == SDLK_SPACE) {
-                        if (app->osd_cursor == 0) {
-                            app->osd_open = false;
-                        } else if (app->osd_cursor == 1) {
+                        jes_osd_action_t act = jes_osd_select_current(&app->osd);
+                        if (act == JES_OSD_ACT_RESUME) {
+                            app->osd.open = false;
+                        } else if (act == JES_OSD_ACT_RETURN_OR_RESCAN) {
                             boot_to_bios_menu(app);
-                            app->osd_open = false;
-                        } else if (app->osd_cursor == 2) {
+                            app->osd.open = false;
+                        } else if (act == JES_OSD_ACT_SOFT_RESET) {
                             jes_reset(&app->sys, false);
                             cpu_65c02_reset(&app->cpu, &app->sys);
                             cpu_z80_reset(&app->z80);
-                            app->osd_open = false;
-                        } else if (app->osd_cursor == 3) {
+                            app->osd.open = false;
+                        } else if (act == JES_OSD_ACT_SAVE_WRAM) {
                             save_active_wram(app);
-                            app->osd_open = false;
-                        } else if (app->osd_cursor == 4) {
-                            app->wide_4_3 = !app->wide_4_3;
-                            SDL_RenderSetLogicalSize(ren, app->wide_4_3 ? 320 : JES_SCREEN_W, JES_SCREEN_H);
-                        } else if (app->osd_cursor == 5) {
+                            app->osd.open = false;
+                        } else if (act == JES_OSD_ACT_TOGGLE_ASPECT) {
+                            app->osd.wide_4_3 = !app->osd.wide_4_3;
+                            SDL_RenderSetLogicalSize(ren, app->osd.wide_4_3 ? 320 : JES_SCREEN_W, JES_SCREEN_H);
+                        } else if (act == JES_OSD_ACT_BT_PAIR_OR_QUIT) {
                             app->running = false;
                         }
                     }
                 }
             } else if (ev.type == SDL_CONTROLLERBUTTONDOWN) {
                 if (ev.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE) {
-                    app->osd_open = !app->osd_open;
-                    app->osd_cursor = 0;
-                } else if (app->osd_open) {
+                    app->osd.open = !app->osd.open;
+                    app->osd.cursor = 0;
+                } else if (app->osd.open) {
+                    int n_items = jes_osd_item_count(&app->osd);
                     if (ev.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_UP)
-                        app->osd_cursor = (app->osd_cursor + 5) % 6;
+                        app->osd.cursor = (app->osd.cursor + n_items - 1) % n_items;
                     if (ev.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
-                        app->osd_cursor = (app->osd_cursor + 1) % 6;
+                        app->osd.cursor = (app->osd.cursor + 1) % n_items;
                     if (ev.cbutton.button == SDL_CONTROLLER_BUTTON_A) {
-                        if (app->osd_cursor == 0) app->osd_open = false;
-                        else if (app->osd_cursor == 1) { boot_to_bios_menu(app); app->osd_open = false; }
-                        else if (app->osd_cursor == 2) { jes_reset(&app->sys, false); cpu_65c02_reset(&app->cpu, &app->sys); cpu_z80_reset(&app->z80); app->osd_open = false; }
-                        else if (app->osd_cursor == 3) { save_active_wram(app); app->osd_open = false; }
-                        else if (app->osd_cursor == 4) {
-                            app->wide_4_3 = !app->wide_4_3;
-                            SDL_RenderSetLogicalSize(ren, app->wide_4_3 ? 320 : JES_SCREEN_W, JES_SCREEN_H);
+                        jes_osd_action_t act = jes_osd_select_current(&app->osd);
+                        if (act == JES_OSD_ACT_RESUME) app->osd.open = false;
+                        else if (act == JES_OSD_ACT_RETURN_OR_RESCAN) { boot_to_bios_menu(app); app->osd.open = false; }
+                        else if (act == JES_OSD_ACT_SOFT_RESET) { jes_reset(&app->sys, false); cpu_65c02_reset(&app->cpu, &app->sys); cpu_z80_reset(&app->z80); app->osd.open = false; }
+                        else if (act == JES_OSD_ACT_SAVE_WRAM) { save_active_wram(app); app->osd.open = false; }
+                        else if (act == JES_OSD_ACT_TOGGLE_ASPECT) {
+                            app->osd.wide_4_3 = !app->osd.wide_4_3;
+                            SDL_RenderSetLogicalSize(ren, app->osd.wide_4_3 ? 320 : JES_SCREEN_W, JES_SCREEN_H);
                         }
-                        else if (app->osd_cursor == 5) app->running = false;
+                        else if (act == JES_OSD_ACT_BT_PAIR_OR_QUIT) app->running = false;
                     }
                 }
             }
@@ -606,18 +576,20 @@ int main(int argc, char **argv) {
         /* Aggregate Keyboard + Bluetooth/USB GameControllers -> JES PAD0..PAD3 */
         const uint8_t *ks = SDL_GetKeyboardState(NULL);
         uint16_t kmask = JES_BTN_CONNECTED;
-        if (ks[SDL_SCANCODE_Z] || ks[SDL_SCANCODE_RETURN])      kmask |= JES_BTN_A;
-        if (ks[SDL_SCANCODE_X] || ks[SDL_SCANCODE_RSHIFT])      kmask |= JES_BTN_B;
-        if (ks[SDL_SCANCODE_BACKSPACE])                         kmask |= JES_BTN_SELECT;
-        if (ks[SDL_SCANCODE_SPACE])                             kmask |= JES_BTN_START;
-        if (ks[SDL_SCANCODE_UP])                                kmask |= JES_BTN_UP;
-        if (ks[SDL_SCANCODE_DOWN])                              kmask |= JES_BTN_DOWN;
-        if (ks[SDL_SCANCODE_LEFT])                              kmask |= JES_BTN_LEFT;
-        if (ks[SDL_SCANCODE_RIGHT])                             kmask |= JES_BTN_RIGHT;
-        if (ks[SDL_SCANCODE_A])                                 kmask |= JES_BTN_X;
-        if (ks[SDL_SCANCODE_S])                                 kmask |= JES_BTN_Y;
-        if (ks[SDL_SCANCODE_Q])                                 kmask |= JES_BTN_L1;
-        if (ks[SDL_SCANCODE_W])                                 kmask |= JES_BTN_R1;
+        if (!sbc_typing) {
+            if (ks[SDL_SCANCODE_Z] || ks[SDL_SCANCODE_RETURN])      kmask |= JES_BTN_A;
+            if (ks[SDL_SCANCODE_X] || ks[SDL_SCANCODE_RSHIFT])      kmask |= JES_BTN_B;
+            if (ks[SDL_SCANCODE_BACKSPACE])                         kmask |= JES_BTN_SELECT;
+            if (ks[SDL_SCANCODE_SPACE])                             kmask |= JES_BTN_START;
+            if (ks[SDL_SCANCODE_UP])                                kmask |= JES_BTN_UP;
+            if (ks[SDL_SCANCODE_DOWN])                              kmask |= JES_BTN_DOWN;
+            if (ks[SDL_SCANCODE_LEFT])                              kmask |= JES_BTN_LEFT;
+            if (ks[SDL_SCANCODE_RIGHT])                             kmask |= JES_BTN_RIGHT;
+            if (ks[SDL_SCANCODE_A])                                 kmask |= JES_BTN_X;
+            if (ks[SDL_SCANCODE_S])                                 kmask |= JES_BTN_Y;
+            if (ks[SDL_SCANCODE_Q])                                 kmask |= JES_BTN_L1;
+            if (ks[SDL_SCANCODE_W])                                 kmask |= JES_BTN_R1;
+        }
 
         for (int p = 0; p < 4; p++) {
             uint16_t m = (p == 0) ? kmask : 0;
@@ -657,14 +629,14 @@ int main(int argc, char **argv) {
         const uint16_t sel_start = JES_BTN_SELECT | JES_BTN_START;
         if (app->active_rom_idx >= 0 && ((p0 & abss) == abss)) {
             app->reset_chord_frames = 0;
-            app->osd_open = false;
+            app->osd.open = false;
             if (aud) SDL_ClearQueuedAudio(aud);
             boot_to_bios_menu(app);
             printf("Controller chord (A+B+Select+Start) -> Hard Reset to BIOS Menu\n");
         } else if (app->active_rom_idx >= 0 && ((p0 & sel_start) == sel_start)) {
             if (++app->reset_chord_frames >= 45) {
                 app->reset_chord_frames = 0;
-                app->osd_open = false;
+                app->osd.open = false;
                 if (aud) SDL_ClearQueuedAudio(aud);
                 boot_to_bios_menu(app);
                 printf("Controller hold (Select+Start) -> Hard Reset to BIOS Menu\n");
@@ -673,7 +645,7 @@ int main(int argc, char **argv) {
             app->reset_chord_frames = 0;
         }
 
-        if (!app->osd_open) {
+        if (!app->osd.open) {
             /* Adaptive CoreAudio queue pacing: keep queue steadily centered around ~2400 samples (50ms) */
             uint32_t queued_samples = aud ? (SDL_GetQueuedAudioSize(aud) / 4u) : 2400u;
             size_t render_n = JES_AUDIO_RATE / 60; /* 800 nominal */
@@ -690,7 +662,7 @@ int main(int argc, char **argv) {
 
         uint32_t display_fb[JES_SCREEN_W * JES_SCREEN_H];
         memcpy(display_fb, framebuf, sizeof(display_fb));
-        if (app->osd_open) {
+        if (app->osd.open) {
             render_osd_overlay(app, display_fb);
         }
 

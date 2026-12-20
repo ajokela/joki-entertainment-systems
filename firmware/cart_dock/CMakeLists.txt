@@ -1,10 +1,11 @@
 cmake_minimum_required(VERSION 3.13)
 
 # Build both RP2350B Cartridge Reader Dock firmwares (.uf2):
-#   PICO_SDK_PATH=/path/to/pico-sdk cmake -B build -DPICO_BOARD=pico2 -G Ninja
+#   PICO_SDK_PATH=/path/to/pico-sdk cmake -B build -G Ninja
 #   cmake --build build
 set(PICO_PLATFORM rp2350-arm-s)
-set(PICO_BOARD pico2 CACHE STRING "Board type")
+set(PICO_BOARD_HEADER_DIRS "${CMAKE_CURRENT_LIST_DIR}/../common/boards" CACHE STRING "Custom board headers")
+set(PICO_BOARD jes_dock_rp2350b CACHE STRING "Board type")
 
 include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
 

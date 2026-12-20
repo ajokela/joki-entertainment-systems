@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""
+JES-01 Native Z84C00 (.jez) Compiler & Asset Packer SDK.
+
+Compiles C99 + Z80 assembly (crt0_jez.s) via SDCC (-mz80), packs 4bpp 9-bit
+pixel-art tiles (512 BG + 512 Sprite tiles = 32 KB CHR preloaded into JPU VRAM
+$0000-$7FFF), and writes a verified JEZ\x1A cartridge file into sdcard/roms/.
+"""
+
+import os
+import subprocess
+import tempfile
+
+SDK_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT_DIR = os.path.dirname(os.path.dirname(SDK_DIR))
+
+FONT_8X8 = {
+    ' ': [0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00],
+    '!': [0x18,0x3C,0x3C,0x18,0x18,0x00,0x18,0x00],
+    '"': [0x66,0x66,0x24,0x00,0x00,0x00,0x00,0x00],
+    '#': [0x6C,0x6C,0xFE,0x6C,0xFE,0x6C,0x6C,0x00],
+    '$': [0x18,0x3E,0x60,0x3C,0x06,0x7C,0x18,0x00],
+    '%': [0x00,0xC6,0xCC,0x18,0x30,0x66,0xC6,0x00],
+    '&': [0x38,0x6C,0x38,0x76,0xDC,0xCC,0x76,0x00],
+    "'": [0x18,0x18,0x30,0x00,0x00,0x00,0x00,0x00],
+    '(': [0x0C,0x18,0x30,0x30,0x30,0x18,0x0C,0x00],
+    ')': [0x30,0x18,0x0C,0x0C,0x0C,0x18,0x30,0x00],
+    '*': [0x00,0x66,0x3C,0xFF,0x3C,0x66,0x00,0x00],
+    '+': [0x00,0x18,0x18,0x7E,0x18,0x18,0x00,0x00],
+    ',': [0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x30],
+    '-': [0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0x00],
+    '.': [0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x00],
+    '/': [0x06,0x0C,0x18,0x30,0x60,0xC0,0x80,0x00],
+    '0': [0x3C,0x66,0x6E,0x76,0x66,0x66,0x3C,0x00],
+    '1': [0x18,0x38,0x18,0x18,0x18,0x18,0x7E,0x00],
+    '2': [0x3C,0x66,0x06,0x1C,0x30,0x66,0x7E,0x00],
+    '3': [0x3C,0x66,0x06,0x1C,0x06,0x66,0x3C,0x00],
+    '4': [0x0E,0x1E,0x36,0x66,0x7F,0x06,0x0F,0x00],
+    '5': [0x7E,0x60,0x7C,0x06,0x06,0x66,0x3C,0x00],
+    '6': [0x1C,0x30,0x60,0x7C,0x66,0x66,0x3C,0x00],
+    '7': [0x7E,0x66,0x06,0x0C,0x18,0x18,0x18,0x00],
+    '8': [0x3C,0x66,0x66,0x3C,0x66,0x66,0x3C,0x00],
+    '9': [0x3C,0x66,0x66,0x3E,0x06,0x0C,0x38,0x00],
+    ':': [0x00,0x18,0x18,0x00,0x18,0x18,0x00,0x00],
+    ';': [0x00,0x18,0x18,0x00,0x18,0x18,0x30,0x00],
+    '<': [0x0C,0x18,0x30,0x60,0x30,0x18,0x0C,0x00],
+    '=': [0x00,0x00,0x7E,0x00,0x7E,0x00,0x00,0x00],
+    '>': [0x30,0x18,0x0C,0x06,0x0C,0x18,0x30,0x00],
+    '?': [0x3C,0x66,0x06,0x0C,0x18,0x00,0x18,0x00],
+    '@': [0x3C,0x66,0x6E,0x6A,0x6E,0x60,0x3C,0x00],
+    'A': [0x18,0x3C,0x66,0x66,0x7E,0x66,0x66,0x00],
+    'B': [0x7C,0x66,0x66,0x7C,0x66,0x66,0x7C,0x00],
+    'C': [0x3C,0x66,0x60,0x60,0x60,0x66,0x3C,0x00],
+    'D': [0x78,0x6C,0x66,0x66,0x66,0x6C,0x78,0x00],
+    'E': [0x7E,0x60,0x60,0x78,0x60,0x60,0x7E,0x00],
+    'F': [0x7E,0x60,0x60,0x78,0x60,0x60,0x60,0x00],
+    'G': [0x3C,0x66,0x60,0x6E,0x66,0x66,0x3E,0x00],
+    'H': [0x66,0x66,0x66,0x7E,0x66,0x66,0x66,0x00],
+    'I': [0x3C,0x18,0x18,0x18,0x18,0x18,0x3C,0x00],
+    'J': [0x1E,0x0C,0x0C,0x0C,0xCC,0xCC,0x78,0x00],
+    'K': [0x66,0x6C,0x78,0x70,0x78,0x6C,0x66,0x00],
+    'L': [0x60,0x60,0x60,0x60,0x60,0x60,0x7E,0x00],
+    'M': [0xC6,0xEE,0xFE,0xD6,0xC6,0xC6,0xC6,0x00],
+    'N': [0x66,0x76,0x7E,0x7E,0x6E,0x66,0x66,0x00],
+    'O': [0x3C,0x66,0x66,0x66,0x66,0x66,0x3C,0x00],
+    'P': [0x7C,0x66,0x66,0x7C,0x60,0x60,0x60,0x00],
+    'Q': [0x3C,0x66,0x66,0x66,0x6A,0x6C,0x36,0x00],
+    'R': [0x7C,0x66,0x66,0x7C,0x6C,0x66,0x66,0x00],
+    'S': [0x3C,0x66,0x60,0x3C,0x06,0x66,0x3C,0x00],
+    'T': [0x7E,0x18,0x18,0x18,0x18,0x18,0x18,0x00],
+    'U': [0x66,0x66,0x66,0x66,0x66,0x66,0x3C,0x00],
+    'V': [0x66,0x66,0x66,0x66,0x66,0x3C,0x18,0x00],
+    'W': [0xC6,0xC6,0xC6,0xD6,0xFE,0xEE,0xC6,0x00],
+    'X': [0x66,0x66,0x3C,0x18,0x3C,0x66,0x66,0x00],
+    'Y': [0x66,0x66,0x66,0x3C,0x18,0x18,0x18,0x00],
+    'Z': [0x7E,0x06,0x0C,0x18,0x30,0x60,0x7E,0x00],
+    '[': [0x3C,0x30,0x30,0x30,0x30,0x30,0x3C,0x00],
+    '\\':[0xC0,0x60,0x30,0x18,0x0C,0x06,0x02,0x00],
+    ']': [0x3C,0x0C,0x0C,0x0C,0x0C,0x0C,0x3C,0x00],
+    '^': [0x10,0x38,0x6C,0xC6,0x00,0x00,0x00,0x00],
+    '_': [0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF],
+}
+
+
+def pack_tile_8x8(rows) -> bytes:
+    """Pack 8 rows of 8 hex/'.' pixels into a 32-byte 4bpp JPU tile."""
+    assert len(rows) == 8, f"Expected 8 rows, got {len(rows)}"
+    out = bytearray(32)
+    for y, row in enumerate(rows):
+        assert len(row) == 8, f"Row {y} expected 8 chars, got {len(row)}: {row!r}"
+        for x, ch in enumerate(row):
+            c = 0 if ch in ('.', ' ') else int(ch, 16)
+            bidx = y * 4 + (x >> 1)
+            if (x & 1) == 0:
+                out[bidx] |= (c << 4)
+            else:
+                out[bidx] |= c
+    return bytes(out)
+
+
+def put_tile(chr_buf: bytearray, tile_idx: int, tile_32b: bytes):
+    off = tile_idx * 32
+    chr_buf[off:off + 32] = tile_32b
+
+
+def put_sprite_16x16(chr_buf: bytearray, base_tile: int, rows16):
+    """
+    Pack a 16x16 pixel grid into JPU 16x16 sprite tile layout:
+      TL = base_tile,      TR = base_tile + 1
+      BL = base_tile + 16, BR = base_tile + 17
+    (Matches jes_chipset.c stride +1 right, +16 down!)
+    """
+    assert len(rows16) == 16, f"Expected 16 rows, got {len(rows16)}"
+    for r in rows16:
+        assert len(r) == 16, f"Expected 16 cols, got {len(r)}: {r!r}"
+    tl = [rows16[y][0:8] for y in range(0, 8)]
+    tr = [rows16[y][8:16] for y in range(0, 8)]
+    bl = [rows16[y][0:8] for y in range(8, 16)]
+    br = [rows16[y][8:16] for y in range(8, 16)]
+    put_tile(chr_buf, base_tile + 0,  pack_tile_8x8(tl))
+    put_tile(chr_buf, base_tile + 1,  pack_tile_8x8(tr))
+    put_tile(chr_buf, base_tile + 16, pack_tile_8x8(bl))
+    put_tile(chr_buf, base_tile + 17, pack_tile_8x8(br))
+
+
+def install_arcade_font(chr_buf: bytearray, fg_hi: int = 15, fg_lo: int = 14, shadow: int = 1):
+    """Populate tiles 0..63 with a shaded 4bpp 8x8 arcade font for ASCII 32..95."""
+    for code in range(32, 96):
+        ch = chr(code)
+        rows = FONT_8X8.get(ch, FONT_8X8[' '])
+        out = bytearray(32)
+        for y in range(8):
+            r = rows[y]
+            r_prev = rows[y - 1] if y > 0 else 0
+            fg = fg_hi if y < 4 else fg_lo
+            for x in range(8):
+                bit = (r >> (7 - x)) & 1
+                sh = ((r_prev >> (7 - (x - 1))) & 1) if (not bit and x > 0 and y > 0) else 0
+                c = fg if bit else (shadow if sh else 0)
+                bidx = y * 4 + (x >> 1)
+                if (x & 1) == 0:
+                    out[bidx] |= (c << 4)
+                else:
+                    out[bidx] |= c
+        put_tile(chr_buf, code - 32, bytes(out))
+
+
+def format_palette_c_array(name: str, palettes_16) -> str:
+    """Format up to 16 x 16-entry $0RGB palettes as a 512-byte C uint8_t array."""
+    raw = bytearray(512)
+    for p_idx, pal in enumerate(palettes_16[:16]):
+        for c_idx, word in enumerate(pal[:16]):
+            off = (p_idx * 16 + c_idx) * 2
+            raw[off] = word & 0xFF
+            raw[off + 1] = (word >> 8) & 0x07
+    lines = [f"static const uint8_t {name}[512] = {{"]
+    for i in range(0, 512, 16):
+        chunk = ", ".join(f"0x{b:02X}" for b in raw[i:i + 16])
+        lines.append(f"    {chunk},")
+    lines.append("};")
+    return "\n".join(lines)
+
+
+def parse_ihx_to_bin(ihx_path: str, max_size: int = 32768) -> bytes:
+    """Parse Intel HEX produced by SDCC/sdldz80 into a flat ROM binary."""
+    buf = bytearray([0xFF] * max_size)
+    highest = 0
+    with open(ihx_path, "r", encoding="ascii") as f:
+        for line in f:
+            line = line.strip()
+            if not line.startswith(":"):
+                continue
+            byte_count = int(line[1:3], 16)
+            addr = int(line[3:7], 16)
+            rec_type = int(line[7:9], 16)
+            if rec_type == 0x00:
+                if addr + byte_count > max_size:
+                    raise RuntimeError(
+                        f"Z80 ROM overflow: record at ${addr:04X}+{byte_count} exceeds ${max_size:04X}"
+                    )
+                for i in range(byte_count):
+                    buf[addr + i] = int(line[9 + i * 2:11 + i * 2], 16)
+                highest = max(highest, addr + byte_count)
+            elif rec_type == 0x01:
+                break
+    return bytes(buf), highest
+
+
+def compile_and_pack_jez(
+    title: str,
+    c_sources: list[str],
+    chr_32k: bytes,
+    out_jez_path: str,
+    include_dirs: list[str] | None = None,
+    prg_size: int = 32768,
+):
+    """Compile C99 sources with SDCC -mz80 + crt0_jez.s and emit a JEZ\\x1A ROM."""
+    assert len(chr_32k) % 8192 == 0 and len(chr_32k) <= 32768
+    assert prg_size % 8192 == 0 and prg_size <= 49152
+
+    with tempfile.TemporaryDirectory(prefix="jes_z80_build_") as tmp:
+        crt_rel = os.path.join(tmp, "crt0_jez.rel")
+        subprocess.run(
+            ["sdasz80", "-o", crt_rel, os.path.join(SDK_DIR, "crt0_jez.s")],
+            check=True,
+        )
+
+        rels = [crt_rel]
+        inc_flags = [f"-I{SDK_DIR}"] + [f"-I{d}" for d in (include_dirs or [])]
+        for idx, c_src in enumerate(c_sources):
+            rel = os.path.join(tmp, f"mod_{idx}.rel")
+            subprocess.run(
+                [
+                    "sdcc", "-mz80", "--std-c99", "--opt-code-speed",
+                    "-c", *inc_flags,
+                    "-o", rel, c_src,
+                ],
+                check=True,
+            )
+            rels.append(rel)
+
+        ihx_path = os.path.join(tmp, "game.ihx")
+        subprocess.run(
+            [
+                "sdcc", "-mz80", "--no-std-crt0",
+                "--code-loc", "0x0120",
+                "--data-loc", "0xC200",
+                "-o", ihx_path,
+                *rels,
+            ],
+            check=True,
+        )
+
+        prg_bin, used_bytes = parse_ihx_to_bin(ihx_path, max_size=prg_size)
+
+    hdr = bytearray(16)
+    hdr[0:4] = b"JEZ\x1A"
+    hdr[4] = 0x01
+    hdr[5] = prg_size // 8192       # PRG 8 KB banks (e.g. 4 = 32 KB)
+    hdr[6] = len(chr_32k) // 8192   # CHR 8 KB banks (e.g. 4 = 32 KB -> VRAM $0000-$7FFF)
+    hdr[7] = 1                      # 1 x 8 KB WRAM
+    hdr[8] = 0x06                   # 4.00 MHz + 9-Bit JPU & JAPU
+    hdr[9] = 0
+
+    os.makedirs(os.path.dirname(out_jez_path), exist_ok=True)
+    with open(out_jez_path, "wb") as f:
+        f.write(hdr)
+        f.write(prg_bin)
+        f.write(chr_32k)
+
+    print(
+        f"  Built [JEZ Z80 4MHz] {title}: {os.path.basename(out_jez_path)} "
+        f"(PRG {used_bytes}/{prg_size} B, CHR {len(chr_32k)//1024} KB, Total {(16+len(prg_bin)+len(chr_32k))//1024} KB)"
+    )
