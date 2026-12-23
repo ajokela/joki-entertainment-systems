@@ -449,7 +449,7 @@ class JESBoardBuilder:
         u2_fp = self.place_fp(
             "U2", "RP2350B", "Package_DFN_QFN", "QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm",
             115.5, 76.0, -90.0,
-            mfg="Raspberry Pi", mpn="SC1632",
+            mfg="Raspberry Pi", mpn="SC1510-A4",
             desc="RP2350B Dual Cortex-M33 / Hazard3 150MHz+ 48-GPIO MCU QFN-80",
             ref_offset=(6.5, -5.8),
         )

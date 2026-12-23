@@ -101,7 +101,7 @@ VERIFIED_MPN_FOOTPRINT = {
     "NES-72PIN-2.50MM-VERT":    "NES_72Pin_Slot_P2.50mm_Vertical",
     "EBC25DCWN":                "SMS_50Pin_Slot_P2.54mm_Vertical",
     # Silicon ICs & Modules
-    "SC1632":                   "QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm",
+    "SC1510-A4":                "QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm",
     "ESP32-WROOM-32E-N8":       "ESP32-WROOM-32E",
     "W25Q128JVSIQ":             "SOIC-8_5.3x5.3mm_P1.27mm",
     "W25Q32JVSSIQ":             "SOIC-8_5.3x5.3mm_P1.27mm",

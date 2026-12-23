@@ -99,7 +99,7 @@ Item #,Designator,Quantity,Manufacturer,Mfg Part #,Description / Value,Package/F
 98,U13,1,Diodes Incorporated,AP2331SA-7,0.2A Current-Limited Reverse-Blocking HDMI 5V Switch SOT-23,SOT-23,Populate SMT (Top Side)
 99,U14,1,Texas Instruments,TPD4E05U06DQAR,4-Ch Ultra-Low-Cap 0.5pF Flow-Through HDMI TMDS ESD Array USON-10 (D2/D1),USON-10_2.5x1.0mm_P0.5mm,Populate SMT (Top Side)
 100,U15,1,Texas Instruments,TPD4E05U06DQAR,4-Ch Ultra-Low-Cap 0.5pF Flow-Through HDMI TMDS ESD Array USON-10 (D0/CK),USON-10_2.5x1.0mm_P0.5mm,Populate SMT (Top Side)
-101,U2,1,Raspberry Pi,SC1632,RP2350B Dual Cortex-M33 / Hazard3 150MHz+ 48-GPIO MCU QFN-80,QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm,Populate SMT (Top Side)
+101,U2,1,Raspberry Pi,SC1510-A4,RP2350B Dual Cortex-M33 / Hazard3 150MHz+ 48-GPIO MCU QFN-80,QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm,Populate SMT (Top Side)
 102,U3,1,Espressif Systems,ESP32-WROOM-32E-N8,ESP32-WROOM-32E Dual-Core BT Classic + BLE + Wi-Fi 8MB Module,ESP32-WROOM-32E,Populate SMT (Top Side)
 103,U4,1,Winbond,W25Q128JVSIQ,128Mbit (16MB) 3.3V Quad-SPI NOR Flash SOIC-8 208mil,SOIC-8_5.3x5.3mm_P1.27mm,Populate SMT (Top Side)
 104,U5,1,AP Memory,APS6404L-3SQR-SN,64Mbit (8MB) 3.3V Quad-SPI PSRAM 133MHz SOIC-8 150mil,SOIC-8_3.9x4.9mm_P1.27mm,Populate SMT (Top Side)
