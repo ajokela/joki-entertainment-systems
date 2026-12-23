@@ -1,5 +1,5 @@
 /*
- * JES Phase 0 Rev 0.5 — Hardware Bring-Up & IC Soundness Self-Test Suite
+ * JES-01 Rev 0.6 — Hardware Bring-Up & IC Soundness Self-Test Suite
  */
 
 #include "jes_selftest.h"
@@ -109,19 +109,30 @@ bool jes_selftest_run(jes_mcp23s17_t *mcp,
     jes_selftest_report_t r;
     memset(&r, 0, sizeof(r));
 
-    /* Stage 1: Verify U10 MCP23S17-E/SS SPI register readback & safe POR state */
+    /* Stage 1: Verify U10 MCP23S17-E/SS SPI register readback & safe POR state (Port A & Port B) */
     uint8_t iodira = mcp_read_reg_raw(mcp, MCP23S17_REG_IODIRA);
+    uint8_t iodirb = mcp_read_reg_raw(mcp, MCP23S17_REG_IODIRB);
     uint8_t gppua  = mcp_read_reg_raw(mcp, MCP23S17_REG_GPPUA);
-    r.mcp_spi_ok = (iodira == MCP_BIT_ACC_FAULT_N) && (gppua == MCP_BIT_ACC_FAULT_N);
+    r.mcp_spi_ok = (iodira == MCP_BIT_ACC_FAULT_N) &&
+                   (iodirb == MCP_IODIRB_DEFAULT) &&
+                   (gppua == MCP_BIT_ACC_FAULT_N);
 
-    /* Stage 2: Verify U11 AP2171WG-7 J_ACC 5V Host Power Switch (no overcurrent short) */
-    jes_mcp_set_acc_vbus(mcp, true);
-    if (mcp->delay_us) mcp->delay_us(5000u, mcp->ctx);
-    bool faulted = jes_mcp_poll_acc_fault(mcp);
+    /* Stage 2: Verify U11 AP2171WG-7 J_ACC 5V Host Switch health safely (Cold-Socket CC Rd aware!
+     * Never energize +5V_ACC unless a valid Rd sink is attached on CC1 or CC2!) */
+    bool cold_fault = jes_mcp_poll_acc_fault(mcp);
+    uint8_t gpiob = mcp_read_reg_raw(mcp, MCP23S17_REG_GPIOB);
+    bool sink_attached = ((gpiob & MCP_BITB_ACC_CC1_SENSE) == 0u) ||
+                         ((gpiob & MCP_BITB_ACC_CC2_SENSE) == 0u);
+    bool faulted = cold_fault;
+    if (!cold_fault && sink_attached) {
+        jes_mcp_set_acc_vbus(mcp, true);
+        if (mcp->delay_us) mcp->delay_us(5000u, mcp->ctx);
+        faulted = jes_mcp_poll_acc_fault(mcp);
+        jes_mcp_set_acc_vbus(mcp, false);
+    }
     r.ap2171_vbus_ok = !faulted;
-    jes_mcp_set_acc_vbus(mcp, false);
 
-    /* Stage 3: Verify U1A W65C02S6TPG-14 real silicon (Z80 parked Hi-Z!) */
+    /* Stage 3: Verify U1A W65C02S6TPG-14 real silicon (Z84C00 clocked into ~BUSACK=0 Hi-Z!) */
     jes_mcp_pulse_reset(mcp, 2000u);
     if (hal->on_cpu_reset) hal->on_cpu_reset(hal->ctx);
     jes_mcp_set_bus_owner(mcp, JES_BUS_OWNER_65C02);
@@ -135,9 +146,9 @@ bool jes_selftest_run(jes_mcp23s17_t *mcp,
     r.w65c02_observed_val = c65.target_val;
     r.cpu_65c02_ok = c65.wrote_target && (c65.target_val == 0x5Au);
 
-    /* Stage 4: Verify U1B Z84C00 CMOS Z80 at 3.3V (65C02 parked Hi-Z via BE=0!) */
+    /* Stage 4: Verify U1B Z84C00 CMOS Z80 at 3.3V via independent Z80_RESB (GPB0) & BE_6502=0! */
     jes_mcp_set_bus_owner(mcp, JES_BUS_OWNER_NONE);
-    jes_mcp_pulse_reset(mcp, 2000u);
+    jes_mcp_pulse_z80_reset(mcp, 2000u);
     if (hal->on_cpu_reset) hal->on_cpu_reset(hal->ctx);
     jes_mcp_set_bus_owner(mcp, JES_BUS_OWNER_Z80);
 
@@ -154,7 +165,7 @@ bool jes_selftest_run(jes_mcp23s17_t *mcp,
     r.cpu_z80_3v3_ok = cz80.wrote_mem && (cz80.mem_val == 0xC3u);
     r.z80_io_ok      = cz80.wrote_io && (cz80.io_val == 0xC3u);
 
-    /* Park both CPUs cleanly at end of self-test */
+    /* Park both CPUs cleanly (clocking Z84C00 into ~BUSACK=0 High-Z!) at end of self-test */
     jes_mcp_set_bus_owner(mcp, JES_BUS_OWNER_NONE);
 
     if (out_report) *out_report = r;

@@ -1,7 +1,7 @@
 /*
- * JES Phase 0 Rev 0.5 — RP2350B HSTX 640x480p60 CEA-861 HDMI Video + 48 kHz Audio Engine
+ * JES-01 Rev 0.6 — RP2350B HSTX 640x480p60 CEA-861 HDMI Video + 48 kHz Audio Engine
  *
- * Pin Mapping (Zero-via straight-line differential pairs on Rev 0.5 PCB):
+ * Pin Mapping (Zero-via straight-line differential pairs on Rev 0.6 PCB):
  *   GPIO12 = HSTX_CKN   GPIO13 = HSTX_CKP
  *   GPIO14 = HSTX_D0N   GPIO15 = HSTX_D0P
  *   GPIO16 = HSTX_D1N   GPIO17 = HSTX_D1P
@@ -12,17 +12,16 @@
  *   from clk_sys = 120 MHz / clk_usb = 48 MHz!) -> 252 Mbps/lane DDR = 25.200 MHz
  *   exact CEA-861 pixel clock for 640x480p60 and exact N=6144/CTS=25200 48 kHz audio.
  *
- * Framebuffer:
- *   256x240 RGB565 in RP2350B SRAM (120 KB), scaled on the fly per scanline:
- *   - 1:1 integer 2x (512x480 centered inside 640x480 with 64px black borders)
- *   - 4:3 CRT stretch (nearest 5/4 horizontal expansion -> full 640x480)
- *
- * HDMI 1.4b Data Islands:
- *   - VBlank lines 0, 1, 2: Audio Clock Regeneration (ACR), AVI InfoFrame, Audio InfoFrame
- *   - HSync period (96 clocks) on active & remaining VBlank lines: 1x 48 kHz L-PCM
- *     Audio Sample Packet (1..4 stereo frames per packet from lock-free ringbuffer)
- *   - Active lines include full 8-clock Video Preamble + 2-clock Video Guard Band!
+ * Zero-Gap Chained Ping-Pong DMA:
+ *   2 hardware-chained DMA channels (g_dma_ch[0] <-> g_dma_ch[1]) at NVIC priority 0x00
+ *   stream pre-built scanline command buffers continuously into the 8-word HSTX FIFO with
+ *   0-cycle inter-scanline gap while DMA_IRQ_0 (100% SRAM-resident, zero XIP Flash calls)
+ *   builds scanline N+2 in the idle buffer.
  */
+
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize("no-tree-loop-distribute-patterns")
+#endif
 
 #include "jes_board_rev04.h"
 #include "jes_chipset.h"
@@ -63,22 +62,28 @@
 /* 256x240 RGB565 framebuffer (120 KB in RP2350B SRAM) */
 static uint16_t g_fb_rgb565[JES_SCREEN_H][JES_SCREEN_W];
 static volatile bool     g_wide_4_3 = false;
-static volatile uint32_t g_scanline = 0;
-static volatile uint32_t g_frame_count = 0;
+static volatile uint32_t g_scanline = 0u;
+static volatile uint32_t g_frame_count = 0u;
+static volatile bool     g_dma_pong = false;
 
-/* Ping-pong HSTX command buffers (built in SRAM for zero-stall DMA) */
+/* Chained ping-pong HSTX command buffers (built in SRAM for zero-stall DMA) */
 /* Max words: 20 ctrl + 44 data island + 10 video preamble/gb + 1 cmd + 320 RGB565 pairs + 1 NOP < 410 */
 static uint32_t g_cmd_buf[2][420];
-static int g_dma_ch = -1;
+static int g_dma_ch[2] = { -1, -1 };
 
 /* Pre-encoded static Data Islands (sent once per VBlank with VSYNC=1, HSYNC=1) */
 static uint32_t g_di_acr[44];
 static uint32_t g_di_avi[44];
 static uint32_t g_di_aud_info[44];
+static const uint32_t *const __not_in_flash("jes_hdmi_lut") k_vblank_di[3] = {
+    g_di_acr,
+    g_di_avi,
+    g_di_aud_info,
+};
 
 /* Lock-free 48 kHz stereo audio ringbuffer */
 static jes_hdmi_audio_ring_t g_audio_ring;
-static uint32_t g_audio_sample_acc = 0; /* Fractional accumulator: 48000 / 31500 lines/s = 1.5238 samples/line */
+static uint32_t g_audio_sample_acc = 0u; /* Fractional accumulator: 48000 / 31500 lines/s = 32/21 samples/line */
 
 void jes_hstx_set_aspect_4_3(bool wide_4_3) {
     g_wide_4_3 = wide_4_3;
@@ -96,7 +101,7 @@ uint32_t jes_hstx_current_scanline(void) {
     return g_scanline;
 }
 
-void jes_hstx_submit_scanline(uint16_t nes_y, const uint32_t *argb_256) {
+void __not_in_flash_func(jes_hstx_submit_scanline)(uint16_t nes_y, const uint32_t *argb_256) {
     if (nes_y >= JES_SCREEN_H) return;
     uint16_t *dst = g_fb_rgb565[nes_y];
     for (uint32_t x = 0; x < JES_SCREEN_W; x++) {
@@ -112,7 +117,11 @@ uint32_t jes_hstx_push_audio(const int16_t *stereo_lr, uint32_t frames) {
     return jes_hdmi_audio_ring_push(&g_audio_ring, stereo_lr, frames);
 }
 
-/* Build one scanline's HSTX DMA command stream (either VBlank or Active Video + HDMI Audio) */
+uint32_t jes_hstx_audio_level(void) {
+    return jes_hdmi_audio_ring_level(&g_audio_ring);
+}
+
+/* Build one scanline's HSTX DMA command stream (100% SRAM-resident, zero Flash veneers) */
 static uint32_t __not_in_flash_func(build_hdmi_scanline)(uint32_t line, uint32_t *cmd) {
     uint32_t n = 0;
 
@@ -130,8 +139,12 @@ static uint32_t __not_in_flash_func(build_hdmi_scanline)(uint32_t line, uint32_t
     /* 2. H Sync (96 clocks, HSYNC=0): embed 1x Audio Sample Data Island when samples are due */
     /* 48000 Hz / 31500 Hz line rate = 32 / 21 samples per scanline */
     g_audio_sample_acc += 32u;
-    uint32_t want_samples = g_audio_sample_acc / 21u;
-    if (want_samples > 4u) want_samples = 4u;
+    uint32_t want_samples = 0u;
+    uint32_t acc_tmp = g_audio_sample_acc;
+    while (acc_tmp >= 21u && want_samples < 4u) {
+        acc_tmp -= 21u;
+        want_samples++;
+    }
 
     uint32_t avail = jes_hdmi_audio_ring_level(&g_audio_ring);
     bool emit_audio = (!in_vsync) && (want_samples > 0u) && (avail >= want_samples);
@@ -154,25 +167,27 @@ static uint32_t __not_in_flash_func(build_hdmi_scanline)(uint32_t line, uint32_t
     } else {
         if (want_samples > 0u && avail == 0u) {
             /* Keep accumulator bounded during silence/boot without bursting later */
-            g_audio_sample_acc %= 21u;
+            while (g_audio_sample_acc >= 21u) {
+                g_audio_sample_acc -= 21u;
+            }
         }
         cmd[n++] = HSTX_CMD_RAW_REPEAT | MODE_H_SYNC_WIDTH;
         cmd[n++] = sync_h0;
     }
 
     if (!in_active) {
-        /* 3a. VBlank line: emit ACR (line 0), AVI InfoFrame (line 1), Audio InfoFrame (line 2) */
-        const uint32_t *vblank_di = NULL;
-        if (line == 0u)      vblank_di = g_di_acr;
-        else if (line == 1u) vblank_di = g_di_avi;
-        else if (line == 2u) vblank_di = g_di_aud_info;
+        /* 3a. VBlank line: emit ACR (line 0), AVI InfoFrame (line 1), Audio InfoFrame (line 2)
+         *     Indexed directly from SRAM-resident k_vblank_di[] (zero XIP Flash CSWTCH rodata!) */
+        const uint32_t *vblank_di = (line < 3u) ? k_vblank_di[line] : NULL;
 
         if (vblank_di) {
             /* HBackPorch (48) + 16 ctrl + 44 Data Island + remaining active blanking (580) = 688 */
             cmd[n++] = HSTX_CMD_RAW_REPEAT | (MODE_H_BACK_PORCH + 16u);
             cmd[n++] = sync_h1;
             cmd[n++] = HSTX_CMD_RAW | 44u;
-            memcpy(&cmd[n], vblank_di, 44u * sizeof(uint32_t));
+            for (uint32_t i = 0; i < 44u; i++) {
+                cmd[n + i] = vblank_di[i];
+            }
             n += 44u;
             cmd[n++] = HSTX_CMD_RAW_REPEAT | (MODE_H_ACTIVE - 16u - 44u);
             cmd[n++] = sync_h1;
@@ -192,13 +207,13 @@ static uint32_t __not_in_flash_func(build_hdmi_scanline)(uint32_t line, uint32_t
 
         /* 640 active RGB565 pixels (320 x 32-bit words) */
         cmd[n++] = HSTX_CMD_TMDS | MODE_H_ACTIVE;
-        uint16_t *dst = (uint16_t *)&cmd[n];
         uint32_t active_y = line - (MODE_V_FRONT_PORCH + MODE_V_SYNC_WIDTH + MODE_V_BACK_PORCH);
         uint32_t nes_y = active_y >> 1; /* Integer 2x vertical line doubling */
         const uint16_t *src = g_fb_rgb565[nes_y];
 
         if (g_wide_4_3) {
             /* 256 -> 640 (exact 5:2 stretch: every 2 source pixels -> 5 output pixels) */
+            uint16_t *dst = (uint16_t *)&cmd[n];
             uint32_t dx = 0;
             for (uint32_t sx = 0; sx < JES_SCREEN_W; sx += 2u) {
                 uint16_t p0 = src[sx];
@@ -210,15 +225,20 @@ static uint32_t __not_in_flash_func(build_hdmi_scanline)(uint32_t line, uint32_t
                 dst[dx++] = p1;
             }
         } else {
-            /* 1:1 integer 2x: 64px left border + 512px centered + 64px right border */
-            memset(dst, 0, 64u * sizeof(uint16_t));
-            uint16_t *mid = dst + 64u;
-            for (uint32_t sx = 0; sx < JES_SCREEN_W; sx++) {
-                uint16_t p = src[sx];
-                mid[sx * 2u]      = p;
-                mid[sx * 2u + 1u] = p;
+            /* 1:1 integer 2x: 64px (32 words) left border + 512px (256 words) + 64px (32 words) right border */
+            uint32_t *dst32 = &cmd[n];
+            for (uint32_t i = 0; i < 32u; i++) {
+                dst32[i] = 0u;
             }
-            memset(dst + 64u + 512u, 0, 64u * sizeof(uint16_t));
+            uint32_t *mid32 = dst32 + 32u;
+            for (uint32_t sx = 0; sx < JES_SCREEN_W; sx++) {
+                uint32_t p = src[sx];
+                mid32[sx] = p | (p << 16);
+            }
+            uint32_t *right32 = mid32 + JES_SCREEN_W;
+            for (uint32_t i = 0; i < 32u; i++) {
+                right32[i] = 0u;
+            }
         }
         n += MODE_H_ACTIVE / 2u;
     }
@@ -228,13 +248,19 @@ static uint32_t __not_in_flash_func(build_hdmi_scanline)(uint32_t line, uint32_t
 }
 
 static void __isr __not_in_flash_func(hstx_dma_irq_handler)(void) {
-    dma_hw->ints0 = 1u << g_dma_ch;
+    /* Hardware CHAIN_TO has ALREADY launched the partner DMA channel with 0-cycle gap!
+     * Acknowledge the channel that just finished and pre-build scanline (N+2) into its buffer. */
+    uint32_t done_idx = g_dma_pong ? 1u : 0u;
+    uint ch = (uint)g_dma_ch[done_idx];
+    dma_hw->ints0 = 1u << ch;
+    g_dma_pong = !g_dma_pong;
+
     uint32_t line = g_scanline;
-    uint32_t *buf = g_cmd_buf[line & 1u];
+    uint32_t *buf = g_cmd_buf[done_idx];
     uint32_t words = build_hdmi_scanline(line, buf);
 
-    dma_channel_set_trans_count(g_dma_ch, words, false);
-    dma_channel_set_read_addr(g_dma_ch, buf, true);
+    dma_channel_hw_addr(ch)->read_addr = (uintptr_t)buf;
+    dma_channel_hw_addr(ch)->transfer_count = words;
 
     uint32_t next = line + 1u;
     if (next >= MODE_V_TOTAL) {
@@ -280,7 +306,7 @@ void jes_hstx_hdmi_init(void) {
         (2u << HSTX_CTRL_CSR_SHIFT_LSB) |
         HSTX_CTRL_CSR_EN_BITS;
 
-    /* Exact Rev 0.5 HSTX pin polarity map:
+    /* Exact Rev 0.6 HSTX pin polarity map:
      *   GPIO12=CKN, GPIO13=CKP, GPIO14=D0N, GPIO15=D0P, GPIO16=D1N, GPIO17=D1P, GPIO18=D2N, GPIO19=D2P */
     hstx_ctrl_hw->bit[0] = HSTX_CTRL_BIT0_CLK_BITS | HSTX_CTRL_BIT0_INV_BITS; /* GPIO12 CKN */
     hstx_ctrl_hw->bit[1] = HSTX_CTRL_BIT0_CLK_BITS;                            /* GPIO13 CKP */
@@ -297,16 +323,34 @@ void jes_hstx_hdmi_init(void) {
         gpio_set_function(pin, GPIO_FUNC_HSTX);
     }
 
+    /* Pre-fill BOTH ping-pong buffers (scanline 0 and scanline 1) BEFORE starting DMA! */
     uint32_t words0 = build_hdmi_scanline(0u, g_cmd_buf[0]);
-    g_scanline = 1u;
+    uint32_t words1 = build_hdmi_scanline(1u, g_cmd_buf[1]);
+    g_scanline = 2u;
+    g_dma_pong = false;
 
-    g_dma_ch = dma_claim_unused_channel(true);
-    dma_channel_config cfg = dma_channel_get_default_config(g_dma_ch);
-    channel_config_set_dreq(&cfg, DREQ_HSTX);
-    dma_channel_configure(g_dma_ch, &cfg, &hstx_fifo_hw->fifo,
+    /* Claim both HSTX DMA channels BEFORE jacc_pio_usb_init() runs on Core 1 */
+    g_dma_ch[0] = dma_claim_unused_channel(true);
+    g_dma_ch[1] = dma_claim_unused_channel(true);
+
+    dma_channel_config cfg0 = dma_channel_get_default_config((uint)g_dma_ch[0]);
+    channel_config_set_dreq(&cfg0, DREQ_HSTX);
+    channel_config_set_high_priority(&cfg0, true);
+    channel_config_set_chain_to(&cfg0, (uint)g_dma_ch[1]);
+    dma_channel_configure((uint)g_dma_ch[0], &cfg0, &hstx_fifo_hw->fifo,
                           g_cmd_buf[0], words0, false);
-    dma_channel_set_irq0_enabled(g_dma_ch, true);
+
+    dma_channel_config cfg1 = dma_channel_get_default_config((uint)g_dma_ch[1]);
+    channel_config_set_dreq(&cfg1, DREQ_HSTX);
+    channel_config_set_high_priority(&cfg1, true);
+    channel_config_set_chain_to(&cfg1, (uint)g_dma_ch[0]);
+    dma_channel_configure((uint)g_dma_ch[1], &cfg1, &hstx_fifo_hw->fifo,
+                          g_cmd_buf[1], words1, false);
+
+    dma_channel_set_irq0_enabled((uint)g_dma_ch[0], true);
+    dma_channel_set_irq0_enabled((uint)g_dma_ch[1], true);
     irq_set_exclusive_handler(DMA_IRQ_0, hstx_dma_irq_handler);
+    irq_set_priority(DMA_IRQ_0, 0x00u); /* Highest NVIC priority: preempts PIO-USB sof_timer! */
     irq_set_enabled(DMA_IRQ_0, true);
-    dma_channel_start(g_dma_ch);
+    dma_channel_start((uint)g_dma_ch[0]);
 }

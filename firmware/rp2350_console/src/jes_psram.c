@@ -51,17 +51,25 @@ static void __no_inline_not_in_flash_func(aps6404l_probe_and_configure)(
     (void)qmi_hw->direct_rx;
     qmi_hw->direct_csr &= ~QMI_DIRECT_CSR_ASSERT_CS1N_BITS;
     qmi_direct_wait_idle();
+    busy_wait_at_least_cycles(32u); /* >= 250 ns t_CPH between 0xF5 and 0x66 */
 
     /* 2. Reset Enable (0x66) + Reset (0x99) in 1-bit SPI mode */
     qmi_hw->direct_csr |= QMI_DIRECT_CSR_ASSERT_CS1N_BITS;
     (void)qmi_direct_xfer_byte(0x66u);
     qmi_hw->direct_csr &= ~QMI_DIRECT_CSR_ASSERT_CS1N_BITS;
     qmi_direct_wait_idle();
+    busy_wait_at_least_cycles(32u); /* >= 250 ns t_CPH between 0x66 and 0x99 */
 
     qmi_hw->direct_csr |= QMI_DIRECT_CSR_ASSERT_CS1N_BITS;
     (void)qmi_direct_xfer_byte(0x99u);
     qmi_hw->direct_csr &= ~QMI_DIRECT_CSR_ASSERT_CS1N_BITS;
     qmi_direct_wait_idle();
+
+    /* AP Memory APS6404L-3SQR-SN datasheet t_RST: wait >= 150 us (> 100 us reset recovery)
+     * before asserting CS1n for 0x9F Read ID! Use inline SRAM cycle loop (NEVER call Flash
+     * functions while QMI_DIRECT_CSR_EN_BITS is active!). */
+    uint32_t rst_wait_cycles = (clk_sys_hz / 6666u) + 64u;
+    busy_wait_at_least_cycles(rst_wait_cycles);
 
     /* 3. Read ID (0x9F + 3 dummy address bytes -> MFID, KGD) */
     qmi_hw->direct_csr |= QMI_DIRECT_CSR_ASSERT_CS1N_BITS;

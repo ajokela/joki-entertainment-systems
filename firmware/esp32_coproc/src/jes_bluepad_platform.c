@@ -243,6 +243,12 @@ static uni_error_t jes_bp_on_device_ready(uni_hid_device_t *d) {
         return UNI_ERROR_SUCCESS;
     }
 
+    /* Reject non-gamepad/non-keyboard HID devices (e.g. BT mice) so they never steal Player 1..4 slots */
+    if (!uni_hid_device_is_gamepad(d)) {
+        logi("JES BT ignoring non-gamepad/non-keyboard HID device\n");
+        return UNI_ERROR_INVALID_CONTROLLER;
+    }
+
     int8_t slot = -1;
 
     portENTER_CRITICAL(&g_pad_mux);

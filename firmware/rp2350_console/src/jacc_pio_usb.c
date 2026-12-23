@@ -51,7 +51,12 @@ void jacc_pio_usb_init(void) {
     pio_cfg.sm_tx      = 0;
     pio_cfg.sm_rx      = 1;
     pio_cfg.sm_eop     = 2;
-    pio_cfg.tx_ch      = (uint8_t)dma_claim_unused_channel(true);
+    /* Probe an unused DMA channel index (after HSTX claimed its 2 ping-pong channels), then
+     * unclaim immediately: Pico-PIO-USB's pio_usb_bus_init() calls dma_claim_mask(1 << tx_ch)
+     * inside tuh_init() and panics if the channel bit is already claimed! */
+    int free_dma_ch = dma_claim_unused_channel(true);
+    dma_channel_unclaim((uint)free_dma_ch);
+    pio_cfg.tx_ch      = (uint8_t)free_dma_ch;
 
     tuh_configure(BOARD_TUH_RHPORT, TUH_CFGID_RPI_PIO_USB_CONFIGURATION, &pio_cfg);
     tuh_init(BOARD_TUH_RHPORT);
@@ -129,7 +134,12 @@ void tuh_cdc_rx_cb(uint8_t idx) {
 void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance, uint8_t const *desc_report, uint16_t desc_len) {
     (void)desc_report;
     (void)desc_len;
-    if (tuh_hid_interface_protocol(dev_addr, instance) == HID_ITF_PROTOCOL_KEYBOARD) {
+    uint8_t proto = tuh_hid_interface_protocol(dev_addr, instance);
+    if (proto == HID_ITF_PROTOCOL_MOUSE) {
+        /* Ignore mouse sub-interfaces on combo wireless/wired keyboards so they never steal Player 1 */
+        return;
+    }
+    if (proto == HID_ITF_PROTOCOL_KEYBOARD) {
         g_kbd_mounted  = true;
         g_kbd_dev_addr = dev_addr;
         g_kbd_instance = instance;

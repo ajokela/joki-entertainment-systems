@@ -74,7 +74,7 @@ To guarantee 100% compatibility with **MMC2, MMC3 (scanline `CHR_A12` IRQ), MMC5
 
 ### 4.1 Board Envelope & Mechanical Slot
 - **Dimensions:** `110.0 × 66.0 mm`, 4-layer FR-4 (`1.6 mm`, `F.Cu / In1.Cu GND / In2.Cu +3V3 / B.Cu`), `3.0 mm` rounded corners, 4 × M3 corner mounting holes.
-- **Cartridge Slot (`J_SMS`, DNP / User Hand-Solder):** Vertical top-loading **50-pin `2.54 mm` (`0.100"`) pitch** (`2 × 25` pins, `5.08 mm` (`0.200"`) row spacing, `1.00 mm` PTH drill / `1.65 mm` pad, e.g., Sullins `EBC25DRMN` or `EBC25DRMD` — `86 mm` component-free keepout corridor accommodates both flush and flanged variants).
+- **Cartridge Slot (`J_SMS`, DNP / User Hand-Solder):** Vertical top-loading **50-pin `2.54 mm` (`0.100"`) pitch** (`2 × 25` pins, `5.08 mm` (`0.200"`) row spacing, `1.00 mm` PTH drill / `1.65 mm` pad — **Sullins `EBC25DCWN`**, `.610"` insulator height, `3.18 mm` dip-solder tail, `Ø 0.76 mm` min hole; `86 mm` component-free keepout corridor accommodates flush and flanged variants).
   - **Front Label Orientation (facing user / bottom edge):** Bottom row = Even pins `2` (right, `/WR`) → `50` (left, `/NMI`); Top row (cart back) = Odd pins `1` (right, `+5V_CART`) → `49` (left, `/MC-F`).
 
 ### 4.2 Direct 1-to-1 Zero-Latch Bus Architecture

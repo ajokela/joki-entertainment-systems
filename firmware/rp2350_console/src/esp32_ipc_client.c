@@ -3,7 +3,7 @@
 
 #define ESP_IPC_POLL_FRAME_LEN 32u
 #define ESP_IPC_MAX_XFER       (JES_IPC_HDR_LEN + JES_IPC_MAX_CHUNK + 4u)
-#define ESP_IPC_FETCH_RETRIES  40u
+#define ESP_IPC_FETCH_RETRIES  600u /* ~600 ms ceiling for FAT32 LFN scan & 32KB .sav wear-leveling */
 
 static uint8_t g_ipc_tx[ESP_IPC_MAX_XFER];
 static uint8_t g_ipc_rx[ESP_IPC_MAX_XFER];
@@ -189,6 +189,9 @@ bool esp_ipc_load_rom(esp_ipc_client_t *c,
         off += rlen;
     }
 
+    if (rom_flags & JES_DIR_TI85) {
+        return jes_load_ti85_rom(sys, stage_buf, rom_size);
+    }
     if (rom_flags & JES_DIR_Z80_SBC) {
         return jes_load_z80_sbc_rom(sys, stage_buf, rom_size);
     }
@@ -198,33 +201,46 @@ bool esp_ipc_load_rom(esp_ipc_client_t *c,
     return jes_load_rom_image(sys, stage_buf, rom_size);
 }
 
-bool esp_ipc_load_sav(esp_ipc_client_t *c, uint8_t rom_idx, uint8_t *wram_8k) {
-    for (uint32_t off = 0u; off < 8192u; off += 2048u) {
-        uint16_t want = 2048u;
+bool esp_ipc_load_sav(esp_ipc_client_t *c, uint8_t rom_idx, uint8_t *wram_dst, size_t max_bytes) {
+    if (!wram_dst || max_bytes == 0u) return false;
+    if (max_bytes > 32768u) max_bytes = 32768u;
+
+    uint32_t off = 0u;
+    while (off < (uint32_t)max_bytes) {
+        uint16_t want = (uint16_t)(((uint32_t)max_bytes - off) > 2048u ? 2048u : ((uint32_t)max_bytes - off));
         uint8_t req[2] = { (uint8_t)(want & 0xFFu), (uint8_t)(want >> 8) };
         uint32_t arg = ((uint32_t)rom_idx << 16) | (off & 0xFFFFu);
         uint16_t rlen = 0;
         if (!esp_ipc_cmd(c, JES_IPC_CMD_LOAD_SAV, arg, req, 2u,
-                         wram_8k + off, want, &rlen)) {
-            return false;
+                         wram_dst + off, want, &rlen)) {
+            /* Clean EOF after reading a valid 8 KB or 16 KB .sav into a larger 32 KB SMS WRAM buffer */
+            return (off >= 8192u);
         }
-        if (rlen != want) return false;
+        off += rlen;
+        if (rlen < want) {
+            return (off >= 8192u);
+        }
     }
     return true;
 }
 
-bool esp_ipc_write_sav(esp_ipc_client_t *c, uint8_t rom_idx, const uint8_t *wram_8k) {
-    for (uint32_t off = 0u; off < 8192u; off += 2048u) {
+bool esp_ipc_write_sav(esp_ipc_client_t *c, uint8_t rom_idx, const uint8_t *wram_src, size_t sav_bytes) {
+    if (!wram_src || sav_bytes == 0u || sav_bytes > 32768u) return false;
+
+    uint32_t off = 0u;
+    while (off < (uint32_t)sav_bytes) {
+        uint16_t chunk = (uint16_t)(((uint32_t)sav_bytes - off) > 2048u ? 2048u : ((uint32_t)sav_bytes - off));
         uint32_t arg = ((uint32_t)rom_idx << 16) | (off & 0xFFFFu);
         uint8_t rsp[4] = {0};
         uint16_t rlen = 0;
-        if (!esp_ipc_cmd(c, JES_IPC_CMD_WRITE_SAV, arg, wram_8k + off, 2048u,
+        if (!esp_ipc_cmd(c, JES_IPC_CMD_WRITE_SAV, arg, wram_src + off, chunk,
                          rsp, sizeof(rsp), &rlen)) {
             return false;
         }
         if (rlen < 2u) return false;
         uint16_t written = (uint16_t)rsp[0] | ((uint16_t)rsp[1] << 8);
-        if (written != 2048u) return false;
+        if (written != chunk) return false;
+        off += chunk;
     }
     return true;
 }

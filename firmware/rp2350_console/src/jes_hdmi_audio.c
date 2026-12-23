@@ -1,10 +1,33 @@
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize("no-tree-loop-distribute-patterns")
+#endif
+
 #include "jes_hdmi_audio.h"
-#include <string.h>
+
+#if defined(PICO_ON_DEVICE) && PICO_ON_DEVICE
+#include "pico.h"
+#endif
+
+#ifndef __not_in_flash_func
+#define __not_in_flash_func(fn) fn
+#endif
+
+#ifndef __not_in_flash
+#define __not_in_flash(grp)
+#endif
+
+static inline void hdmi_zero_pkt(jes_hdmi_packet_t *pkt) {
+    uint8_t *p = (uint8_t *)pkt;
+    for (size_t i = 0; i < sizeof(*pkt); i++) {
+        p[i] = 0u;
+    }
+}
 
 /*
  * HDMI 1.4b Table 5-4: 4-bit to 10-bit TERC4 symbol mapping (all DC-balanced 5/5).
+ * Placed in SRAM (__not_in_flash) so DMA_IRQ_0 never touches XIP Flash!
  */
-static const uint16_t k_terc4[16] = {
+static const uint16_t __not_in_flash("jes_hdmi_lut") k_terc4[16] = {
     0x29Cu, /* 0x0: 1010011100 */
     0x263u, /* 0x1: 1001100011 */
     0x2E4u, /* 0x2: 1011100100 */
@@ -23,10 +46,18 @@ static const uint16_t k_terc4[16] = {
     0x2C3u, /* 0xF: 1011000011 */
 };
 
+static const uint8_t __not_in_flash("jes_hdmi_lut") k_iec_cs[5] = {
+    0x04u, 0x00u, 0x00u, 0x02u, 0x02u
+};
+
+static const uint16_t __not_in_flash("jes_hdmi_lut") k_ctrl_sync[4] = {
+    JES_TMDS_CTRL_00, JES_TMDS_CTRL_01, JES_TMDS_CTRL_10, JES_TMDS_CTRL_11
+};
+
 /*
  * HDMI 1.4b Section 5.2.3.4 BCH ECC: G(x) = 1 + x^6 + x^7 + x^8 (LSB-first LFSR, tap 0x83).
  */
-uint8_t jes_hdmi_bch_ecc(const uint8_t *data, size_t len) {
+uint8_t __not_in_flash_func(jes_hdmi_bch_ecc)(const uint8_t *data, size_t len) {
     uint8_t ecc = 0u;
     for (size_t i = 0; i < len; i++) {
         uint8_t byte = data[i];
@@ -40,18 +71,18 @@ uint8_t jes_hdmi_bch_ecc(const uint8_t *data, size_t len) {
     return ecc;
 }
 
-uint16_t jes_hdmi_terc4(uint8_t nibble) {
+uint16_t __not_in_flash_func(jes_hdmi_terc4)(uint8_t nibble) {
     return k_terc4[nibble & 0x0Fu];
 }
 
-void jes_hdmi_packet_finalize_bch(jes_hdmi_packet_t *pkt) {
+void __not_in_flash_func(jes_hdmi_packet_finalize_bch)(jes_hdmi_packet_t *pkt) {
     pkt->header[3] = jes_hdmi_bch_ecc(pkt->header, 3u);
     for (int s = 0; s < 4; s++) {
         pkt->subpacket[s][7] = jes_hdmi_bch_ecc(pkt->subpacket[s], 7u);
     }
 }
 
-static uint8_t even_parity24(uint32_t v) {
+static inline uint8_t even_parity24(uint32_t v) {
     v ^= v >> 16;
     v ^= v >> 8;
     v ^= v >> 4;
@@ -64,8 +95,8 @@ static uint8_t even_parity24(uint32_t v) {
  * Audio Clock Regeneration Packet (Packet Type 0x01, HDMI 1.4b Section 5.3.3).
  * Identical CTS/N placed in all 4 subpackets per spec.
  */
-void jes_hdmi_build_acr_packet(jes_hdmi_packet_t *pkt, uint32_t n, uint32_t cts) {
-    memset(pkt, 0, sizeof(*pkt));
+void __not_in_flash_func(jes_hdmi_build_acr_packet)(jes_hdmi_packet_t *pkt, uint32_t n, uint32_t cts) {
+    hdmi_zero_pkt(pkt);
     pkt->header[0] = 0x01u; /* Audio Clock Regeneration */
     pkt->header[1] = 0x00u;
     pkt->header[2] = 0x00u;
@@ -82,7 +113,7 @@ void jes_hdmi_build_acr_packet(jes_hdmi_packet_t *pkt, uint32_t n, uint32_t cts)
     jes_hdmi_packet_finalize_bch(pkt);
 }
 
-static void infoframe_fill_checksum(jes_hdmi_packet_t *pkt) {
+static void __not_in_flash_func(infoframe_fill_checksum)(jes_hdmi_packet_t *pkt) {
     uint32_t sum = pkt->header[0] + pkt->header[1] + pkt->header[2];
     uint8_t payload_len = pkt->header[2]; /* Number of PB bytes following checksum PB0 */
     uint8_t total = (uint8_t)(payload_len + 1u);
@@ -99,8 +130,8 @@ static void infoframe_fill_checksum(jes_hdmi_packet_t *pkt) {
  * AVI InfoFrame (Type 0x82, Version 2, Length 13 — CEA-861-D Section 6.4).
  * Declares 640x480p60 (VIC=1), RGB Full Range, 4:3 picture aspect, Game content type.
  */
-void jes_hdmi_build_avi_infoframe(jes_hdmi_packet_t *pkt, bool aspect_4_3) {
-    memset(pkt, 0, sizeof(*pkt));
+void __not_in_flash_func(jes_hdmi_build_avi_infoframe)(jes_hdmi_packet_t *pkt, bool aspect_4_3) {
+    hdmi_zero_pkt(pkt);
     pkt->header[0] = 0x82u; /* AVI InfoFrame */
     pkt->header[1] = 0x02u; /* Version 2 */
     pkt->header[2] = 0x0Du; /* Length = 13 bytes */
@@ -124,8 +155,8 @@ void jes_hdmi_build_avi_infoframe(jes_hdmi_packet_t *pkt, bool aspect_4_3) {
  * Audio InfoFrame (Type 0x84, Version 1, Length 10 — CEA-861-D Section 6.6).
  * Declares 2-channel 48 kHz 16-bit L-PCM stereo.
  */
-void jes_hdmi_build_audio_infoframe(jes_hdmi_packet_t *pkt) {
-    memset(pkt, 0, sizeof(*pkt));
+void __not_in_flash_func(jes_hdmi_build_audio_infoframe)(jes_hdmi_packet_t *pkt) {
+    hdmi_zero_pkt(pkt);
     pkt->header[0] = 0x84u; /* Audio InfoFrame */
     pkt->header[1] = 0x01u; /* Version 1 */
     pkt->header[2] = 0x0Au; /* Length = 10 bytes */
@@ -148,21 +179,20 @@ void jes_hdmi_build_audio_infoframe(jes_hdmi_packet_t *pkt) {
  *   Byte 4 = 0x02 (16-bit word length: bits 35:32 = 0010)
  */
 static inline uint8_t iec60958_channel_status_bit(uint8_t frame_idx) {
-    static const uint8_t k_cs[5] = { 0x04u, 0x00u, 0x00u, 0x02u, 0x02u };
     uint8_t byte_idx = frame_idx >> 3;
-    if (byte_idx >= sizeof(k_cs)) return 0u;
-    return (uint8_t)((k_cs[byte_idx] >> (frame_idx & 7u)) & 1u);
+    if (byte_idx >= sizeof(k_iec_cs)) return 0u;
+    return (uint8_t)((k_iec_cs[byte_idx] >> (frame_idx & 7u)) & 1u);
 }
 
 /*
  * Audio Sample Packet (Type 0x02, Layout 0 = 2ch, HDMI 1.4b Section 5.3.4).
  * Packs 1..4 stereo 16-bit PCM frames into subpackets 0..3.
  */
-void jes_hdmi_build_audio_sample_packet(jes_hdmi_packet_t *pkt,
-                                        const int16_t *stereo_lr,
-                                        uint8_t num_samples,
-                                        uint8_t *iec_frame_cnt) {
-    memset(pkt, 0, sizeof(*pkt));
+void __not_in_flash_func(jes_hdmi_build_audio_sample_packet)(jes_hdmi_packet_t *pkt,
+                                                             const int16_t *stereo_lr,
+                                                             uint8_t num_samples,
+                                                             uint8_t *iec_frame_cnt) {
+    hdmi_zero_pkt(pkt);
     if (num_samples == 0u) num_samples = 1u;
     if (num_samples > 4u)  num_samples = 4u;
 
@@ -181,7 +211,8 @@ void jes_hdmi_build_audio_sample_packet(jes_hdmi_packet_t *pkt,
         if (fcnt == 0u) {
             pkt->header[2] |= (uint8_t)(1u << (4u + s)); /* B.s = start of 192-frame IEC block */
         }
-        fcnt = (uint8_t)((fcnt + 1u) % 192u);
+        fcnt++;
+        if (fcnt >= 192u) fcnt = 0u;
 
         /* Valid=0 (valid audio), User=0, ChannelStatus=c_bit, Parity=even(sample24 ^ V ^ U ^ C) */
         uint8_t pl = (uint8_t)(even_parity24(l24) ^ c_bit);
@@ -205,10 +236,7 @@ static inline uint32_t pack_tmds_triplet(uint16_t l0, uint16_t l1, uint16_t l2) 
 }
 
 static inline uint16_t ctrl_sync_symbol(bool hsync_high, bool vsync_high) {
-    static const uint16_t k_sync[4] = {
-        JES_TMDS_CTRL_00, JES_TMDS_CTRL_01, JES_TMDS_CTRL_10, JES_TMDS_CTRL_11
-    };
-    return k_sync[(vsync_high ? 2u : 0u) | (hsync_high ? 1u : 0u)];
+    return k_ctrl_sync[(vsync_high ? 2u : 0u) | (hsync_high ? 1u : 0u)];
 }
 
 /*
@@ -218,10 +246,10 @@ static inline uint16_t ctrl_sync_symbol(bool hsync_high, bool vsync_high) {
  *   [10..41] 32x TERC4 Data Island Packet
  *   [42..43] 2x Data Island Trailing Guard Band
  */
-size_t jes_hdmi_encode_data_island(const jes_hdmi_packet_t *pkt,
-                                   bool hsync_high,
-                                   bool vsync_high,
-                                   uint32_t out_triplets[44]) {
+size_t __not_in_flash_func(jes_hdmi_encode_data_island)(const jes_hdmi_packet_t *pkt,
+                                                        bool hsync_high,
+                                                        bool vsync_high,
+                                                        uint32_t out_triplets[44]) {
     uint8_t hv = (uint8_t)((vsync_high ? 2u : 0u) | (hsync_high ? 1u : 0u));
 
     /* 1. Data Island Preamble (8 clocks): L0=sync, L1=CTRL_01, L2=CTRL_01 */
@@ -266,15 +294,18 @@ size_t jes_hdmi_encode_data_island(const jes_hdmi_packet_t *pkt,
 
 /* --- Lock-free SPSC Stereo Audio Ringbuffer --- */
 
-void jes_hdmi_audio_ring_init(jes_hdmi_audio_ring_t *r) {
-    memset(r, 0, sizeof(*r));
+void __not_in_flash_func(jes_hdmi_audio_ring_init)(jes_hdmi_audio_ring_t *r) {
+    uint8_t *p = (uint8_t *)r;
+    for (size_t i = 0; i < sizeof(*r); i++) {
+        p[i] = 0u;
+    }
 }
 
-uint32_t jes_hdmi_audio_ring_level(const jes_hdmi_audio_ring_t *r) {
+uint32_t __not_in_flash_func(jes_hdmi_audio_ring_level)(const jes_hdmi_audio_ring_t *r) {
     return r->wr_idx - r->rd_idx;
 }
 
-uint32_t jes_hdmi_audio_ring_push(jes_hdmi_audio_ring_t *r, const int16_t *stereo_lr, uint32_t frames) {
+uint32_t __not_in_flash_func(jes_hdmi_audio_ring_push)(jes_hdmi_audio_ring_t *r, const int16_t *stereo_lr, uint32_t frames) {
     uint32_t wr = r->wr_idx;
     uint32_t rd = r->rd_idx;
     uint32_t free_slots = JES_HDMI_AUDIO_RING_LEN - (wr - rd);
@@ -289,7 +320,7 @@ uint32_t jes_hdmi_audio_ring_push(jes_hdmi_audio_ring_t *r, const int16_t *stere
     return frames;
 }
 
-uint32_t jes_hdmi_audio_ring_pop(jes_hdmi_audio_ring_t *r, int16_t *stereo_lr, uint32_t max_frames) {
+uint32_t __not_in_flash_func(jes_hdmi_audio_ring_pop)(jes_hdmi_audio_ring_t *r, int16_t *stereo_lr, uint32_t max_frames) {
     uint32_t wr = r->wr_idx;
     uint32_t rd = r->rd_idx;
     uint32_t avail = wr - rd;

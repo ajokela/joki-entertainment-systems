@@ -15,13 +15,13 @@
       )
     )
     (layer In1.Cu
-      (type signal)
+      (type power)
       (property
         (index 1)
       )
     )
     (layer In2.Cu
-      (type signal)
+      (type power)
       (property
         (index 2)
       )
@@ -57,7 +57,7 @@
     (plane +3V3 (polygon In2.Cu 0  35000 -44650  125500 -44650  125500 -51000  167350 -51000
             167350 -127000  165000 -129350  35000 -129350  32650 -127000
             32650 -47000  35000 -44650))
-    (via "Via[0-3]_500:250_um")
+    (via "Via[0-3]_500:250_um" "Via[0-3]_600:300_um" "Via[0-3]_450:200_um")
     (rule
       (width 160)
       (clearance 150)
@@ -67,6 +67,7 @@
   (placement
     (component R_0603_1608Metric
       (place R38 128500 -116500 front 0 (PN 1k))
+      (place R68 114000 -112500 front 0 (PN 100k))
       (place R36 114000 -116500 front 0 (PN 10k))
       (place R35 139200 -109200 front 0 (PN 10k))
       (place R34 144000 -109200 front 0 (PN 10k))
@@ -74,27 +75,36 @@
       (place R32 154000 -109200 front 0 (PN 10k))
       (place R31 155000 -74500 front 0 (PN 10k))
       (place R30 145000 -74500 front 0 (PN 10k))
+      (place R63 136800 -64200 front 0 (PN 100R))
       (place R29 136800 -58600 front 0 (PN 10k))
+      (place R66 157800 -86000 front 0 (PN 470R))
+      (place R65 157800 -82500 front 0 (PN 470R))
+      (place R67 65200 -119800 front 0 (PN 100k))
       (place R49 76000 -126800 front 0 (PN 1k))
       (place R48 49400 -126800 front 0 (PN 1k))
       (place R28 42500 -58600 front 0 (PN 1k))
-      (place R50 65599.999 -59600 front 0 (PN 1k))
-      (place R51 89200 -62400 front 0 (PN 10k))
-      (place R47 84000 -62400 front 0 (PN 10k))
-      (place R53 83800 -52000 front 0 (PN 56k))
-      (place R52 69200 -52000 front 0 (PN 56k))
-      (place R25 61800 -52000 front 0 (PN 5.1k))
-      (place R24 47200 -52000 front 0 (PN 5.1k))
-      (place R23 123000 -61400 front 0 (PN 47k))
-      (place R22 123000 -58600 front 0 (PN 47k))
-      (place R21 123000 -55800 front 0 (PN 47k))
-      (place R20 105600 -57800 front 0 (PN "100mA PTC"))
-      (place R9 128800 -80200 front 0 (PN 10k))
+      (place R50 65599.999 -60000 front 0 (PN 1k))
+      (place R51 89800 -62600 front 0 (PN 10k))
+      (place R47 84500 -62600 front 0 (PN 10k))
+      (place R59 83400 -53600 front 0 (PN 10k))
+      (place R53 83400 -50800 front 0 (PN 36k))
+      (place R58 69000 -53600 front 0 (PN 10k))
+      (place R52 69000 -50800 front 0 (PN 36k))
+      (place R25 61600 -50200 front 0 (PN 5.1k))
+      (place R24 47200 -51600 front 0 (PN 5.1k))
+      (place R23 123000 -61600 front 0 (PN 1.8k))
+      (place R22 123000 -58600 front 0 (PN 1.8k))
+      (place R21 123000 -55600 front 0 (PN 47k))
+      (place R9 107200 -83200 front 0 (PN 10k))
+      (place R64 124200 -84500 front 0 (PN 33R))
       (place R45 92400 -126800 front 0 (PN 10k))
       (place R44 92400 -123600 front 0 (PN 10k))
       (place R43 92400 -120400 front 0 (PN 10k))
       (place R42 92400 -106200 front 0 (PN 3.3k))
       (place R41 92400 -102500 front 0 (PN 10k))
+      (place R61 91200 -99000 front 0 (PN 10k))
+      (place R60 91200 -95600 front 0 (PN 10k))
+      (place R62 91200 -92200 front 0 (PN 10k))
       (place R40 65400 -93000 front 0 (PN 33R))
       (place R39 65400 -88800 front 0 (PN 10k))
       (place R7 65400 -84600 front 0 (PN 10k))
@@ -110,18 +120,22 @@
       (place SW2 114000 -123800 front 0 (PN BT_PAIR))
       (place SW1 103000 -123800 front 0 (PN RESET))
     )
+    (component "SOT-23"
+      (place Q1 121200 -113200 front 0 (PN BSS138))
+      (place Q2 65200 -124200 front 0 (PN BSS138))
+      (place U13 129500 -58600 front 0 (PN "AP2331SA-7"))
+    )
     (component R_0603_1608Metric::1
-      (place R37 121000 -118500 front 90 (PN 1k))
+      (place R37 121000 -118800 front 90 (PN 1k))
       (place R46 135200 -88500 front 90 (PN 10k))
-      (place R57 80800 -56200 front 90 (PN 15k))
-      (place R56 71200 -56200 front 90 (PN 15k))
+      (place R57 80800 -57200 front 90 (PN 15k))
+      (place R56 71200 -57200 front 90 (PN 15k))
       (place R55 78500 -60400 front 90 (PN 27R))
       (place R54 74500 -60400 front 90 (PN 27R))
       (place R27 56500 -60400 front 90 (PN 27R))
       (place R26 52500 -60400 front 90 (PN 27R))
-      (place R11 95200 -92500 front 90 (PN 10k))
-      (place R10 94200 -82500 front 90 (PN 10k))
-      (place R8 124400 -76000 front 90 (PN 1k))
+      (place R11 95400 -92800 front 90 (PN 10k))
+      (place R10 92600 -84000 front 90 (PN 10k))
     )
     (component LED_0603_1608Metric
       (place D2 121000 -124200 front -90 (PN BT_BLUE))
@@ -131,17 +145,17 @@
       (place C17 136800 -61400 front 0 (PN 1uF))
       (place C16 136800 -55800 front 0 (PN 100nF))
       (place C23 142000 -95800 front 0 (PN 100nF))
-      (place C13 101800 -54600 front 0 (PN 100nF))
-      (place C25 83600 -56200 front 0 (PN 100nF))
-      (place C11 100500 -97200 front 0 (PN 100nF))
-      (place C10 100500 -77200 front 0 (PN 100nF))
-      (place C9 132800 -76600 front 0 (PN 15pF))
-      (place C8 132800 -73000 front 0 (PN 15pF))
-      (place C7 124500 -83200 front 0 (PN 100nF))
-      (place C6 125500 -69000 front 0 (PN 100nF))
-      (place C5 119500 -68000 front 0 (PN 100nF))
-      (place C4 106000 -76500 front 0 (PN 4.7uF))
-      (place C3 106000 -70300 front 0 (PN 4.7uF))
+      (place C13 101400 -53800 front 0 (PN 100nF))
+      (place C26 89800 -58800 front 0 (PN 4.7uF))
+      (place C25 85000 -58800 front 0 (PN 100nF))
+      (place C28 129500 -55200 front 0 (PN 1uF))
+      (place C11 100500 -97400 front 0 (PN 100nF))
+      (place C10 98800 -77500 front 0 (PN 100nF))
+      (place C7 130000 -84500 front 0 (PN 100nF))
+      (place C5 119800 -68000 front 0 (PN 100nF))
+      (place C27 124200 -81800 front 0 (PN 4.7uF))
+      (place C4 130000 -81800 front 0 (PN 4.7uF))
+      (place C3 128000 -77600 front 0 (PN 4.7uF))
       (place C20 65400 -101600 front 0 (PN 1uF))
       (place C19 65400 -97400 front 0 (PN 100nF))
       (place C2 39800 -93500 front 0 (PN 1uF))
@@ -152,17 +166,15 @@
     )
     (component C_0805_2012Metric
       (place C15 136800 -52800 front 0 (PN 22uF))
-      (place C26 88400 -58400 front 0 (PN 10uF))
-      (place C24 88400 -48200 front 0 (PN 22uF))
     )
     (component PinHeader_1x04_P2.54mm_Vertical
-      (place J_ESP 162800 -78500 front 0 (PN ESP_UART_1x04))
+      (place J_ESP 163400 -78500 front 0 (PN ESP_UART_1x04))
     )
     (component "ESP32-WROOM-32E"
       (place U3 150000 -56750 front 0 (PN "ESP32-WROOM-32E"))
     )
     (component LED_0603_1608Metric::1
-      (place D4 81800 -126800 front 0 (PN Z80_CYN))
+      (place D4 81800 -126800 front 0 (PN Z80_BLUE))
       (place D3 55200 -126800 front 0 (PN 6502_AMB))
       (place D1 42500 -55200 front 0 (PN PWR_GRN))
       (place D5 65599.999 -56200 front 0 (PN ACC_GRN))
@@ -171,57 +183,75 @@
       (place U10 142000 -88500 front 0 (PN "MCP23S17-E/SS"))
     )
     (component C_0805_2012Metric::1
-      (place C14 102400 -62200 front 90 (PN 22uF))
-      (place C12 93200 -55800 front 90 (PN 10uF))
+      (place C14 103000 -62200 front 90 (PN 22uF))
     )
-    (component "L_Bourns-SRN4018"
-      (place L2 96800 -62200 front 0 (PN 4.7uH))
+    (component L_Chilisin_BWVS00505040
+      (place L2 97000 -62000 front 0 (PN 4.7uH))
+    )
+    (component C_0603_1608Metric::1
+      (place C12 93800 -55200 front 90 (PN 4.7uF))
+      (place C6 126200 -73200 front 90 (PN 100nF))
+      (place C22 97200 -116200 front 90 (PN 100nF))
+      (place C21 97200 -110800 front 90 (PN 100nF))
     )
     (component "TSOT-23-6"
-      (place U6 97600 -55800 front 0 (PN "AP63203WU-7"))
+      (place U6 97600 -55200 front 0 (PN "AP63203WU-7"))
       (place U12 76500 -56200 front 0 (PN "USBLC6-2SC6"))
       (place U7 54500 -56200 front 0 (PN "USBLC6-2SC6"))
     )
+    (component "CP_EIA-3528-21_Kemet-B"
+      (place C24 89400 -48000 front 0 (PN 150uF))
+    )
     (component "SOT-23-5"
-      (place U11 88400 -53600 front 0 (PN "AP2171WG-7"))
+      (place U11 89200 -54000 front 0 (PN "AP2171WG-7"))
       (place U9 92400 -116200 front 0 (PN SN74LVC1G32))
       (place U8 92400 -110800 front 0 (PN SN74LVC1G08))
     )
     (component "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal"
-      (place J_ACC 76500 -47600 front 180 (PN USB_C_HOST))
-      (place J_USB 54500 -47600 front 180 (PN USB_C_PWR))
+      (place J_ACC 76500 -47100 front 180 (PN USB_C_HOST))
+      (place J_USB 54500 -47100 front 180 (PN USB_C_PWR))
+    )
+    (component Fuse_1812_4532Metric
+      (place F1 61600 -56200 front 90 (PN "2.5A PTC"))
     )
     (component R_0402_1005Metric
-      (place R19 118000 -61500 front -90 (PN 270R))
-      (place R18 116800 -61500 front -90 (PN 270R))
-      (place R17 115600 -61500 front -90 (PN 270R))
-      (place R16 114400 -61500 front -90 (PN 270R))
-      (place R15 113200 -61500 front -90 (PN 270R))
-      (place R14 112000 -61500 front -90 (PN 270R))
-      (place R13 110800 -61500 front -90 (PN 270R))
-      (place R12 109600 -61500 front -90 (PN 270R))
+      (place R19 117275 -63400 front -90 (PN 270R))
+      (place R18 116225 -63400 front -90 (PN 270R))
+      (place R17 114675 -63400 front -90 (PN 270R))
+      (place R16 113625 -63400 front -90 (PN 270R))
+      (place R15 112075 -63400 front -90 (PN 270R))
+      (place R14 111025 -63400 front -90 (PN 270R))
+      (place R13 109475 -63400 front -90 (PN 270R))
+      (place R12 108425 -63400 front -90 (PN 270R))
+    )
+    (component "USON-10_2.5x1.0mm_P0.5mm"
+      (place U15 114000 -57800 front 90 (PN TPD4E05U06DQAR))
+      (place U14 110500 -57800 front 90 (PN TPD4E05U06DQAR))
     )
     (component "HDMI_A_Molex_208658-1001_Horizontal"
       (place J_HDMI 114000 -49715 front 90 (PN HDMI_Type_A))
     )
     (component "SOIC-8_3.9x4.9mm_P1.27mm"
-      (place U5 100500 -92500 front 0 (PN "APS6404L-3SQR-SN"))
+      (place U5 100500 -92800 front 0 (PN "APS6404L-3SQR-SN"))
     )
     (component "SOIC-8_5.3x5.3mm_P1.27mm"
-      (place U4 100500 -83000 front 0 (PN W25Q128JVSIQ))
+      (place U4 98800 -84000 front 0 (PN W25Q128JVSIQ))
+    )
+    (component C_0603_1608Metric::2
+      (place C9 102600 -79900 front 180 (PN 15pF))
+      (place C8 106200 -72800 front 180 (PN 15pF))
+    )
+    (component R_0603_1608Metric::2
+      (place R8 107200 -79900 front 180 (PN 1k))
     )
     (component "Crystal_SMD_3225-4Pin_3.2x2.5mm"
-      (place Y1 128199.999 -74800 front 0 (PN 12MHz))
+      (place Y1 106200 -76650 front 180 (PN 12MHz))
     )
     (component L_Cenker_CKCS201610
-      (place L1 106000 -73500 front 0 (PN 3.3uH))
+      (place L1 123800 -78300 front 90 (PN 3.3uH))
     )
     (component "QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm"
       (place U2 115500 -76000 front -90 (PN RP2350B))
-    )
-    (component C_0603_1608Metric::1
-      (place C22 97200 -116200 front 90 (PN 100nF))
-      (place C21 97200 -110800 front 90 (PN 100nF))
     )
     (component PinHeader_1x08_P2.54mm_Vertical
       (place J_DBG 35400 -77080 front 0 (PN LOGIC_DBG_1x08))
@@ -271,6 +301,21 @@
       (pin RoundRect[T]Pad_2800.000000x1000.000000_250.951000_um_0.000000_0 1@1 2900 2000)
       (pin RoundRect[T]Pad_2800.000000x1000.000000_250.951000_um_0.000000_0 2 -2900 -2000)
       (pin RoundRect[T]Pad_2800.000000x1000.000000_250.951000_um_0.000000_0 2@1 2900 -2000)
+    )
+    (image "SOT-23"
+      (outline (polygon signal 0  895 545  1925 545  1925 -545  895 -545  895 -1695  -895 -1695
+            -895 -1495  -1925 -1495  -1925 -395  -895 -395  -895 395  -1925 395
+            -1925 1495  -895 1495  -895 1695  895 1695))
+      (outline (path signal 120  -760 1560  760 1560))
+      (outline (path signal 120  -760 1510  -760 1560))
+      (outline (path signal 120  -760 -390  -760 390))
+      (outline (path signal 120  -760 -1560  -760 -1510))
+      (outline (path signal 120  760 1560  760 560))
+      (outline (path signal 120  760 -560  760 -1560))
+      (outline (path signal 120  760 -1560  -760 -1560))
+      (pin RoundRect[T]Pad_1475.000000x600.000000_150.571000_um_0.000000_0 1 -937.5 950)
+      (pin RoundRect[T]Pad_1475.000000x600.000000_150.571000_um_0.000000_0 2 -937.5 -950)
+      (pin RoundRect[T]Pad_1475.000000x600.000000_150.571000_um_0.000000_0 3 937.5 0)
     )
     (image R_0603_1608Metric::1
       (outline (polygon signal 0  -1475 -725  -1475 725  1475 725  1475 -725))
@@ -544,22 +589,27 @@
       (pin RoundRect[T]Pad_1000.000000x1450.000000_250.951000_um_0.000000_0 1 -950 0)
       (pin RoundRect[T]Pad_1000.000000x1450.000000_250.951000_um_0.000000_0 2 950 0)
     )
-    (image "L_Bourns-SRN4018"
-      (outline (polygon signal 0  2525 -2245  -2525 -2245  -2525 2245  2525 2245))
-      (outline (path signal 120  -2385 2110  -2385 1085))
-      (outline (path signal 120  -2385 2110  -1360 2110))
-      (outline (path signal 120  -2385 -2110  -2385 -1085))
-      (outline (path signal 120  -2385 -2110  -1360 -2110))
-      (outline (path signal 120  2385 2110  1360 2110))
-      (outline (path signal 120  2385 2110  2385 1085))
-      (outline (path signal 120  2385 -2110  1360 -2110))
-      (outline (path signal 120  2385 -2110  2385 -1085))
-      (outline (path signal 100  -2000 2000  -2000 -2000))
-      (outline (path signal 100  -2000 2000  2000 2000))
-      (outline (path signal 100  2000 2000  2000 -2000))
-      (outline (path signal 100  2000 -2000  -2000 -2000))
-      (pin Rect[T]Pad_1500.000000x3600.000000_um 1 -1525 0)
-      (pin Rect[T]Pad_1500.000000x3600.000000_um 2 1525 0)
+    (image L_Chilisin_BWVS00505040
+      (outline (polygon signal 0  2745 2245  2795 2245  2795 -2245  2745 -2245  2745 -2745
+            -2745 -2745  -2745 -2245  -2795 -2245  -2795 2245  -2745 2245
+            -2745 2745  2745 2745))
+      (outline (path signal 120  -2610 2610  2610 2610))
+      (outline (path signal 120  -2610 2260  -2610 2610))
+      (outline (path signal 120  -2610 -2610  -2610 -2260))
+      (outline (path signal 120  2610 2610  2610 2260))
+      (outline (path signal 120  2610 -2260  2610 -2610))
+      (outline (path signal 120  2610 -2610  -2610 -2610))
+      (outline (path signal 100  -2500 2500  2500 2500  2500 -2500  -2500 -2500  -2500 2500))
+      (pin RoundRect[T]Pad_1500.000000x4000.000000_250.952000_um_0.000000_0 1 -1800 0)
+      (pin RoundRect[T]Pad_1500.000000x4000.000000_250.952000_um_0.000000_0 2 1800 0)
+    )
+    (image C_0603_1608Metric::1
+      (outline (polygon signal 0  -1475 -725  -1475 725  1475 725  1475 -725))
+      (outline (path signal 120  -140.58 510  140.58 510))
+      (outline (path signal 120  -140.58 -510  140.58 -510))
+      (outline (path signal 100  -800 400  -800 -400  800 -400  800 400  -800 400))
+      (pin RoundRect[T]Pad_900.000000x950.000000_225.856000_um_0.000000_0 1 -775 0)
+      (pin RoundRect[T]Pad_900.000000x950.000000_225.856000_um_0.000000_0 2 775 0)
     )
     (image "TSOT-23-6"
       (outline (polygon signal 0  1045 1495  2045 1495  2045 -1495  1045 -1495  1045 -1695
@@ -577,6 +627,19 @@
       (pin RoundRect[T]Pad_1325.000000x600.000000_150.571000_um_0.000000_0 4 1137.5 -950)
       (pin RoundRect[T]Pad_1325.000000x600.000000_150.571000_um_0.000000_0 5 1137.5 0)
       (pin RoundRect[T]Pad_1325.000000x600.000000_150.571000_um_0.000000_0 6 1137.5 950)
+    )
+    (image "CP_EIA-3528-21_Kemet-B"
+      (outline (polygon signal 0  2455 -1645  -2455 -1645  -2455 1645  2455 1645))
+      (outline (path signal 120  -2470 1510  -2470 -1510))
+      (outline (path signal 120  -2470 -1510  1750 -1510))
+      (outline (path signal 120  1750 1510  -2470 1510))
+      (outline (path signal 100  -1750 700  -1750 -1400))
+      (outline (path signal 100  -1750 -1400  1750 -1400))
+      (outline (path signal 100  -1050 1400  -1750 700))
+      (outline (path signal 100  1750 1400  -1050 1400))
+      (outline (path signal 100  1750 -1400  1750 1400))
+      (pin RoundRect[T]Pad_1340.000000x2390.000000_250.951000_um_0.000000_0 1 -1540 0)
+      (pin RoundRect[T]Pad_1340.000000x2390.000000_250.951000_um_0.000000_0 2 1540 0)
     )
     (image "SOT-23-5"
       (outline (polygon signal 0  1045 1495  2045 1495  2045 395  1045 395  1045 -395  2045 -395
@@ -630,6 +693,14 @@
       (keepout "" (circle In2.Cu 1010 2890 2605))
       (keepout "" (circle B.Cu 1010 2890 2605))
     )
+    (image Fuse_1812_4532Metric
+      (outline (polygon signal 0  -2945 -1945  -2945 1945  2945 1945  2945 -1945))
+      (outline (path signal 120  -1386.25 1710  1386.25 1710))
+      (outline (path signal 120  -1386.25 -1710  1386.25 -1710))
+      (outline (path signal 100  -2250 1600  -2250 -1600  2250 -1600  2250 1600  -2250 1600))
+      (pin RoundRect[T]Pad_1125.000000x3400.000000_250.951000_um_0.000000_0 1 -2137.5 0)
+      (pin RoundRect[T]Pad_1125.000000x3400.000000_250.951000_um_0.000000_0 2 2137.5 0)
+    )
     (image R_0402_1005Metric
       (outline (polygon signal 0  925 465  925 -465  -925 -465  -925 465))
       (outline (path signal 120  -153.641 380  153.641 380))
@@ -637,6 +708,26 @@
       (outline (path signal 100  -525 270  -525 -270  525 -270  525 270  -525 270))
       (pin RoundRect[T]Pad_540.000000x640.000000_135.514000_um_0.000000_0 1 -510 0)
       (pin RoundRect[T]Pad_540.000000x640.000000_135.514000_um_0.000000_0 2 510 0)
+    )
+    (image "USON-10_2.5x1.0mm_P0.5mm"
+      (outline (polygon signal 0  -905 -1495  -905 1495  905 1495  905 -1495))
+      (outline (path signal 120  500 1410  -290 1410))
+      (outline (path signal 120  500 -1410  -500 -1410))
+      (outline (path signal 100  -500 1000  -500 -1250))
+      (outline (path signal 100  -500 -1250  500 -1250))
+      (outline (path signal 100  -250 1250  -500 1000))
+      (outline (path signal 100  500 1250  -250 1250))
+      (outline (path signal 100  500 1250  500 -1250))
+      (pin RoundRect[T]Pad_300.000000x550.000000_75.285000_um_0.000000_0 (rotate 270) 1 -385 1000)
+      (pin RoundRect[T]Pad_300.000000x550.000000_75.285000_um_0.000000_0 (rotate 270) 2 -385 500)
+      (pin RoundRect[T]Pad_300.000000x550.000000_75.285000_um_0.000000_0 (rotate 270) 3 -385 0)
+      (pin RoundRect[T]Pad_300.000000x550.000000_75.285000_um_0.000000_0 (rotate 270) 4 -385 -500)
+      (pin RoundRect[T]Pad_300.000000x550.000000_75.285000_um_0.000000_0 (rotate 270) 5 -385 -1000)
+      (pin RoundRect[T]Pad_300.000000x550.000000_75.285000_um_0.000000_0 (rotate 270) 6 385 -1000)
+      (pin RoundRect[T]Pad_300.000000x550.000000_75.285000_um_0.000000_0 (rotate 270) 7 385 -500)
+      (pin RoundRect[T]Pad_300.000000x550.000000_75.285000_um_0.000000_0 (rotate 270) 8 385 0)
+      (pin RoundRect[T]Pad_300.000000x550.000000_75.285000_um_0.000000_0 (rotate 270) 9 385 500)
+      (pin RoundRect[T]Pad_300.000000x550.000000_75.285000_um_0.000000_0 (rotate 270) 10 385 1000)
     )
     (image "HDMI_A_Molex_208658-1001_Horizontal"
       (outline (polygon signal 0  4515 -8095  4515 -8495  2375 -8495  2375 -8095  -965 -8095
@@ -648,8 +739,8 @@
       (outline (path signal 120  -4235 -6700  -4235 -4900))
       (outline (path signal 120  -685 7610  2115 7610))
       (outline (path signal 120  -685 -7610  2115 -7610))
-      (outline (path signal 120  4815 7610  6915 7610))
-      (outline (path signal 120  4815 -7610  6915 -7610))
+      (outline (path signal 120  4815 7610  5465 7610))
+      (outline (path signal 120  4815 -7610  5465 -7610))
       (outline (path signal 100  7025 7500  7025 -7500))
       (outline (path signal 100  -4125 7500  -4125 -7500))
       (outline (path signal 100  -4125 7500  8025 7500))
@@ -717,8 +808,24 @@
       (pin RoundRect[T]Pad_1625.000000x650.000000_163.118000_um_0.000000_0 7 3587.5 635)
       (pin RoundRect[T]Pad_1625.000000x650.000000_163.118000_um_0.000000_0 8 3587.5 1905)
     )
+    (image C_0603_1608Metric::2
+      (outline (polygon signal 0  -1475 725  1475 725  1475 -725  -1475 -725))
+      (outline (path signal 120  -140.58 510  140.58 510))
+      (outline (path signal 120  -140.58 -510  140.58 -510))
+      (outline (path signal 100  -800 400  800 400  800 -400  -800 -400  -800 400))
+      (pin RoundRect[T]Pad_900.000000x950.000000_225.856000_um_0.000000_0 1 -775 0)
+      (pin RoundRect[T]Pad_900.000000x950.000000_225.856000_um_0.000000_0 2 775 0)
+    )
+    (image R_0603_1608Metric::2
+      (outline (polygon signal 0  -1475 725  1475 725  1475 -725  -1475 -725))
+      (outline (path signal 120  -237.258 522.5  237.258 522.5))
+      (outline (path signal 120  -237.258 -522.5  237.258 -522.5))
+      (outline (path signal 100  -800 412.5  800 412.5  800 -412.5  -800 -412.5  -800 412.5))
+      (pin RoundRect[T]Pad_800.000000x950.000000_200.761000_um_0.000000_0 1 -825 0)
+      (pin RoundRect[T]Pad_800.000000x950.000000_200.761000_um_0.000000_0 2 825 0)
+    )
     (image "Crystal_SMD_3225-4Pin_3.2x2.5mm"
-      (outline (polygon signal 0  2095 -1745  -2095 -1745  -2095 1745  2095 1745))
+      (outline (polygon signal 0  -2095 1745  2095 1745  2095 -1745  -2095 -1745))
       (outline (path signal 120  -2060 1710  -2060 -1710))
       (outline (path signal 120  -2060 -1710  2060 -1710))
       (pin RoundRect[T]Pad_1400.000000x1200.000000_250.951000_um_0.000000_0 1 -1100 -850)
@@ -727,10 +834,10 @@
       (pin RoundRect[T]Pad_1400.000000x1200.000000_250.951000_um_0.000000_0 4 -1100 850)
     )
     (image L_Cenker_CKCS201610
-      (outline (polygon signal 0  1495 -1295  -1495 -1295  -1495 1295  1495 1295))
+      (outline (polygon signal 0  -1495 -1295  -1495 1295  1495 1295  1495 -1295))
       (outline (path signal 120  -1110 1310  1110 1310))
       (outline (path signal 120  1110 -1310  -1110 -1310))
-      (outline (path signal 100  -1000 800  1000 800  1000 -800  -1000 -800  -1000 800))
+      (outline (path signal 100  -1000 800  -1000 -800  1000 -800  1000 800  -1000 800))
       (pin RoundRect[T]Pad_1100.000000x2100.000000_250.951000_um_0.000000_0 1 -700 0)
       (pin RoundRect[T]Pad_1100.000000x2100.000000_250.951000_um_0.000000_0 2 700 0)
     )
@@ -829,14 +936,6 @@
       (pin RoundRect[T]Pad_200.000000x800.000000_50.190000_um_0.000000_0 80 -3800 4950)
       (pin Rect[T]Pad_3400.000000x3400.000000_um 81 0 0)
     )
-    (image C_0603_1608Metric::1
-      (outline (polygon signal 0  -1475 -725  -1475 725  1475 725  1475 -725))
-      (outline (path signal 120  -140.58 510  140.58 510))
-      (outline (path signal 120  -140.58 -510  140.58 -510))
-      (outline (path signal 100  -800 400  -800 -400  800 -400  800 400  -800 400))
-      (pin RoundRect[T]Pad_900.000000x950.000000_225.856000_um_0.000000_0 1 -775 0)
-      (pin RoundRect[T]Pad_900.000000x950.000000_225.856000_um_0.000000_0 2 775 0)
-    )
     (image PinHeader_1x08_P2.54mm_Vertical
       (outline (polygon signal 0  1765 -19545  -1765 -19545  -1765 1765  1765 1765))
       (outline (path signal 120  -1380 1380  0 1380))
@@ -885,46 +984,46 @@
       (outline (path signal 100  14985 1270  14985 -49530))
       (outline (path signal 100  14985 -49530  255 -49530))
       (outline (path signal 100  -1270 1330  16510 1330  16510 -49590  -1270 -49590  -1270 1330))
-      (pin RoundRect[A]Pad_1600.000000x1600.000000_250.951000_um_0.000000_0 1 0 0)
-      (pin Round[A]Pad_1600.000000_um 2 0 -2540)
-      (pin Round[A]Pad_1600.000000_um 3 0 -5080)
-      (pin Round[A]Pad_1600.000000_um 4 0 -7620)
-      (pin Round[A]Pad_1600.000000_um 5 0 -10160)
-      (pin Round[A]Pad_1600.000000_um 6 0 -12700)
-      (pin Round[A]Pad_1600.000000_um 7 0 -15240)
-      (pin Round[A]Pad_1600.000000_um 8 0 -17780)
-      (pin Round[A]Pad_1600.000000_um 9 0 -20320)
-      (pin Round[A]Pad_1600.000000_um 10 0 -22860)
-      (pin Round[A]Pad_1600.000000_um 11 0 -25400)
-      (pin Round[A]Pad_1600.000000_um 12 0 -27940)
-      (pin Round[A]Pad_1600.000000_um 13 0 -30480)
-      (pin Round[A]Pad_1600.000000_um 14 0 -33020)
-      (pin Round[A]Pad_1600.000000_um 15 0 -35560)
-      (pin Round[A]Pad_1600.000000_um 16 0 -38100)
-      (pin Round[A]Pad_1600.000000_um 17 0 -40640)
-      (pin Round[A]Pad_1600.000000_um 18 0 -43180)
-      (pin Round[A]Pad_1600.000000_um 19 0 -45720)
-      (pin Round[A]Pad_1600.000000_um 20 0 -48260)
-      (pin Round[A]Pad_1600.000000_um 21 15240 -48260)
-      (pin Round[A]Pad_1600.000000_um 22 15240 -45720)
-      (pin Round[A]Pad_1600.000000_um 23 15240 -43180)
-      (pin Round[A]Pad_1600.000000_um 24 15240 -40640)
-      (pin Round[A]Pad_1600.000000_um 25 15240 -38100)
-      (pin Round[A]Pad_1600.000000_um 26 15240 -35560)
-      (pin Round[A]Pad_1600.000000_um 27 15240 -33020)
-      (pin Round[A]Pad_1600.000000_um 28 15240 -30480)
-      (pin Round[A]Pad_1600.000000_um 29 15240 -27940)
-      (pin Round[A]Pad_1600.000000_um 30 15240 -25400)
-      (pin Round[A]Pad_1600.000000_um 31 15240 -22860)
-      (pin Round[A]Pad_1600.000000_um 32 15240 -20320)
-      (pin Round[A]Pad_1600.000000_um 33 15240 -17780)
-      (pin Round[A]Pad_1600.000000_um 34 15240 -15240)
-      (pin Round[A]Pad_1600.000000_um 35 15240 -12700)
-      (pin Round[A]Pad_1600.000000_um 36 15240 -10160)
-      (pin Round[A]Pad_1600.000000_um 37 15240 -7620)
-      (pin Round[A]Pad_1600.000000_um 38 15240 -5080)
-      (pin Round[A]Pad_1600.000000_um 39 15240 -2540)
-      (pin Round[A]Pad_1600.000000_um 40 15240 0)
+      (pin RoundRect[A]Pad_1650.000000x1650.000000_258.794000_um_0.000000_0 1 0 0)
+      (pin Round[A]Pad_1650.000000_um 2 0 -2540)
+      (pin Round[A]Pad_1650.000000_um 3 0 -5080)
+      (pin Round[A]Pad_1650.000000_um 4 0 -7620)
+      (pin Round[A]Pad_1650.000000_um 5 0 -10160)
+      (pin Round[A]Pad_1650.000000_um 6 0 -12700)
+      (pin Round[A]Pad_1650.000000_um 7 0 -15240)
+      (pin Round[A]Pad_1650.000000_um 8 0 -17780)
+      (pin Round[A]Pad_1650.000000_um 9 0 -20320)
+      (pin Round[A]Pad_1650.000000_um 10 0 -22860)
+      (pin Round[A]Pad_1650.000000_um 11 0 -25400)
+      (pin Round[A]Pad_1650.000000_um 12 0 -27940)
+      (pin Round[A]Pad_1650.000000_um 13 0 -30480)
+      (pin Round[A]Pad_1650.000000_um 14 0 -33020)
+      (pin Round[A]Pad_1650.000000_um 15 0 -35560)
+      (pin Round[A]Pad_1650.000000_um 16 0 -38100)
+      (pin Round[A]Pad_1650.000000_um 17 0 -40640)
+      (pin Round[A]Pad_1650.000000_um 18 0 -43180)
+      (pin Round[A]Pad_1650.000000_um 19 0 -45720)
+      (pin Round[A]Pad_1650.000000_um 20 0 -48260)
+      (pin Round[A]Pad_1650.000000_um 21 15240 -48260)
+      (pin Round[A]Pad_1650.000000_um 22 15240 -45720)
+      (pin Round[A]Pad_1650.000000_um 23 15240 -43180)
+      (pin Round[A]Pad_1650.000000_um 24 15240 -40640)
+      (pin Round[A]Pad_1650.000000_um 25 15240 -38100)
+      (pin Round[A]Pad_1650.000000_um 26 15240 -35560)
+      (pin Round[A]Pad_1650.000000_um 27 15240 -33020)
+      (pin Round[A]Pad_1650.000000_um 28 15240 -30480)
+      (pin Round[A]Pad_1650.000000_um 29 15240 -27940)
+      (pin Round[A]Pad_1650.000000_um 30 15240 -25400)
+      (pin Round[A]Pad_1650.000000_um 31 15240 -22860)
+      (pin Round[A]Pad_1650.000000_um 32 15240 -20320)
+      (pin Round[A]Pad_1650.000000_um 33 15240 -17780)
+      (pin Round[A]Pad_1650.000000_um 34 15240 -15240)
+      (pin Round[A]Pad_1650.000000_um 35 15240 -12700)
+      (pin Round[A]Pad_1650.000000_um 36 15240 -10160)
+      (pin Round[A]Pad_1650.000000_um 37 15240 -7620)
+      (pin Round[A]Pad_1650.000000_um 38 15240 -5080)
+      (pin Round[A]Pad_1650.000000_um 39 15240 -2540)
+      (pin Round[A]Pad_1650.000000_um 40 15240 0)
     )
     (image MountingHole_3.2mm_M3_Pad
       (outline (polygon signal 0  372.747 3427.32  741.112 3366.93  1100.8 3267.06  1447.58 3128.89
@@ -959,11 +1058,11 @@
             3180.58 352.026  3200 0))
       (pin Round[A]Pad_6400.000000_um 1 0 0)
     )
-    (padstack Round[A]Pad_1600.000000_um
-      (shape (circle F.Cu 1600))
-      (shape (circle In1.Cu 1600))
-      (shape (circle In2.Cu 1600))
-      (shape (circle B.Cu 1600))
+    (padstack Round[A]Pad_1650.000000_um
+      (shape (circle F.Cu 1650))
+      (shape (circle In1.Cu 1650))
+      (shape (circle In2.Cu 1650))
+      (shape (circle B.Cu 1650))
       (attach off)
     )
     (padstack Round[A]Pad_1700.000000_um
@@ -1030,6 +1129,15 @@
             1327.45 -427.449  1246.04 -481.848  1150 -500.95  -1150 -500.951
             -1246.04 -481.848  -1327.45 -427.449  -1381.85 -346.035  -1400.95 -249.999
             -1400.95 250))
+      (attach off)
+    )
+    (padstack RoundRect[T]Pad_300.000000x550.000000_75.285000_um_0.000000_0
+      (shape (polygon F.Cu 0  -150.285 200  -144.554 228.81  -128.235 253.235  -103.81 269.554
+            -74.999 275.284  75 275.285  103.81 269.554  128.235 253.235
+            144.554 228.81  150.284 199.999  150.285 -200  144.554 -228.81
+            128.235 -253.235  103.81 -269.554  74.999 -275.284  -75 -275.285
+            -103.81 -269.554  -128.235 -253.235  -144.554 -228.81  -150.284 -199.999
+            -150.285 200))
       (attach off)
     )
     (padstack RoundRect[T]Pad_300.000000x1150.000000_75.285000_um_0.000000_0
@@ -1112,6 +1220,15 @@
             -550.951 800))
       (attach off)
     )
+    (padstack RoundRect[T]Pad_1125.000000x3400.000000_250.951000_um_0.000000_0
+      (shape (polygon F.Cu 0  -563.451 1450  -544.348 1546.04  -489.949 1627.45  -408.535 1681.85
+            -312.499 1700.95  312.5 1700.95  408.535 1681.85  489.949 1627.45
+            544.348 1546.04  563.45 1450  563.451 -1450  544.348 -1546.04
+            489.949 -1627.45  408.535 -1681.85  312.499 -1700.95  -312.5 -1700.95
+            -408.535 -1681.85  -489.949 -1627.45  -544.348 -1546.04  -563.45 -1450
+            -563.451 1450))
+      (attach off)
+    )
     (padstack RoundRect[T]Pad_1325.000000x600.000000_150.571000_um_0.000000_0
       (shape (polygon F.Cu 0  -663.071 150  -651.609 207.621  -618.97 256.47  -570.121 289.109
             -512.499 300.57  512.5 300.571  570.121 289.109  618.97 256.47
@@ -1119,6 +1236,15 @@
             618.97 -256.47  570.121 -289.109  512.499 -300.57  -512.5 -300.571
             -570.121 -289.109  -618.97 -256.47  -651.609 -207.621  -663.07 -149.999
             -663.071 150))
+      (attach off)
+    )
+    (padstack RoundRect[T]Pad_1340.000000x2390.000000_250.951000_um_0.000000_0
+      (shape (polygon F.Cu 0  -670.951 945  -651.848 1041.04  -597.449 1122.45  -516.035 1176.85
+            -419.999 1195.95  420 1195.95  516.035 1176.85  597.449 1122.45
+            651.848 1041.04  670.95 944.999  670.951 -945  651.848 -1041.04
+            597.449 -1122.45  516.035 -1176.85  419.999 -1195.95  -420 -1195.95
+            -516.035 -1176.85  -597.449 -1122.45  -651.848 -1041.04  -670.95 -944.999
+            -670.951 945))
       (attach off)
     )
     (padstack RoundRect[T]Pad_1400.000000x1200.000000_250.951000_um_0.000000_0
@@ -1130,31 +1256,22 @@
             -700.951 350))
       (attach off)
     )
-    (padstack RoundRect[A]Pad_1600.000000x1600.000000_250.951000_um_0.000000_0
-      (shape (polygon F.Cu 0  -800.951 550  -781.848 646.035  -727.449 727.449  -646.035 781.848
-            -549.999 800.95  550 800.951  646.035 781.848  727.449 727.449
-            781.848 646.035  800.95 549.999  800.951 -550  781.848 -646.035
-            727.449 -727.449  646.035 -781.848  549.999 -800.95  -550 -800.951
-            -646.035 -781.848  -727.449 -727.449  -781.848 -646.035  -800.95 -549.999
-            -800.951 550))
-      (shape (polygon In1.Cu 0  -800.951 550  -781.848 646.035  -727.449 727.449  -646.035 781.848
-            -549.999 800.95  550 800.951  646.035 781.848  727.449 727.449
-            781.848 646.035  800.95 549.999  800.951 -550  781.848 -646.035
-            727.449 -727.449  646.035 -781.848  549.999 -800.95  -550 -800.951
-            -646.035 -781.848  -727.449 -727.449  -781.848 -646.035  -800.95 -549.999
-            -800.951 550))
-      (shape (polygon In2.Cu 0  -800.951 550  -781.848 646.035  -727.449 727.449  -646.035 781.848
-            -549.999 800.95  550 800.951  646.035 781.848  727.449 727.449
-            781.848 646.035  800.95 549.999  800.951 -550  781.848 -646.035
-            727.449 -727.449  646.035 -781.848  549.999 -800.95  -550 -800.951
-            -646.035 -781.848  -727.449 -727.449  -781.848 -646.035  -800.95 -549.999
-            -800.951 550))
-      (shape (polygon B.Cu 0  -800.951 550  -781.848 646.035  -727.449 727.449  -646.035 781.848
-            -549.999 800.95  550 800.951  646.035 781.848  727.449 727.449
-            781.848 646.035  800.95 549.999  800.951 -550  781.848 -646.035
-            727.449 -727.449  646.035 -781.848  549.999 -800.95  -550 -800.951
-            -646.035 -781.848  -727.449 -727.449  -781.848 -646.035  -800.95 -549.999
-            -800.951 550))
+    (padstack RoundRect[T]Pad_1475.000000x600.000000_150.571000_um_0.000000_0
+      (shape (polygon F.Cu 0  -738.071 150  -726.609 207.621  -693.97 256.47  -645.121 289.109
+            -587.499 300.57  587.5 300.571  645.121 289.109  693.97 256.47
+            726.609 207.621  738.07 149.999  738.071 -150  726.609 -207.621
+            693.97 -256.47  645.121 -289.109  587.499 -300.57  -587.5 -300.571
+            -645.121 -289.109  -693.97 -256.47  -726.609 -207.621  -738.07 -149.999
+            -738.071 150))
+      (attach off)
+    )
+    (padstack RoundRect[T]Pad_1500.000000x4000.000000_250.952000_um_0.000000_0
+      (shape (polygon F.Cu 0  -750.951 1750  -731.848 1846.03  -677.449 1927.45  -596.034 1981.85
+            -499.999 2000.95  499.999 2000.95  596.034 1981.85  677.449 1927.45
+            731.848 1846.03  750.951 1750  750.951 -1750  731.848 -1846.03
+            677.449 -1927.45  596.034 -1981.85  499.999 -2000.95  -499.999 -2000.95
+            -596.034 -1981.85  -677.449 -1927.45  -731.848 -1846.03  -750.951 -1750
+            -750.951 1750))
       (attach off)
     )
     (padstack RoundRect[T]Pad_1625.000000x650.000000_163.118000_um_0.000000_0
@@ -1164,6 +1281,33 @@
             765.342 -277.842  712.423 -313.201  650 -325.618  -650 -325.618
             -712.423 -313.201  -765.342 -277.842  -800.701 -224.923  -813.118 -162.5
             -813.118 162.5))
+      (attach off)
+    )
+    (padstack RoundRect[A]Pad_1650.000000x1650.000000_258.794000_um_0.000000_0
+      (shape (polygon F.Cu 0  -825.981 567.187  -806.281 666.223  -750.182 750.182  -666.223 806.281
+            -567.187 825.981  567.187 825.981  666.223 806.281  750.182 750.182
+            806.281 666.223  825.981 567.187  825.981 -567.187  806.281 -666.223
+            750.182 -750.182  666.223 -806.281  567.187 -825.981  -567.187 -825.981
+            -666.223 -806.281  -750.182 -750.182  -806.281 -666.223  -825.981 -567.187
+            -825.981 567.187))
+      (shape (polygon In1.Cu 0  -825.981 567.187  -806.281 666.223  -750.182 750.182
+            -666.223 806.281  -567.187 825.981  567.187 825.981  666.223 806.281
+            750.182 750.182  806.281 666.223  825.981 567.187  825.981 -567.187
+            806.281 -666.223  750.182 -750.182  666.223 -806.281  567.187 -825.981
+            -567.187 -825.981  -666.223 -806.281  -750.182 -750.182  -806.281 -666.223
+            -825.981 -567.187  -825.981 567.187))
+      (shape (polygon In2.Cu 0  -825.981 567.187  -806.281 666.223  -750.182 750.182
+            -666.223 806.281  -567.187 825.981  567.187 825.981  666.223 806.281
+            750.182 750.182  806.281 666.223  825.981 567.187  825.981 -567.187
+            806.281 -666.223  750.182 -750.182  666.223 -806.281  567.187 -825.981
+            -567.187 -825.981  -666.223 -806.281  -750.182 -750.182  -806.281 -666.223
+            -825.981 -567.187  -825.981 567.187))
+      (shape (polygon B.Cu 0  -825.981 567.187  -806.281 666.223  -750.182 750.182  -666.223 806.281
+            -567.187 825.981  567.187 825.981  666.223 806.281  750.182 750.182
+            806.281 666.223  825.981 567.187  825.981 -567.187  806.281 -666.223
+            750.182 -750.182  666.223 -806.281  567.187 -825.981  -567.187 -825.981
+            -666.223 -806.281  -750.182 -750.182  -806.281 -666.223  -825.981 -567.187
+            -825.981 567.187))
       (attach off)
     )
     (padstack RoundRect[T]Pad_1900.000000x400.000000_100.381000_um_0.000000_0
@@ -1216,10 +1360,6 @@
       (shape (rect F.Cu -650 -950 650 950))
       (attach off)
     )
-    (padstack Rect[T]Pad_1500.000000x3600.000000_um
-      (shape (rect F.Cu -750 -1800 750 1800))
-      (attach off)
-    )
     (padstack Rect[T]Pad_1500.000000x900.000000_um
       (shape (rect F.Cu -750 -450 750 450))
       (attach off)
@@ -1238,43 +1378,65 @@
       (shape (circle B.Cu 500))
       (attach off)
     )
+    (padstack "Via[0-3]_600:300_um"
+      (shape (circle F.Cu 600))
+      (shape (circle In1.Cu 600))
+      (shape (circle In2.Cu 600))
+      (shape (circle B.Cu 600))
+      (attach off)
+    )
+    (padstack "Via[0-3]_450:200_um"
+      (shape (circle F.Cu 450))
+      (shape (circle In1.Cu 450))
+      (shape (circle In2.Cu 450))
+      (shape (circle B.Cu 450))
+      (attach off)
+    )
   )
   (network
     (net GND
-      (pins SW3-2 SW3-2@1 D2-1 SW2-2 SW2-2@1 SW1-2 SW1-2@1 C18-2 J_SD-6 J_SD-10 J_SD-SH
-        J_SD-SH@1 J_SD-SH@2 J_SD-SH@3 C17-1 C16-1 C15-1 J_ESP-1 U3-1 U3-15 U3-38 U3-39
-        U3-39@1 U3-39@2 U3-39@3 U3-39@4 U3-39@5 U3-39@6 U3-39@7 U3-39@8 U3-39@9 U3-39@10
-        U3-39@11 U3-39@12 U3-39@13 U3-39@14 U3-39@15 U3-39@16 U3-39@17 U3-39@18 U3-39@19
-        U3-39@20 D4-1 D3-1 C23-2 U10-10 U10-15 U10-16 U10-17 D1-1 C14-2 C12-2 U6-4
-        D5-1 R47-2 C26-2 C25-2 C24-2 U11-2 R57-2 R56-2 U12-2 J_ACC-A1 J_ACC-A12 J_ACC-B1
-        J_ACC-B12 J_ACC-SH J_ACC-SH@1 J_ACC-SH@2 J_ACC-SH@3 U7-2 R25-2 R24-1 J_USB-A1
-        J_USB-A12 J_USB-B1 J_USB-B12 J_USB-SH J_USB-SH@1 J_USB-SH@2 J_USB-SH@3 R21-2
-        J_HDMI-2 J_HDMI-5 J_HDMI-8 J_HDMI-11 J_HDMI-17 J_HDMI-SH J_HDMI-SH@1 J_HDMI-SH@2
-        J_HDMI-SH@3 C11-1 U5-4 C10-1 U4-4 C9-2 C8-2 Y1-2 Y1-4 C7-2 C6-2 C5-2 C4-1
-        C3-1 U2-62 U2-81 C22-2 U9-3 C21-2 U8-3 R41-2 C20-1 C19-1 R7-2 R4-2 C2-1 C1-1
-        J_DBG-1 U1B-29 U1A-21 H4-1 H3-1 H2-1 H1-1)
+      (pins SW3-2 SW3-2@1 R68-2 Q1-2 SW2-2 SW2-2@1 SW1-2 SW1-2@1 C18-2 J_SD-6 J_SD-10
+        J_SD-SH J_SD-SH@1 J_SD-SH@2 J_SD-SH@3 C17-1 C16-1 C15-1 J_ESP-1 U3-1 U3-15
+        U3-38 U3-39 U3-39@1 U3-39@2 U3-39@3 U3-39@4 U3-39@5 U3-39@6 U3-39@7 U3-39@8
+        U3-39@9 U3-39@10 U3-39@11 U3-39@12 U3-39@13 U3-39@14 U3-39@15 U3-39@16 U3-39@17
+        U3-39@18 U3-39@19 U3-39@20 R67-2 Q2-2 D3-1 C23-2 U10-10 U10-15 U10-16 U10-17
+        D1-1 C14-2 C12-2 U6-4 D5-1 R47-2 C26-2 C25-2 C24-2 U11-2 R57-2 R56-2 U12-2
+        J_ACC-A1 J_ACC-A12 J_ACC-B1 J_ACC-B12 J_ACC-SH J_ACC-SH@1 J_ACC-SH@2 J_ACC-SH@3
+        U7-2 R25-2 R24-1 J_USB-A1 J_USB-A12 J_USB-B1 J_USB-B12 J_USB-SH J_USB-SH@1
+        J_USB-SH@2 J_USB-SH@3 R21-2 C28-2 U13-1 U15-3 U15-8 U14-3 U14-8 J_HDMI-2 J_HDMI-5
+        J_HDMI-8 J_HDMI-11 J_HDMI-17 J_HDMI-SH J_HDMI-SH@1 J_HDMI-SH@2 J_HDMI-SH@3
+        C11-1 U5-4 C10-1 U4-4 C9-2 C8-2 Y1-2 Y1-4 C7-2 C6-2 C5-2 C27-2 C4-2 C3-2 U2-62
+        U2-81 C22-2 U9-3 C21-2 U8-3 R41-2 R60-2 C20-1 C19-1 R7-2 R4-2 C2-1 C1-1 J_DBG-1
+        U1B-29 U1A-21 H4-1 H3-1 H2-1 H1-1)
     )
     (net +3V3
       (pins R36-2 R35-2 R34-2 R33-2 R32-2 C18-1 J_SD-4 R31-2 R30-2 R29-1 C16-2 C15-2
-        U3-2 R46-2 C23-1 U10-9 R28-2 C14-1 L2-2 U6-1 R51-2 R11-2 C11-2 U5-8 R10-2
-        C10-2 U4-8 R9-2 C7-1 C5-1 C4-2 U2-5 U2-15 U2-24 U2-29 U2-41 U2-50 U2-59 U2-60
-        U2-61 U2-64 U2-68 U2-69 U2-76 R45-2 R44-2 R43-2 C22-1 U9-5 C21-1 U8-5 R42-2
-        C20-2 C19-2 R39-2 R5-2 C2-2 C1-2 R3-1 R2-1 R1-1 U1B-11 U1A-8)
+        U3-2 R46-2 C23-1 U10-9 R28-2 C14-1 L2-2 U6-1 R51-2 R53-2 R52-1 R11-2 C11-2
+        U5-8 R10-2 C10-2 U4-8 R9-2 C7-1 C5-1 R64-2 C4-1 U2-5 U2-15 U2-24 U2-29 U2-41
+        U2-50 U2-59 U2-60 U2-64 U2-68 U2-69 U2-76 R45-2 R44-2 R43-2 C22-1 U9-5 C21-1
+        U8-5 R42-2 R61-2 R62-2 C20-2 C19-2 R39-2 R5-2 C2-2 C1-2 R3-1 R2-1 R1-1 U1B-11
+        U1A-8)
+    )
+    (net VBUS_RAW
+      (pins U7-5 F1-1 J_USB-A4 J_USB-A9 J_USB-B4 J_USB-B9)
     )
     (net +5V_VBUS
-      (pins C12-1 U6-2 U6-3 C26-1 U11-5 U7-5 J_USB-A4 J_USB-A9 J_USB-B4 J_USB-B9 R20-1)
+      (pins R37-2 R49-2 C12-1 U6-2 U6-3 C26-1 U11-5 F1-2 U13-3)
     )
     (net +5V_HDMI
-      (pins R23-2 R22-2 R20-2 J_HDMI-18)
+      (pins R23-2 R22-2 C28-1 U13-2 J_HDMI-18)
     )
     (net +5V_ACC
-      (pins C25-1 C24-1 U11-1 U12-5 R53-2 R52-1 J_ACC-A4 J_ACC-A9 J_ACC-B4 J_ACC-B9)
+      (pins C25-1 C24-1 U11-1 U12-5 J_ACC-A4 J_ACC-A9 J_ACC-B4 J_ACC-B9)
     )
     (net +1V1
-      (pins C6-1 C3-2 L1-1 U2-10 U2-32 U2-51 U2-65)
+      (pins C6-1 C3-1 L1-2 U2-10 U2-32 U2-51 U2-65)
     )
     (net VREG_LX
-      (pins L1-2 U2-63)
+      (pins L1-1 U2-63)
+    )
+    (net VREG_AVDD
+      (pins R64-1 C27-1 U2-61)
     )
     (net USB_CC1
       (pins R24-2 J_USB-A5)
@@ -1295,10 +1457,16 @@
       (pins R26-2 U2-66)
     )
     (net ACC_CC1
-      (pins R52-2 J_ACC-A5)
+      (pins R58-1 R52-2 J_ACC-A5)
     )
     (net ACC_CC2
-      (pins R53-1 J_ACC-B5)
+      (pins R59-1 R53-1 J_ACC-B5)
+    )
+    (net ACC_CC1_SENSE
+      (pins U10-5 R58-2)
+    )
+    (net ACC_CC2_SENSE
+      (pins U10-6 R59-2)
     )
     (net ACC_DP_CONN
       (pins R57-1 R55-1 U12-3 U12-4 J_ACC-A6 J_ACC-B6)
@@ -1328,7 +1496,10 @@
       (pins R48-1 D3-2)
     )
     (net LED_Z80_DRV
-      (pins R49-2 U10-26)
+      (pins R67-1 Q2-1 U10-26)
+    )
+    (net LED_Z80_K
+      (pins Q2-3 D4-1)
     )
     (net LED_Z80_A
       (pins R49-1 D4-2)
@@ -1457,7 +1628,10 @@
       (pins U2-8 U8-2 R39-1 J_DBG-8 U1B-22 U1A-34)
     )
     (net CPU_RESB
-      (pins U10-21 R4-1 U1B-26 U1A-40)
+      (pins U10-21 R4-1 U1A-40)
+    )
+    (net Z80_RESB
+      (pins U10-1 R60-1 U1B-26)
     )
     (net CPU_NMIB
       (pins U2-23 R3-2 U1B-17 U1A-6)
@@ -1494,6 +1668,12 @@
     )
     (net Z80_BUSRQ_N
       (pins U10-23 R41-1 J_DBG-5 U1B-25)
+    )
+    (net Z80_BUSAK_N
+      (pins U10-2 R61-1 U1B-23)
+    )
+    (net Z80_M1_N
+      (pins U10-3 R62-1 U1B-27)
     )
     (net Z80_WAIT_N
       (pins R42-1 U1B-24)
@@ -1538,28 +1718,28 @@
       (pins R19-2 U2-11)
     )
     (net HDMI_D2P
-      (pins R12-1 J_HDMI-1)
+      (pins R12-1 U14-1 U14-10 J_HDMI-1)
     )
     (net HDMI_D2N
-      (pins R13-1 J_HDMI-3)
+      (pins R13-1 U14-2 U14-9 J_HDMI-3)
     )
     (net HDMI_D1P
-      (pins R14-1 J_HDMI-4)
+      (pins R14-1 U14-4 U14-7 J_HDMI-4)
     )
     (net HDMI_D1N
-      (pins R15-1 J_HDMI-6)
+      (pins R15-1 U14-5 U14-6 J_HDMI-6)
     )
     (net HDMI_D0P
-      (pins R16-1 J_HDMI-7)
+      (pins R16-1 U15-1 U15-10 J_HDMI-7)
     )
     (net HDMI_D0N
-      (pins R17-1 J_HDMI-9)
+      (pins R17-1 U15-2 U15-9 J_HDMI-9)
     )
     (net HDMI_CKP
-      (pins R18-1 J_HDMI-10)
+      (pins R18-1 U15-4 U15-7 J_HDMI-10)
     )
     (net HDMI_CKN
-      (pins R19-1 J_HDMI-12)
+      (pins R19-1 U15-5 U15-6 J_HDMI-12)
     )
     (net HDMI_HPD
       (pins R21-1 J_HDMI-19)
@@ -1582,17 +1762,26 @@
     (net IPC_SPI_CSN
       (pins R31-1 U3-29 U2-37)
     )
+    (net ESP_EN_DRV
+      (pins R63-1 U10-4)
+    )
     (net ESP_EN
-      (pins C17-2 R29-2 U3-3)
+      (pins R63-2 C17-2 R29-2 U3-3)
     )
     (net ESP_IO0
       (pins R30-1 J_ESP-2 U3-25)
     )
     (net ESP_RXD0
-      (pins J_ESP-3 U3-34)
+      (pins R65-1 U3-34)
     )
     (net ESP_TXD0
-      (pins J_ESP-4 U3-35)
+      (pins R66-1 U3-35)
+    )
+    (net J_ESP_RXD0
+      (pins R65-2 J_ESP-3)
+    )
+    (net J_ESP_TXD0
+      (pins R66-2 J_ESP-4)
     )
     (net SD_CSN
       (pins R32-1 J_SD-2 U3-10)
@@ -1613,7 +1802,10 @@
       (pins R36-1 SW2-1 SW2-1@1 U3-33)
     )
     (net BT_LED_DRV
-      (pins R37-2 U3-26)
+      (pins R68-1 Q1-1 U3-26)
+    )
+    (net BT_LED_K
+      (pins Q1-3 D2-1)
     )
     (net BT_LED_A
       (pins R37-1 D2-2)
@@ -1621,22 +1813,7 @@
     (net PWR_LED_A
       (pins R28-1 D1-2)
     )
-    (class kicad_default +1V1 +3V3 +5V_ACC +5V_HDMI +5V_VBUS ACC_CC1 ACC_CC2
-      ACC_DM_CONN ACC_DP_CONN ACC_FAULT_N ACC_VBUS_EN BE_6502 BOOTSEL_BTN_N
-      BT_LED_A BT_LED_DRV BT_PAIR_BTN_N BUCK_BST BUCK_SW BUS_RW_N CPU_A0 CPU_A1
-      CPU_A10 CPU_A11 CPU_A12 CPU_A13 CPU_A14 CPU_A15 CPU_A2 CPU_A3 CPU_A4
-      CPU_A5 CPU_A6 CPU_A7 CPU_A8 CPU_A9 CPU_D0 CPU_D1 CPU_D2 CPU_D3 CPU_D4
-      CPU_D5 CPU_D6 CPU_D7 CPU_IRQB CPU_NMIB CPU_PHI2 CPU_PHI2_SRC CPU_RDY_6502
-      CPU_RESB CPU_SOB CPU_SYNC CPU_VPB ESP_EN ESP_IO0 ESP_RXD0 ESP_TXD0 EXP_CS_N
-      GND HDMI_CKN HDMI_CKP HDMI_D0N HDMI_D0P HDMI_D1N HDMI_D1P HDMI_D2N HDMI_D2P
-      HDMI_HPD HDMI_SCL HDMI_SDA HSTX_CKN HSTX_CKP HSTX_D0N HSTX_D0P HSTX_D1N
-      HSTX_D1P HSTX_D2N HSTX_D2P IPC_SPI_CSN IPC_SPI_MISO IPC_SPI_MOSI IPC_SPI_SCK
-      LED_6502_A LED_6502_DRV LED_ACC_A LED_ACC_DRV LED_Z80_A LED_Z80_DRV
-      PSRAM_CS_N PWR_LED_A QSPI_SCLK QSPI_SD0 QSPI_SD1 QSPI_SD2 QSPI_SD3 QSPI_SS_N
-      RP_RUN SD_CDN SD_CSN SD_MISO SD_MOSI SD_SCK USB_CC1 USB_CC2 USB_DM USB_DM_CONN
-      USB_DP USB_DP_CONN USB_HOST_DM USB_HOST_DP VREG_LX XIN XOUT XOUT_R Z80_BUSRQ_N
-      Z80_CLK Z80_CLK_SRC Z80_IORQ_N Z80_MREQ_N Z80_MREQ_QUAL_N Z80_NO_RW
-      Z80_RD_N Z80_WAIT_N
+    (class kicad_default ACC_CC1 ACC_CC1_SENSE ACC_CC2 ACC_CC2_SENSE ACC_DM_CONN ACC_DP_CONN ACC_FAULT_N ACC_VBUS_EN BE_6502 BOOTSEL_BTN_N BT_LED_A BT_LED_DRV BT_LED_K BT_PAIR_BTN_N BUCK_BST BUS_RW_N CPU_A0 CPU_A1 CPU_A10 CPU_A11 CPU_A12 CPU_A13 CPU_A14 CPU_A15 CPU_A2 CPU_A3 CPU_A4 CPU_A5 CPU_A6 CPU_A7 CPU_A8 CPU_A9 CPU_D0 CPU_D1 CPU_D2 CPU_D3 CPU_D4 CPU_D5 CPU_D6 CPU_D7 CPU_IRQB CPU_NMIB CPU_PHI2 CPU_PHI2_SRC CPU_RDY_6502 CPU_RESB CPU_SOB CPU_SYNC CPU_VPB ESP_EN ESP_EN_DRV ESP_IO0 ESP_RXD0 ESP_TXD0 EXP_CS_N HDMI_CKN HDMI_CKP HDMI_D0N HDMI_D0P HDMI_D1N HDMI_D1P HDMI_D2N HDMI_D2P HDMI_HPD HDMI_SCL HDMI_SDA HSTX_CKN HSTX_CKP HSTX_D0N HSTX_D0P HSTX_D1N HSTX_D1P HSTX_D2N HSTX_D2P IPC_SPI_CSN IPC_SPI_MISO IPC_SPI_MOSI IPC_SPI_SCK J_ESP_RXD0 J_ESP_TXD0 LED_6502_A LED_6502_DRV LED_ACC_A LED_ACC_DRV LED_Z80_A LED_Z80_DRV LED_Z80_K PSRAM_CS_N PWR_LED_A QSPI_SCLK QSPI_SD0 QSPI_SD1 QSPI_SD2 QSPI_SD3 QSPI_SS_N RP_RUN SD_CDN SD_CSN SD_MISO SD_MOSI SD_SCK USB_CC1 USB_CC2 USB_DM USB_DM_CONN USB_DP USB_DP_CONN USB_HOST_DM USB_HOST_DP XIN XOUT XOUT_R Z80_BUSAK_N Z80_BUSRQ_N Z80_CLK Z80_CLK_SRC Z80_IORQ_N Z80_M1_N Z80_MREQ_N Z80_MREQ_QUAL_N Z80_NO_RW Z80_RD_N Z80_RESB Z80_WAIT_N
       (circuit
         (use_via "Via[0-3]_500:250_um")
       )
@@ -1645,39 +1822,245 @@
         (clearance 150)
       )
     )
+    (class Power +1V1 +3V3 +5V_ACC +5V_VBUS BUCK_SW GND VBUS_RAW VREG_AVDD VREG_LX
+      (circuit
+        (use_via "Via[0-3]_600:300_um")
+      )
+      (rule
+        (width 600)
+        (clearance 150)
+      )
+    )
+    (class PowerHDMI +5V_HDMI
+      (circuit
+        (use_via "Via[0-3]_500:250_um")
+      )
+      (rule
+        (width 400)
+        (clearance 150)
+      )
+    )
   )
   (wiring
-    (wire (path F.Cu 160  115000 -54450  115000 -53000)(net HDMI_CKN)(type fix))
-    (wire (path F.Cu 160  118000 -60990  115000 -54450)(net HDMI_CKN)(type fix))
-    (wire (path F.Cu 160  115300 -69900  118000 -62010)(net HSTX_CKN)(type fix))
-    (wire (path F.Cu 160  115300 -71050  115300 -69900)(net HSTX_CKN)(type fix))
+    (wire (path F.Cu 750  141250 -51490  139850 -51490)(net GND)(type fix))
+    (wire (path F.Cu 600  136025 -61400  134975 -61400)(net GND)(type fix))
+    (wire (path F.Cu 600  136025 -55800  134975 -55800)(net GND)(type fix))
+    (wire (path F.Cu 600  135850 -52800  134800 -52800)(net GND)(type fix))
+    (wire (path F.Cu 700  137750 -52800  139200 -54700)(net +3V3)(type fix))
+    (wire (path F.Cu 700  137750 -52800  139200 -53600)(net +3V3)(type fix))
+    (wire (path F.Cu 700  137750 -52800  139200 -52500)(net +3V3)(type fix))
+    (wire (path F.Cu 850  139200 -52760  141250 -52760)(net +3V3)(type fix))
+    (wire (path F.Cu 850  137575 -55800  139200 -52760)(net +3V3)(type fix))
+    (wire (path F.Cu 850  137750 -52800  137575 -55800)(net +3V3)(type fix))
+    (wire (path F.Cu 700  103000 -61250  103000 -60100)(net GND)(type fix))
+    (wire (path F.Cu 600  93800 -54425  93800 -53375)(net GND)(type fix))
+    (wire (path F.Cu 550  98737.5 -56150  98737.5 -57300)(net GND)(type fix))
+    (wire (path F.Cu 700  103000 -63150  103850 -64400)(net +3V3)(type fix))
+    (wire (path F.Cu 700  103000 -63150  103000 -64400)(net +3V3)(type fix))
+    (wire (path F.Cu 700  103000 -63150  100600 -64200)(net +3V3)(type fix))
+    (wire (path F.Cu 700  103000 -63150  100600 -63300)(net +3V3)(type fix))
+    (wire (path F.Cu 900  98800 -62000  103000 -63150)(net +3V3)(type fix))
+    (wire (path F.Cu 800  95200 -58650  95200 -62000)(net BUCK_SW)(type fix))
+    (wire (path F.Cu 800  100350 -58650  95200 -58650)(net BUCK_SW)(type fix))
+    (wire (path F.Cu 800  100350 -55200  100350 -58650)(net BUCK_SW)(type fix))
+    (wire (path F.Cu 800  98737.5 -55200  100350 -55200)(net BUCK_SW)(type fix))
+    (wire (path F.Cu 350  107300 -77500  108200 -77500)(net GND)(type fix))
+    (wire (path F.Cu 350  105100 -75800  104200 -75800)(net GND)(type fix))
+    (wire (path F.Cu 400  101825 -79900  100975 -79900)(net GND)(type fix))
+    (wire (path F.Cu 400  105425 -72800  104575 -72800)(net GND)(type fix))
+    (wire (path F.Cu 200  105100 -79900  103375 -79900)(net XOUT)(type fix))
+    (wire (path F.Cu 200  105100 -79900  105100 -77500)(net XOUT)(type fix))
+    (wire (path F.Cu 200  106375 -79900  105100 -79900)(net XOUT)(type fix))
+    (wire (path F.Cu 200  109100 -79900  108025 -79900)(net XOUT_R)(type fix))
+    (wire (path F.Cu 200  109100 -76200  109100 -79900)(net XOUT_R)(type fix))
+    (wire (path F.Cu 200  110550 -76200  109100 -76200)(net XOUT_R)(type fix))
+    (wire (path F.Cu 200  107300 -72800  106975 -72800)(net XIN)(type fix))
+    (wire (path F.Cu 200  107300 -75800  107300 -72800)(net XIN)(type fix))
+    (wire (path F.Cu 200  110550 -75800  107300 -75800)(net XIN)(type fix))
+    (wire (path F.Cu 550  125025 -84500  125925 -84500)(net +3V3)(type fix))
+    (wire (path F.Cu 550  124975 -81800  125875 -81800)(net GND)(type fix))
+    (wire (path F.Cu 550  123425 -81800  123375 -84500)(net VREG_AVDD)(type fix))
+    (wire (path F.Cu 550  120850 -81800  123425 -81800)(net VREG_AVDD)(type fix))
+    (wire (path F.Cu 200  120850 -79800  120850 -81800)(net VREG_AVDD)(type fix))
+    (wire (path F.Cu 200  120450 -79800  120850 -79800)(net VREG_AVDD)(type fix))
+    (wire (path F.Cu 600  128775 -77600  129675 -77600)(net GND)(type fix))
+    (wire (path F.Cu 600  123800 -77600  127225 -77600)(net +1V1)(type fix))
+    (wire (path F.Cu 600  121950 -77600  123800 -77600)(net +1V1)(type fix))
+    (wire (path F.Cu 200  121350 -78200  121950 -77600)(net +1V1)(type fix))
+    (wire (path F.Cu 200  120450 -78200  121350 -78200)(net +1V1)(type fix))
+    (wire (path F.Cu 600  121950 -79000  123800 -79000)(net VREG_LX)(type fix))
+    (wire (path F.Cu 220  120450 -79000  121950 -79000)(net VREG_LX)(type fix))
+    (wire (path F.Cu 200  121050 -79400  121600 -79950)(net GND)(type fix))
+    (wire (path F.Cu 200  120450 -79400  121050 -79400)(net GND)(type fix))
+    (wire (path F.Cu 500  126200 -72425  126200 -71525)(net GND)(type fix))
+    (wire (path B.Cu 600  126200 -74875  118050 -73450)(net +1V1)(type fix))
+    (wire (path F.Cu 500  126200 -73975  126200 -74875)(net +1V1)(type fix))
+    (wire (path B.Cu 600  112950 -76600  112950 -73450)(net +1V1)(type fix))
+    (wire (path B.Cu 600  112950 -78550  112950 -76600)(net +1V1)(type fix))
+    (wire (path B.Cu 600  115950 -78550  112950 -78550)(net +1V1)(type fix))
+    (wire (path B.Cu 600  118050 -78550  115950 -78550)(net +1V1)(type fix))
+    (wire (path B.Cu 600  118050 -78150  118050 -78550)(net +1V1)(type fix))
+    (wire (path B.Cu 600  118050 -73450  118050 -78150)(net +1V1)(type fix))
+    (wire (path B.Cu 600  115700 -73450  118050 -73450)(net +1V1)(type fix))
+    (wire (path B.Cu 600  112950 -73450  115700 -73450)(net +1V1)(type fix))
+    (wire (path F.Cu 200  119750 -78200  118050 -78150)(net +1V1)(type fix))
+    (wire (path F.Cu 200  120450 -78200  119750 -78200)(net +1V1)(type fix))
+    (wire (path F.Cu 200  115700 -80250  115950 -78550)(net +1V1)(type fix))
+    (wire (path F.Cu 200  115700 -80950  115700 -80250)(net +1V1)(type fix))
+    (wire (path F.Cu 200  111250 -76600  112950 -76600)(net +1V1)(type fix))
+    (wire (path F.Cu 200  110550 -76600  111250 -76600)(net +1V1)(type fix))
+    (wire (path F.Cu 200  115700 -71750  115700 -73450)(net +1V1)(type fix))
+    (wire (path F.Cu 200  115700 -71050  115700 -71750)(net +1V1)(type fix))
+    (wire (path F.Cu 200  119750 -76600  119050 -76800)(net +3V3)(type fix))
+    (wire (path F.Cu 200  120450 -76600  119750 -76600)(net +3V3)(type fix))
+    (wire (path F.Cu 200  119750 -77000  119050 -76800)(net +3V3)(type fix))
+    (wire (path F.Cu 200  120450 -77000  119750 -77000)(net +3V3)(type fix))
+    (wire (path F.Cu 200  119300 -80250  119050 -79550)(net +3V3)(type fix))
+    (wire (path F.Cu 200  119300 -80950  119300 -80250)(net +3V3)(type fix))
+    (wire (path F.Cu 200  118900 -80250  119050 -79550)(net +3V3)(type fix))
+    (wire (path F.Cu 200  118900 -80950  118900 -80250)(net +3V3)(type fix))
+    (wire (path F.Cu 200  119750 -73800  119050 -72600)(net +3V3)(type fix))
+    (wire (path F.Cu 200  120450 -73800  119750 -73800)(net +3V3)(type fix))
+    (wire (path F.Cu 200  119750 -78600  119050 -79050)(net +3V3)(type fix))
+    (wire (path F.Cu 200  120450 -78600  119750 -78600)(net +3V3)(type fix))
+    (wire (path F.Cu 200  115300 -80250  114950 -79550)(net +3V3)(type fix))
+    (wire (path F.Cu 200  115300 -80950  115300 -80250)(net +3V3)(type fix))
+    (wire (path F.Cu 200  111700 -80250  111900 -79550)(net +3V3)(type fix))
+    (wire (path F.Cu 200  111700 -80950  111700 -80250)(net +3V3)(type fix))
+    (wire (path F.Cu 200  111250 -75400  111950 -75400)(net +3V3)(type fix))
+    (wire (path F.Cu 200  110550 -75400  111250 -75400)(net +3V3)(type fix))
+    (wire (path F.Cu 200  111250 -73400  111950 -73400)(net +3V3)(type fix))
+    (wire (path F.Cu 200  110550 -73400  111250 -73400)(net +3V3)(type fix))
+    (wire (path F.Cu 200  113700 -71750  113700 -72450)(net +3V3)(type fix))
+    (wire (path F.Cu 200  113700 -71050  113700 -71750)(net +3V3)(type fix))
+    (wire (path F.Cu 200  117700 -71750  117700 -72450)(net +3V3)(type fix))
+    (wire (path F.Cu 200  117700 -71050  117700 -71750)(net +3V3)(type fix))
+    (wire (path F.Cu 220  114000 -57415  114000 -56450)(net GND)(type fix))
+    (wire (path F.Cu 220  114000 -58185  114000 -57415)(net GND)(type fix))
+    (wire (path F.Cu 220  110500 -57415  110500 -56450)(net GND)(type fix))
+    (wire (path F.Cu 220  110500 -58185  110500 -57415)(net GND)(type fix))
+    (wire (path F.Cu 160  115000 -55000  115000 -53000)(net HDMI_CKN)(type fix))
+    (wire (path F.Cu 160  115000 -55600  115000 -55000)(net HDMI_CKN)(type fix))
+    (wire (path F.Cu 160  115000 -57415  115000 -55600)(net HDMI_CKN)(type fix))
+    (wire (path F.Cu 160  115000 -58185  115000 -57415)(net HDMI_CKN)(type fix))
+    (wire (path F.Cu 160  115000 -59100  115000 -58185)(net HDMI_CKN)(type fix))
+    (wire (path F.Cu 160  117275 -62000  115000 -59100)(net HDMI_CKN)(type fix))
+    (wire (path F.Cu 160  117275 -62890  117275 -62000)(net HDMI_CKN)(type fix))
+    (wire (path F.Cu 160  117275 -64460  117275 -63910)(net HSTX_CKN)(type fix))
+    (wire (path F.Cu 160  115300 -70150  117275 -64460)(net HSTX_CKN)(type fix))
+    (wire (path F.Cu 160  115300 -71050  115300 -70150)(net HSTX_CKN)(type fix))
     (wire (path F.Cu 160  114000 -55000  114000 -53000)(net HDMI_CKP)(type fix))
-    (wire (path F.Cu 160  116800 -60990  114000 -55000)(net HDMI_CKP)(type fix))
-    (wire (path F.Cu 160  114900 -69350  116800 -62010)(net HSTX_CKP)(type fix))
-    (wire (path F.Cu 160  114900 -71050  114900 -69350)(net HSTX_CKP)(type fix))
-    (wire (path F.Cu 160  113500 -55550  113500 -53000)(net HDMI_D0N)(type fix))
-    (wire (path F.Cu 160  115600 -60990  113500 -55550)(net HDMI_D0N)(type fix))
-    (wire (path F.Cu 160  114500 -68800  115600 -62010)(net HSTX_D0N)(type fix))
-    (wire (path F.Cu 160  114500 -71050  114500 -68800)(net HSTX_D0N)(type fix))
-    (wire (path F.Cu 160  112500 -56100  112500 -53000)(net HDMI_D0P)(type fix))
-    (wire (path F.Cu 160  114400 -60990  112500 -56100)(net HDMI_D0P)(type fix))
-    (wire (path F.Cu 160  114100 -68250  114400 -62010)(net HSTX_D0P)(type fix))
-    (wire (path F.Cu 160  114100 -71050  114100 -68250)(net HSTX_D0P)(type fix))
-    (wire (path F.Cu 160  112000 -56100  112000 -53000)(net HDMI_D1N)(type fix))
-    (wire (path F.Cu 160  113200 -60990  112000 -56100)(net HDMI_D1N)(type fix))
-    (wire (path F.Cu 160  113300 -68250  113200 -62010)(net HSTX_D1N)(type fix))
-    (wire (path F.Cu 160  113300 -71050  113300 -68250)(net HSTX_D1N)(type fix))
-    (wire (path F.Cu 160  111000 -55550  111000 -53000)(net HDMI_D1P)(type fix))
-    (wire (path F.Cu 160  112000 -60990  111000 -55550)(net HDMI_D1P)(type fix))
-    (wire (path F.Cu 160  112900 -68800  112000 -62010)(net HSTX_D1P)(type fix))
-    (wire (path F.Cu 160  112900 -71050  112900 -68800)(net HSTX_D1P)(type fix))
+    (wire (path F.Cu 160  114500 -55600  114000 -55000)(net HDMI_CKP)(type fix))
+    (wire (path F.Cu 160  114500 -57415  114500 -55600)(net HDMI_CKP)(type fix))
+    (wire (path F.Cu 160  114500 -58185  114500 -57415)(net HDMI_CKP)(type fix))
+    (wire (path F.Cu 160  114500 -59100  114500 -58185)(net HDMI_CKP)(type fix))
+    (wire (path F.Cu 160  116225 -62000  114500 -59100)(net HDMI_CKP)(type fix))
+    (wire (path F.Cu 160  116225 -62890  116225 -62000)(net HDMI_CKP)(type fix))
+    (wire (path F.Cu 160  116225 -64460  116225 -63910)(net HSTX_CKP)(type fix))
+    (wire (path F.Cu 160  114900 -69710  116225 -64460)(net HSTX_CKP)(type fix))
+    (wire (path F.Cu 160  114900 -71050  114900 -69710)(net HSTX_CKP)(type fix))
+    (wire (path F.Cu 160  113500 -55000  113500 -53000)(net HDMI_D0N)(type fix))
+    (wire (path F.Cu 160  113500 -55600  113500 -55000)(net HDMI_D0N)(type fix))
+    (wire (path F.Cu 160  113500 -57415  113500 -55600)(net HDMI_D0N)(type fix))
+    (wire (path F.Cu 160  113500 -58185  113500 -57415)(net HDMI_D0N)(type fix))
+    (wire (path F.Cu 160  113500 -59100  113500 -58185)(net HDMI_D0N)(type fix))
+    (wire (path F.Cu 160  114675 -62000  113500 -59100)(net HDMI_D0N)(type fix))
+    (wire (path F.Cu 160  114675 -62890  114675 -62000)(net HDMI_D0N)(type fix))
+    (wire (path F.Cu 160  114675 -64460  114675 -63910)(net HSTX_D0N)(type fix))
+    (wire (path F.Cu 160  114500 -69270  114675 -64460)(net HSTX_D0N)(type fix))
+    (wire (path F.Cu 160  114500 -71050  114500 -69270)(net HSTX_D0N)(type fix))
+    (wire (path F.Cu 160  112500 -55000  112500 -53000)(net HDMI_D0P)(type fix))
+    (wire (path F.Cu 160  113000 -55600  112500 -55000)(net HDMI_D0P)(type fix))
+    (wire (path F.Cu 160  113000 -57415  113000 -55600)(net HDMI_D0P)(type fix))
+    (wire (path F.Cu 160  113000 -58185  113000 -57415)(net HDMI_D0P)(type fix))
+    (wire (path F.Cu 160  113000 -59100  113000 -58185)(net HDMI_D0P)(type fix))
+    (wire (path F.Cu 160  113625 -62000  113000 -59100)(net HDMI_D0P)(type fix))
+    (wire (path F.Cu 160  113625 -62890  113625 -62000)(net HDMI_D0P)(type fix))
+    (wire (path F.Cu 160  113625 -64460  113625 -63910)(net HSTX_D0P)(type fix))
+    (wire (path F.Cu 160  114100 -68390  113625 -64460)(net HSTX_D0P)(type fix))
+    (wire (path F.Cu 160  114100 -71050  114100 -68390)(net HSTX_D0P)(type fix))
+    (wire (path F.Cu 160  112000 -55000  112000 -53000)(net HDMI_D1N)(type fix))
+    (wire (path F.Cu 160  111500 -55600  112000 -55000)(net HDMI_D1N)(type fix))
+    (wire (path F.Cu 160  111500 -57415  111500 -55600)(net HDMI_D1N)(type fix))
+    (wire (path F.Cu 160  111500 -58185  111500 -57415)(net HDMI_D1N)(type fix))
+    (wire (path F.Cu 160  111500 -59100  111500 -58185)(net HDMI_D1N)(type fix))
+    (wire (path F.Cu 160  112075 -62000  111500 -59100)(net HDMI_D1N)(type fix))
+    (wire (path F.Cu 160  112075 -62890  112075 -62000)(net HDMI_D1N)(type fix))
+    (wire (path F.Cu 160  112075 -64460  112075 -63910)(net HSTX_D1N)(type fix))
+    (wire (path F.Cu 160  113300 -68830  112075 -64460)(net HSTX_D1N)(type fix))
+    (wire (path F.Cu 160  113300 -71050  113300 -68830)(net HSTX_D1N)(type fix))
+    (wire (path F.Cu 160  111000 -55000  111000 -53000)(net HDMI_D1P)(type fix))
+    (wire (path F.Cu 160  111000 -55600  111000 -55000)(net HDMI_D1P)(type fix))
+    (wire (path F.Cu 160  111000 -57415  111000 -55600)(net HDMI_D1P)(type fix))
+    (wire (path F.Cu 160  111000 -58185  111000 -57415)(net HDMI_D1P)(type fix))
+    (wire (path F.Cu 160  111000 -59100  111000 -58185)(net HDMI_D1P)(type fix))
+    (wire (path F.Cu 160  111025 -62000  111000 -59100)(net HDMI_D1P)(type fix))
+    (wire (path F.Cu 160  111025 -62890  111025 -62000)(net HDMI_D1P)(type fix))
+    (wire (path F.Cu 160  111025 -64460  111025 -63910)(net HSTX_D1P)(type fix))
+    (wire (path F.Cu 160  112900 -69270  111025 -64460)(net HSTX_D1P)(type fix))
+    (wire (path F.Cu 160  112900 -71050  112900 -69270)(net HSTX_D1P)(type fix))
     (wire (path F.Cu 160  110500 -55000  110500 -53000)(net HDMI_D2N)(type fix))
-    (wire (path F.Cu 160  110800 -60990  110500 -55000)(net HDMI_D2N)(type fix))
-    (wire (path F.Cu 160  112500 -69350  110800 -62010)(net HSTX_D2N)(type fix))
-    (wire (path F.Cu 160  112500 -71050  112500 -69350)(net HSTX_D2N)(type fix))
-    (wire (path F.Cu 160  109500 -54450  109500 -53000)(net HDMI_D2P)(type fix))
-    (wire (path F.Cu 160  109600 -60990  109500 -54450)(net HDMI_D2P)(type fix))
-    (wire (path F.Cu 160  112100 -69900  109600 -62010)(net HSTX_D2P)(type fix))
-    (wire (path F.Cu 160  112100 -71050  112100 -69900)(net HSTX_D2P)(type fix))
+    (wire (path F.Cu 160  110000 -55600  110500 -55000)(net HDMI_D2N)(type fix))
+    (wire (path F.Cu 160  110000 -57415  110000 -55600)(net HDMI_D2N)(type fix))
+    (wire (path F.Cu 160  110000 -58185  110000 -57415)(net HDMI_D2N)(type fix))
+    (wire (path F.Cu 160  110000 -59100  110000 -58185)(net HDMI_D2N)(type fix))
+    (wire (path F.Cu 160  109475 -62000  110000 -59100)(net HDMI_D2N)(type fix))
+    (wire (path F.Cu 160  109475 -62890  109475 -62000)(net HDMI_D2N)(type fix))
+    (wire (path F.Cu 160  109475 -64460  109475 -63910)(net HSTX_D2N)(type fix))
+    (wire (path F.Cu 160  112500 -69710  109475 -64460)(net HSTX_D2N)(type fix))
+    (wire (path F.Cu 160  112500 -71050  112500 -69710)(net HSTX_D2N)(type fix))
+    (wire (path F.Cu 160  109500 -55000  109500 -53000)(net HDMI_D2P)(type fix))
+    (wire (path F.Cu 160  109500 -55600  109500 -55000)(net HDMI_D2P)(type fix))
+    (wire (path F.Cu 160  109500 -57415  109500 -55600)(net HDMI_D2P)(type fix))
+    (wire (path F.Cu 160  109500 -58185  109500 -57415)(net HDMI_D2P)(type fix))
+    (wire (path F.Cu 160  109500 -59100  109500 -58185)(net HDMI_D2P)(type fix))
+    (wire (path F.Cu 160  108425 -62000  109500 -59100)(net HDMI_D2P)(type fix))
+    (wire (path F.Cu 160  108425 -62890  108425 -62000)(net HDMI_D2P)(type fix))
+    (wire (path F.Cu 160  108425 -64460  108425 -63910)(net HSTX_D2P)(type fix))
+    (wire (path F.Cu 160  112100 -70150  108425 -64460)(net HSTX_D2P)(type fix))
+    (wire (path F.Cu 160  112100 -71050  112100 -70150)(net HSTX_D2P)(type fix))
+    (via "Via[0-3]_500:250_um"  139850 -51490 (net GND)(type fix))
+    (via "Via[0-3]_500:250_um"  134975 -61400 (net GND)(type fix))
+    (via "Via[0-3]_500:250_um"  134975 -55800 (net GND)(type fix))
+    (via "Via[0-3]_500:250_um"  134800 -52800 (net GND)(type fix))
+    (via "Via[0-3]_600:300_um"  139200 -54700 (net +3V3)(type fix))
+    (via "Via[0-3]_600:300_um"  139200 -53600 (net +3V3)(type fix))
+    (via "Via[0-3]_600:300_um"  139200 -52500 (net +3V3)(type fix))
+    (via "Via[0-3]_500:250_um"  103350 -60100 (net GND)(type fix))
+    (via "Via[0-3]_500:250_um"  102650 -60100 (net GND)(type fix))
+    (via "Via[0-3]_500:250_um"  93800 -53375 (net GND)(type fix))
+    (via "Via[0-3]_500:250_um"  99087.5 -57300 (net GND)(type fix))
+    (via "Via[0-3]_500:250_um"  98387.5 -57300 (net GND)(type fix))
+    (via "Via[0-3]_600:300_um"  103850 -64400 (net +3V3)(type fix))
+    (via "Via[0-3]_600:300_um"  103000 -64400 (net +3V3)(type fix))
+    (via "Via[0-3]_600:300_um"  100600 -64200 (net +3V3)(type fix))
+    (via "Via[0-3]_600:300_um"  100600 -63300 (net +3V3)(type fix))
+    (via "Via[0-3]_500:250_um"  108200 -77500 (net GND)(type fix))
+    (via "Via[0-3]_500:250_um"  104200 -75800 (net GND)(type fix))
+    (via "Via[0-3]_500:250_um"  100975 -79900 (net GND)(type fix))
+    (via "Via[0-3]_500:250_um"  104575 -72800 (net GND)(type fix))
+    (via "Via[0-3]_500:250_um"  125925 -84500 (net +3V3)(type fix))
+    (via "Via[0-3]_500:250_um"  125875 -81800 (net GND)(type fix))
+    (via "Via[0-3]_500:250_um"  129675 -77950 (net GND)(type fix))
+    (via "Via[0-3]_500:250_um"  129675 -77250 (net GND)(type fix))
+    (via "Via[0-3]_500:250_um"  121600 -79950 (net GND)(type fix))
+    (via "Via[0-3]_500:250_um"  126200 -71525 (net GND)(type fix))
+    (via "Via[0-3]_500:250_um"  126200 -74875 (net +1V1)(type fix))
+    (via "Via[0-3]_500:250_um"  118050 -78150 (net +1V1)(type fix))
+    (via "Via[0-3]_500:250_um"  115950 -78550 (net +1V1)(type fix))
+    (via "Via[0-3]_500:250_um"  112950 -76600 (net +1V1)(type fix))
+    (via "Via[0-3]_500:250_um"  115700 -73450 (net +1V1)(type fix))
+    (via "Via[0-3]_500:250_um"  119050 -76800 (net +3V3)(type fix))
+    (via "Via[0-3]_500:250_um"  119050 -79550 (net +3V3)(type fix))
+    (via "Via[0-3]_500:250_um"  119050 -72600 (net +3V3)(type fix))
+    (via "Via[0-3]_500:250_um"  119050 -79050 (net +3V3)(type fix))
+    (via "Via[0-3]_500:250_um"  114950 -79550 (net +3V3)(type fix))
+    (via "Via[0-3]_500:250_um"  111900 -79550 (net +3V3)(type fix))
+    (via "Via[0-3]_500:250_um"  111950 -75400 (net +3V3)(type fix))
+    (via "Via[0-3]_500:250_um"  111950 -73400 (net +3V3)(type fix))
+    (via "Via[0-3]_500:250_um"  113700 -72450 (net +3V3)(type fix))
+    (via "Via[0-3]_500:250_um"  117700 -72450 (net +3V3)(type fix))
+    (via "Via[0-3]_450:200_um"  114000 -56450 (net GND)(type fix))
+    (via "Via[0-3]_450:200_um"  110500 -56450 (net GND)(type fix))
   )
 )

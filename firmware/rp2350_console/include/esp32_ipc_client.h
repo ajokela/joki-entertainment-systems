@@ -47,9 +47,9 @@ bool esp_ipc_load_rom(esp_ipc_client_t *c,
                       uint8_t *stage_buf,
                       size_t stage_cap);
 
-/* Load/save 8 KB battery-backed WRAM (.sav) for `rom_idx` */
-bool esp_ipc_load_sav(esp_ipc_client_t *c, uint8_t rom_idx, uint8_t *wram_8k);
-bool esp_ipc_write_sav(esp_ipc_client_t *c, uint8_t rom_idx, const uint8_t *wram_8k);
+/* Load/save 8 KB / 16 KB / 32 KB battery-backed WRAM (.sav) for `rom_idx` */
+bool esp_ipc_load_sav(esp_ipc_client_t *c, uint8_t rom_idx, uint8_t *wram_dst, size_t max_bytes);
+bool esp_ipc_write_sav(esp_ipc_client_t *c, uint8_t rom_idx, const uint8_t *wram_src, size_t sav_bytes);
 
 /* Control ESP32 Bluepad32 pairing inquiry (mode: 0=off, 1=on, 2=forget keys) */
 bool esp_ipc_set_bt_pair(esp_ipc_client_t *c, uint8_t mode, bool *out_pairing);

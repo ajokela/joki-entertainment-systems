@@ -6,6 +6,7 @@
  */
 
 #include "jes_board_rev04.h"
+#include "jes_bios_rom.h"
 #include "jes_hid_kbd.h"
 #include "jes_selftest.h"
 #include "jes_hdmi_audio.h"
@@ -23,14 +24,41 @@
 #include <string.h>
 
 /* ============================================================================
- * 1. Mock MCP23S17 with Continuous Hardware Contention Monitor
+ * 1. Mock MCP23S17 + Silicon-Accurate Z84C00 ~BUSACK Contention Monitor (Rev 0.6)
  * ============================================================================ */
 typedef struct {
-    uint8_t regs[32];
+    uint8_t  regs[32];
     uint32_t olata_writes;
     uint32_t deadtime_us;
-    bool inject_acc_fault;
+    uint32_t z80_clks;
+    uint32_t z80_clks_since_busrq;
+    uint32_t busack_delay_clks; /* Required Z80_CLK edges before ~BUSACK asserts LOW (default 6) */
+    bool     z80_in_busack_hiz;
+    bool     z80_m1_low;
+    bool     cc1_rd_attached;
+    bool     cc2_rd_attached;
+    bool     inject_acc_fault;
 } mock_mcp_t;
+
+static void mock_mcp_reset_hw(mock_mcp_t *m) {
+    memset(m, 0, sizeof(*m));
+    m->busack_delay_clks = 6u; /* Authentic Zilog Z84C00 worst-case M-cycle latency */
+}
+
+static void mock_pulse_z80_clk(uint32_t cycles, void *ctx) {
+    mock_mcp_t *m = (mock_mcp_t *)ctx;
+    /* CRITICAL HARDWARE INVARIANT: Never clock Z80_CLK for ~BUSACK while BE_6502 == 1! */
+    uint8_t olata = m->regs[MCP23S17_REG_OLATA];
+    uint8_t olatb = m->regs[MCP23S17_REG_OLATB];
+    m->z80_clks += cycles;
+    if ((olatb & MCP_BITB_Z80_RESB) != 0u && (olata & MCP_BIT_Z80_BUSRQ_N) == 0u) {
+        assert((olata & MCP_BIT_BE_6502) == 0u);
+        m->z80_clks_since_busrq += cycles;
+        if (m->z80_clks_since_busrq >= m->busack_delay_clks) {
+            m->z80_in_busack_hiz = true;
+        }
+    }
+}
 
 static void mock_mcp_spi(const uint8_t *tx, uint8_t *rx, size_t len, void *ctx) {
     mock_mcp_t *m = (mock_mcp_t *)ctx;
@@ -38,11 +66,35 @@ static void mock_mcp_spi(const uint8_t *tx, uint8_t *rx, size_t len, void *ctx) 
     if (tx[0] == MCP23S17_OP_WRITE) {
         uint8_t reg = tx[1], val = tx[2];
         m->regs[reg & 31u] = val;
+        if (reg == MCP23S17_REG_OLATB || reg == MCP23S17_REG_IODIRB) {
+            /* Open-drain invariant on GPB3 (ESP_RST_N): NEVER drive GPB3 push-pull HIGH! */
+            uint8_t iodirb = m->regs[MCP23S17_REG_IODIRB];
+            uint8_t olatb  = m->regs[MCP23S17_REG_OLATB];
+            if ((iodirb & MCP_BITB_ESP_RST_N) == 0u) {
+                assert((olatb & MCP_BITB_ESP_RST_N) == 0u);
+            }
+            /*Per Zilog UM0080, ~RESET=0 exits ~BUSACK and drives ~WR (BUS_RW_N) HIGH! */
+            if ((olatb & MCP_BITB_Z80_RESB) == 0u) {
+                m->z80_in_busack_hiz = false;
+                m->z80_clks_since_busrq = 0u;
+                assert((m->regs[MCP23S17_REG_OLATA] & MCP_BIT_BE_6502) == 0u);
+            }
+        }
         if (reg == MCP23S17_REG_OLATA) {
             m->olata_writes++;
-            /* CRITICAL HARDWARE INVARIANT: W65C02S BE and Z80 BUSRQ_N NEVER both HIGH! */
+            /* CRITICAL HARDWARE INVARIANT 1: W65C02S BE and Z80 BUSRQ_N NEVER both HIGH! */
             assert((val & (MCP_BIT_BE_6502 | MCP_BIT_Z80_BUSRQ_N)) !=
                    (MCP_BIT_BE_6502 | MCP_BIT_Z80_BUSRQ_N));
+            if (val & MCP_BIT_Z80_BUSRQ_N) {
+                m->z80_in_busack_hiz = false;
+                m->z80_clks_since_busrq = 0u;
+            }
+            /* CRITICAL HARDWARE INVARIANT 2 (J01-CRIT-HW2): BE_6502 NEVER asserted unless Z84C00
+             * has Z80_RESB==1 AND was clocked into verified ~BUSACK==0 High-Z! */
+            if (val & MCP_BIT_BE_6502) {
+                assert((m->regs[MCP23S17_REG_OLATB] & MCP_BITB_Z80_RESB) != 0u);
+                assert(m->z80_in_busack_hiz);
+            }
         }
     } else if (tx[0] == MCP23S17_OP_READ) {
         uint8_t reg = tx[1];
@@ -50,6 +102,14 @@ static void mock_mcp_spi(const uint8_t *tx, uint8_t *rx, size_t len, void *ctx) 
             uint8_t gpa = m->regs[MCP23S17_REG_OLATA] & 0x7Fu;
             if (!m->inject_acc_fault) gpa |= MCP_BIT_ACC_FAULT_N; /* Active-low ~FLG */
             rx[2] = gpa;
+        } else if (reg == MCP23S17_REG_GPIOB) {
+            uint8_t gpb = (uint8_t)(m->regs[MCP23S17_REG_OLATB] & MCP_BITB_Z80_RESB);
+            if (!m->z80_in_busack_hiz) gpb |= MCP_BITB_Z80_BUSAK_N;
+            if (!m->z80_m1_low)        gpb |= MCP_BITB_Z80_M1_N;
+            if ((m->regs[MCP23S17_REG_IODIRB] & MCP_BITB_ESP_RST_N) != 0u) gpb |= MCP_BITB_ESP_RST_N;
+            if (!m->cc1_rd_attached)   gpb |= MCP_BITB_ACC_CC1_SENSE;
+            if (!m->cc2_rd_attached)   gpb |= MCP_BITB_ACC_CC2_SENSE;
+            rx[2] = gpb;
         } else {
             rx[2] = m->regs[reg & 31u];
         }
@@ -63,16 +123,21 @@ static void mock_delay(uint32_t us, void *ctx) {
 
 static void test_mcp23s17_arbiter(void) {
     mock_mcp_t hw;
-    memset(&hw, 0, sizeof(hw));
+    mock_mcp_reset_hw(&hw);
     jes_mcp23s17_t mcp;
 
     jes_mcp_init(&mcp, mock_mcp_spi, mock_delay, &hw);
+    jes_mcp_set_z80_clock_cb(&mcp, mock_pulse_z80_clk);
     assert(hw.regs[MCP23S17_REG_IODIRA] == MCP_BIT_ACC_FAULT_N);
+    assert(hw.regs[MCP23S17_REG_IODIRB] == MCP_IODIRB_DEFAULT);
     assert(hw.regs[MCP23S17_REG_OLATA] == 0x00u);
+    assert(hw.regs[MCP23S17_REG_OLATB] == 0x00u);
 
     /* Alternate 65C02 <-> Z80 100 times (simulating Dual-CPU Co-Op scanlines) */
     jes_mcp_pulse_reset(&mcp, 5000u);
     assert(hw.regs[MCP23S17_REG_OLATA] & MCP_BIT_CPU_RESB);
+    assert(hw.regs[MCP23S17_REG_OLATB] & MCP_BITB_Z80_RESB);
+    assert(mcp.z80_busack_confirmed && hw.z80_in_busack_hiz);
     for (int i = 0; i < 100; i++) {
         jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_65C02);
         assert((hw.regs[MCP23S17_REG_OLATA] & (MCP_BIT_BE_6502 | MCP_BIT_LED_6502)) ==
@@ -82,6 +147,22 @@ static void test_mcp23s17_arbiter(void) {
                (MCP_BIT_Z80_BUSRQ_N | MCP_BIT_LED_Z80));
     }
     assert(hw.deadtime_us >= 5000u + 199u);
+    assert(mcp.z80_busack_clocks >= 16u * 100u);
+
+    /* Test delayed ~BUSACK (requiring 20 clocks: 16 initial + 4 polled) */
+    hw.busack_delay_clks = 20u;
+    jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_65C02);
+    assert(mcp.z80_busack_confirmed && hw.z80_clks_since_busrq == 20u);
+
+    /* Test independent Z80 reset (GPB0) while 65C02 owns bus: CPU_RESB stays 1! */
+    hw.busack_delay_clks = 6u;
+    jes_mcp_pulse_z80_reset(&mcp, 100u);
+    assert((hw.regs[MCP23S17_REG_OLATA] & MCP_BIT_CPU_RESB) != 0u);
+    assert(mcp.owner == JES_BUS_OWNER_65C02 && mcp.z80_busack_confirmed);
+
+    /* Test open-drain ESP32 warm reset on GPB3 */
+    jes_mcp_pulse_esp_reset(&mcp, 5000u);
+    assert((hw.regs[MCP23S17_REG_IODIRB] & MCP_BITB_ESP_RST_N) != 0u);
 
     /* Test J_ACC VBUS enable + AP2171WG-7 overcurrent auto-shutoff */
     jes_mcp_set_acc_vbus(&mcp, true);
@@ -94,8 +175,8 @@ static void test_mcp23s17_arbiter(void) {
     assert((hw.regs[MCP23S17_REG_OLATA] & MCP_BIT_ACC_VBUS_EN) == 0u);
     assert((hw.regs[MCP23S17_REG_OLATA] & MCP_BIT_LED_ACC) == 0u);
 
-    printf("  [PASS] MCP23S17 arbiter: %u SPI OLATA writes, 0 dual-CPU overlaps, AP2171 fault cutoff OK.\n",
-           hw.olata_writes);
+    printf("  [PASS] MCP23S17 Rev 0.6 arbiter: %u OLATA writes, ~BUSACK verified (%u clks), 0 overlaps, fault cutoff OK.\n",
+           hw.olata_writes, mcp.z80_busack_clocks);
 }
 
 /* ============================================================================
@@ -136,11 +217,14 @@ static size_t pipe_read(uint8_t *dst, size_t len, uint32_t timeout_ms, void *ctx
     return len;
 }
 
-/* Minimal virtual SMS cartridge backed by real sdcard/roms/SMS Emerald Hill Runner.sms */
-static uint8_t g_sms_rom[32768];
-static uint8_t g_sms_sram[8192];
-static uint8_t g_sms_ram_ctrl = 0;
-static bool    g_sms_pwr = false;
+/* Virtual SMS cartridge supporting both Standard Sega (32KB + 8KB SRAM) and Codemasters (128KB) */
+static uint8_t  g_sms_rom[131072];
+static uint32_t g_sms_rom_len = 32768u;
+static bool     g_sms_is_codemasters = false;
+static uint8_t  g_sms_cm_slot[3] = { 0, 1, 0 };
+static uint8_t  g_sms_sram[8192];
+static uint8_t  g_sms_ram_ctrl = 0;
+static bool     g_sms_pwr = false;
 
 static jes_dock_type_t s_type(void) { return JES_DOCK_TYPE_SMS_50PIN; }
 static void s_init(void) {}
@@ -150,13 +234,29 @@ static bool s_flt(void) { return false; }
 static bool s_btn(void) { return false; }
 static void s_leds(bool a, bool e) { (void)a; (void)e; }
 static void s_dly(uint32_t u) { (void)u; }
-static void s_rst(void) { g_sms_ram_ctrl = 0; }
+static void s_rst(void) {
+    g_sms_ram_ctrl = 0;
+    g_sms_cm_slot[0] = 0;
+    g_sms_cm_slot[1] = 1;
+    g_sms_cm_slot[2] = 0;
+}
 static uint8_t s_sense(void) { return 0x0Eu; }
 static uint8_t s_rd(uint16_t a) {
+    if (g_sms_is_codemasters) {
+        if (a >= 0xC000u) return 0xFFu;
+        uint32_t b = g_sms_cm_slot[(a >> 14) & 3u];
+        return g_sms_rom[(b * 16384u + (a & 0x3FFFu)) % g_sms_rom_len];
+    }
     if (a >= 0x8000u && a < 0xC000u && (g_sms_ram_ctrl & 0x08u)) return g_sms_sram[a & 0x1FFFu];
-    return g_sms_rom[a & 0x7FFFu];
+    return g_sms_rom[a % g_sms_rom_len];
 }
 static void s_wr(uint16_t a, uint8_t v) {
+    if (g_sms_is_codemasters) {
+        if (a < 0x4000u)      g_sms_cm_slot[0] = (uint8_t)(v & 0x3Fu);
+        else if (a < 0x8000u) g_sms_cm_slot[1] = (uint8_t)(v & 0x3Fu);
+        else if (a < 0xC000u) g_sms_cm_slot[2] = (uint8_t)(v & 0x3Fu);
+        return;
+    }
     if (a == 0xFFFCu) { g_sms_ram_ctrl = v; return; }
     if (a >= 0x8000u && a < 0xC000u && (g_sms_ram_ctrl & 0x08u)) g_sms_sram[a & 0x1FFFu] = v;
 }
@@ -168,9 +268,11 @@ static const jes_dock_hal_t g_sms_hal = {
 };
 
 static void test_jacc_end_to_end_cart_launch(void) {
+    g_sms_is_codemasters = false;
+    g_sms_rom_len = 32768u;
     FILE *f = fopen("sdcard/roms/SMS Emerald Hill Runner.sms", "rb");
     assert(f != NULL);
-    assert(fread(g_sms_rom, 1, sizeof(g_sms_rom), f) == sizeof(g_sms_rom));
+    assert(fread(g_sms_rom, 1, 32768u, f) == 32768u);
     fclose(f);
     memcpy(g_sms_sram, "JES-LIVE-SAVE-V1", 16);
 
@@ -184,13 +286,14 @@ static void test_jacc_end_to_end_cart_launch(void) {
 
     static uint8_t prg_arena[JES_MAX_PRG_SIZE];
     static uint8_t chr_arena[JES_MAX_CHR_SIZE];
-    static uint8_t staging[65536];
+    static uint8_t staging[131072];
     jes_system_t sys;
     jes_init(&sys, prg_arena, chr_arena);
 
     assert(jacc_load_inserted_cartridge(&client, &sys, staging, sizeof(staging)));
     assert(!g_sms_pwr); /* Dock powered cart cleanly OFF after staging into PSRAM! */
     assert(sys.cpu_mode == JES_CPU_MODE_SMS);
+    assert(sys.mapper_id == 0u);
     assert(sys.prg_rom_size == 32768u);
     assert(memcmp(sys.prg_rom, g_sms_rom, 32768u) == 0);
     assert(memcmp(sys.wram, "JES-LIVE-SAVE-V1", 16) == 0);
@@ -201,7 +304,40 @@ static void test_jacc_end_to_end_cart_launch(void) {
     assert(!g_sms_pwr);
     assert(memcmp(g_sms_sram, "LEVEL-9-HIGHSCOR", 16) == 0);
 
-    printf("  [PASS] J_ACC USB-C Cart Bridge -> jes_chipset SMS launch & .sav writeback OK!\n");
+    /* CRITICAL REGRESSION TEST (J01-CRIT-FW6): Hot-swap Cartridge A -> Cartridge B while powered off!
+     * Attempting to flush Cartridge A's WRAM MUST detect header_crc32 mismatch, abort, power OFF,
+     * and leave Cartridge B's battery SRAM 100% untouched! */
+    g_sms_rom[0x0100u] ^= 0xFFu; /* Different cartridge ROM -> different header_crc32 */
+    memcpy(g_sms_sram, "CART-B-PRECIOUS!", 16);
+    memcpy(sys.wram,   "CORRUPT-OVERWRT!", 16);
+    assert(!jacc_sync_sram_to_cartridge(&client, &sys));
+    assert(!g_sms_pwr);
+    assert(memcmp(g_sms_sram, "CART-B-PRECIOUS!", 16) == 0);
+
+    /* Test Codemasters 128 KB SMS Cartridge launch via J_ACC -> jes_chipset ($0000/$4000/$8000 banking!) */
+    g_sms_is_codemasters = true;
+    g_sms_rom_len = 131072u;
+    for (uint32_t b = 0; b < 8u; b++) {
+        memset(g_sms_rom + b * 16384u, (int)(0xA0u + b), 16384u);
+        g_sms_rom[b * 16384u + 0x0010u] = (uint8_t)(0x10u + b);
+        g_sms_rom[b * 16384u + 0x0500u] = (uint8_t)(0x50u + b);
+    }
+    assert(jacc_load_inserted_cartridge(&client, &sys, staging, sizeof(staging)));
+    assert(!g_sms_pwr);
+    assert(sys.cpu_mode == JES_CPU_MODE_SMS);
+    assert(sys.mapper_id == 1u); /* Codemasters mapper passed from dock -> jes_chipset! */
+    assert(sys.prg_rom_size == 131072u);
+
+    /* Switch all three 16KB Codemasters windows ($0000 -> bank 5, $4000 -> bank 6, $8000 -> bank 7) */
+    jes_z80_mem_write(&sys, 0x0000u, 5u);
+    jes_z80_mem_write(&sys, 0x4000u, 6u);
+    jes_z80_mem_write(&sys, 0x8000u, 7u);
+    assert(jes_z80_mem_read(&sys, 0x0010u) == 0x15u); /* Even $0000-$03FF switches on Codemasters! */
+    assert(jes_z80_mem_read(&sys, 0x0500u) == 0x55u);
+    assert(jes_z80_mem_read(&sys, 0x4500u) == 0x56u);
+    assert(jes_z80_mem_read(&sys, 0x8500u) == 0x57u);
+
+    printf("  [PASS] J_ACC Cart Bridge: SMS launch, swapped-cart CRC32 save guard & Codemasters banking OK!\n");
 }
 
 /* ============================================================================
@@ -281,9 +417,10 @@ static void sim_step_z80(uint8_t (*rd)(uint16_t, void *),
 
 static void test_ic_bringup_selftest(void) {
     mock_mcp_t hw;
-    memset(&hw, 0, sizeof(hw));
+    mock_mcp_reset_hw(&hw);
     jes_mcp23s17_t mcp;
     jes_mcp_init(&mcp, mock_mcp_spi, mock_delay, &hw);
+    jes_mcp_set_z80_clock_cb(&mcp, mock_pulse_z80_clk);
 
     selftest_sim_ctx_t sctx;
     memset(&sctx, 0, sizeof(sctx));
@@ -423,50 +560,75 @@ static void test_hdmi_audio_encoder(void) {
 typedef struct {
     jes_esp_slave_t slave;
     uint8_t rom_bytes[32768];
-    uint8_t sav_bytes[8192];
+    uint8_t ti85_bytes[131072];
+    uint8_t sav_bytes[32768];
+    uint32_t sav_valid_len;
     bool    bt_pairing;
     bool    corrupt_next_req;
+    uint8_t open_idx;
 } mock_esp_loopback_t;
 
 static bool lb_scan_sd(void *ctx, uint8_t *cnt, bool *sd_ok) {
     (void)ctx;
-    *cnt = 1u;
+    *cnt = 2u;
     *sd_ok = true;
     return true;
 }
 static bool lb_get_dir(void *ctx, uint8_t idx, jes_dir_entry_t *de) {
     (void)ctx;
-    if (idx != 0u) return false;
     memset(de, 0, sizeof(*de));
-    de->flags = JES_DIR_SMS;
-    de->prg_banks8k = 4u;
-    snprintf(de->title, sizeof(de->title), "SMS Emerald Hill Runner");
-    return true;
+    if (idx == 0u) {
+        de->flags = JES_DIR_SMS;
+        de->prg_banks8k = 4u;
+        snprintf(de->title, sizeof(de->title), "SMS Emerald Hill Runner");
+        return true;
+    }
+    if (idx == 1u) {
+        de->flags = JES_DIR_TI85;
+        de->prg_banks8k = 16u;
+        snprintf(de->title, sizeof(de->title), "Slope 85");
+        return true;
+    }
+    return false;
 }
 static bool lb_open_rom(void *ctx, uint8_t idx, uint32_t *sz, uint8_t *flags) {
     mock_esp_loopback_t *lb = (mock_esp_loopback_t *)ctx;
-    if (idx != 0u) return false;
-    *sz = sizeof(lb->rom_bytes);
-    *flags = JES_DIR_SMS;
-    return true;
+    if (idx == 0u) {
+        lb->open_idx = 0u;
+        *sz = sizeof(lb->rom_bytes);
+        *flags = JES_DIR_SMS;
+        return true;
+    }
+    if (idx == 1u) {
+        lb->open_idx = 1u;
+        *sz = sizeof(lb->ti85_bytes);
+        *flags = JES_DIR_TI85;
+        return true;
+    }
+    return false;
 }
 static uint16_t lb_read_rom(void *ctx, uint32_t off, uint8_t *dst, uint16_t len) {
     mock_esp_loopback_t *lb = (mock_esp_loopback_t *)ctx;
-    if (off >= sizeof(lb->rom_bytes)) return 0u;
-    if (off + len > sizeof(lb->rom_bytes)) len = (uint16_t)(sizeof(lb->rom_bytes) - off);
-    memcpy(dst, lb->rom_bytes + off, len);
+    const uint8_t *src = (lb->open_idx == 1u) ? lb->ti85_bytes : lb->rom_bytes;
+    uint32_t cap = (lb->open_idx == 1u) ? (uint32_t)sizeof(lb->ti85_bytes) : (uint32_t)sizeof(lb->rom_bytes);
+    if (off >= cap) return 0u;
+    if (off + len > cap) len = (uint16_t)(cap - off);
+    memcpy(dst, src + off, len);
     return len;
 }
 static uint16_t lb_load_sav(void *ctx, uint8_t rom_idx, uint16_t off, uint8_t *dst, uint16_t len) {
     mock_esp_loopback_t *lb = (mock_esp_loopback_t *)ctx;
-    if (rom_idx != 0u || off + len > sizeof(lb->sav_bytes)) return 0u;
+    if (rom_idx != 0u || off >= lb->sav_valid_len) return 0u;
+    if ((uint32_t)off + len > lb->sav_valid_len) len = (uint16_t)(lb->sav_valid_len - off);
     memcpy(dst, lb->sav_bytes + off, len);
     return len;
 }
 static uint16_t lb_write_sav(void *ctx, uint8_t rom_idx, uint16_t off, const uint8_t *src, uint16_t len) {
     mock_esp_loopback_t *lb = (mock_esp_loopback_t *)ctx;
-    if (rom_idx != 0u || off + len > sizeof(lb->sav_bytes)) return 0u;
+    if (rom_idx != 0u || (uint32_t)off + len > sizeof(lb->sav_bytes)) return 0u;
+    if (off == 0u) lb->sav_valid_len = 0u;
     memcpy(lb->sav_bytes + off, src, len);
+    if ((uint32_t)off + len > lb->sav_valid_len) lb->sav_valid_len = (uint32_t)off + len;
     return len;
 }
 static bool lb_bt_pair(void *ctx, uint8_t mode, bool *out_pairing) {
@@ -551,26 +713,43 @@ static void test_esp32_spi_ipc_loopback(void) {
     assert(pads.kbd_seq == 2u && pads.kbd_count == 1u && pads.kbd_bytes[0] == 'X');
     assert(lb.slave.pads.kbd_count == 0u);
 
-    /* 4. SCAN_SD + GET_DIR_ENTRY + multi-chunk READ_ROM -> jes_system_t */
-    static uint8_t prg[JES_MAX_PRG_SIZE], chr[JES_MAX_CHR_SIZE], stage[65536];
+    for (size_t i = 0; i < sizeof(lb.ti85_bytes); i++) {
+        lb.ti85_bytes[i] = (uint8_t)((i * 13u) ^ 0xA5u);
+    }
+
+    /* 4. SCAN_SD + GET_DIR_ENTRY + multi-chunk READ_ROM (SMS + TI-85!) -> jes_system_t */
+    static uint8_t prg[JES_MAX_PRG_SIZE], chr[JES_MAX_CHR_SIZE], stage[131072];
     jes_system_t sys;
     jes_init(&sys, prg, chr);
     assert(esp_ipc_scan_and_load_dir(&client, &sys));
-    assert(sys.bios_rom_count == 1u);
+    assert(sys.bios_rom_count == 2u);
     assert(strcmp(sys.rom_dir[0].title, "SMS Emerald Hill Runner") == 0);
+    assert(strcmp(sys.rom_dir[1].title, "Slope 85") == 0 && (sys.rom_dir[1].flags & JES_DIR_TI85) != 0u);
     assert(esp_ipc_load_rom(&client, &sys, 0u, stage, sizeof(stage)));
     assert(sys.cpu_mode == JES_CPU_MODE_SMS);
     assert(memcmp(sys.prg_rom, lb.rom_bytes, sizeof(lb.rom_bytes)) == 0);
 
-    /* 5. WRITE_SAV + LOAD_SAV 8 KB WRAM persistence */
-    uint8_t wr_wram[8192], rd_wram[8192];
-    for (size_t i = 0; i < sizeof(wr_wram); i++) wr_wram[i] = (uint8_t)((i * 37u) ^ 0x5Au);
-    assert(esp_ipc_write_sav(&client, 0u, wr_wram));
-    memset(rd_wram, 0, sizeof(rd_wram));
-    assert(esp_ipc_load_sav(&client, 0u, rd_wram));
-    assert(memcmp(wr_wram, rd_wram, sizeof(wr_wram)) == 0);
+    /* Stream 128 KB TI-85 ROM via JES_DIR_TI85 over SPI IPC */
+    assert(esp_ipc_load_rom(&client, &sys, 1u, stage, sizeof(stage)));
+    assert(sys.cpu_mode == JES_CPU_MODE_TI85 && sys.prg_rom_size == 131072u);
+    assert(memcmp(sys.prg_rom, lb.ti85_bytes, sizeof(lb.ti85_bytes)) == 0);
 
-    printf("  [PASS] RP2350B <-> ESP32 SPI IPC Loopback: 1-shot pads, CRC guard, SD dir, 32KB ROM & 8KB .sav OK!\n");
+    /* 5. WRITE_SAV + LOAD_SAV 8 KB & 32 KB SMS WRAM persistence */
+    static uint8_t wr_wram[32768], rd_wram[32768];
+    for (size_t i = 0; i < sizeof(wr_wram); i++) wr_wram[i] = (uint8_t)((i * 37u) ^ 0x5Au);
+    assert(esp_ipc_write_sav(&client, 0u, wr_wram, 8192u));
+    memset(rd_wram, 0, sizeof(rd_wram));
+    /* Loading an 8 KB .sav with max_bytes = 32768 (SMS) must succeed cleanly at 8 KB EOF! */
+    assert(esp_ipc_load_sav(&client, 0u, rd_wram, 32768u));
+    assert(memcmp(wr_wram, rd_wram, 8192u) == 0);
+
+    /* Full 32 KB Phantasy Star 2-page SMS .sav roundtrip */
+    assert(esp_ipc_write_sav(&client, 0u, wr_wram, 32768u));
+    memset(rd_wram, 0, sizeof(rd_wram));
+    assert(esp_ipc_load_sav(&client, 0u, rd_wram, 32768u));
+    assert(memcmp(wr_wram, rd_wram, 32768u) == 0);
+
+    printf("  [PASS] RP2350B <-> ESP32 SPI IPC Loopback: 1-shot pads, CRC guard, SD dir, 32KB ROM & 8/32KB .sav OK!\n");
 }
 
 /* ============================================================================
@@ -878,8 +1057,455 @@ static void test_ti85_z80_hardware_mode(void) {
            lit_px0);
 }
 
+/* ============================================================================
+ * 10. Rev 0.6 Red-Team Regression Tests:
+ *     - Physical W65C02S nmi_delay -> >=2-cycle /NMIB hold & k_jes_bios_rom WAI wakeup
+ *     - Physical Z84C00 hardware ~M1 INTACK vs IN, SMS IRQs, /NMI pulse & CPU_WHOAMI
+ *     - J_ACC Cold-Socket USB-C CC1/CC2 Rd Attach Debouncing & Latched Overcurrent Cutoff
+ * ============================================================================ */
+static void test_rev06_physical_cpu_signals_and_jacc_cold_socket(void) {
+    static uint8_t prg[JES_MAX_PRG_SIZE], chr[JES_MAX_CHR_SIZE];
+    jes_system_t sys;
+
+    /* A. Physical W65C02S VBlank nmi_delay pipeline & >= 2 PHI2 cycle /NMIB hold (J01-CRIT-FW3) */
+    jes_init(&sys, prg, chr);
+    jes_load_bios(&sys, k_jes_bios_rom, sizeof(k_jes_bios_rom));
+    cpu_65c02_t c65;
+    cpu_65c02_reset(&c65, &sys);
+
+    /* Step k_jes_bios_rom (fills 16KB starfield/UI tilemaps) until it enables VBlank NMI and halts in WAI */
+    for (int step = 0; step < 300000 && !c65.wai; step++) {
+        cpu_65c02_step(&c65, &sys);
+    }
+    assert(c65.wai);
+    assert((sys.irq_enable & 0x80u) != 0u);
+
+    /* Trigger scanline 241 VBlank entry -> sets sys.nmi_delay = 4 (NOT sys.nmi_pending!) */
+    jes_end_scanline(&sys, 241u);
+    assert(sys.nmi_delay == 4u && !sys.nmi_pending);
+
+    uint8_t nmi_hold = 0u;
+    int low_cycles = 0;
+    /* Cycles 1..3: nmi_delay decrements 4->3->2->1 (NMIB stays HIGH) */
+    for (int c = 0; c < 3; c++) {
+        assert(!jes_hw_65c02_step_nmi(&sys, &nmi_hold));
+    }
+    /* Cycle 4: nmi_delay reaches 0 -> asserts /NMIB LOW for 3 full PHI2 cycles (>= 2 WDC min!) */
+    for (int c = 0; c < 3; c++) {
+        assert(jes_hw_65c02_step_nmi(&sys, &nmi_hold));
+        low_cycles++;
+    }
+    assert(low_cycles == 3);
+    /* Cycle 7: /NMIB cleanly releases back HIGH */
+    assert(!jes_hw_65c02_step_nmi(&sys, &nmi_hold));
+
+    /* B. Physical Z84C00 ~M1 INTACK vs IN, SMS VDP IRQs, /NMI pulse & CPU_WHOAMI (J01-CRIT-FW4) */
+    mock_mcp_t hw;
+    mock_mcp_reset_hw(&hw);
+    jes_mcp23s17_t mcp;
+    jes_mcp_init(&mcp, mock_mcp_spi, mock_delay, &hw);
+    jes_mcp_set_z80_clock_cb(&mcp, mock_pulse_z80_clk);
+
+    jes_init(&sys, prg, chr);
+    sys.cpu_mode = JES_CPU_MODE_SMS;
+    sys.sms_vdp_status = 0x80u; /* SMS VBlank IRQ flag set */
+    sys.irq_line_low   = true;
+    sys.z80_int_pending = true;
+
+    /* SMS irq_line_low MUST assert Z80 /INT low! */
+    assert(jes_hw_z80_irq_low(&sys));
+
+    /* Hardware INTACK (~M1 == 0 on port 0xBF, e.g. PC & 0xFF == 0xBF right after 0xED IM 1!):
+     * MUST return 0xFF, clear z80_int_pending, and NEVER perform a side-effecting VDP status read! */
+    hw.z80_m1_low = true;
+    assert(jes_hw_z80_handle_iorq_read(&mcp, &sys, 0x00BFu) == 0xFFu);
+    assert(!sys.z80_int_pending);
+    assert((sys.sms_vdp_status & 0x80u) != 0u); /* VDP status NOT corrupted by INTACK! */
+
+    /* Hardware IN A, ($BF) (~M1 == 1): MUST read & clear SMS VDP status flag! */
+    hw.z80_m1_low = false;
+    assert((jes_hw_z80_handle_iorq_read(&mcp, &sys, 0x00BFu) & 0x80u) != 0u);
+    assert((sys.sms_vdp_status & 0x80u) == 0u);
+
+    /* Z80 /NMI (Pause button): MUST pulse LOW for 3 cycles and release HIGH (never latch forever!) */
+    sys.z80_nmi_pending = true;
+    uint8_t z80_nmi_hold = 0u;
+    assert(jes_hw_z80_step_nmi(&sys, &z80_nmi_hold));
+    assert(!sys.z80_nmi_pending);
+    assert(jes_hw_z80_step_nmi(&sys, &z80_nmi_hold));
+    assert(jes_hw_z80_step_nmi(&sys, &z80_nmi_hold));
+    assert(!jes_hw_z80_step_nmi(&sys, &z80_nmi_hold));
+
+    /* CPU_WHOAMI (Port $37) while z80_bus_active == true MUST return 0x80 (Z80), not 0x00 (65C02)! */
+    sys.cpu_mode = JES_CPU_MODE_DUAL_COOP;
+    sys.native_unlocked = true;
+    sys.z80_bus_active = true;
+    assert(jes_z80_io_read(&sys, 0x0037u) == 0x80u);
+    sys.z80_bus_active = false;
+
+    /* C. J_ACC Cold-Socket CC1/CC2 Rd Attach Gating & Latched Fault Cutoff (J01-CRIT-HW7) */
+    mock_mcp_reset_hw(&hw);
+    jes_mcp_init(&mcp, mock_mcp_spi, mock_delay, &hw);
+    /* Open socket or external 5V USB-C charger (CC1=1, CC2=1) -> VBUS stays strictly OFF! */
+    for (int i = 0; i < 10; i++) {
+        assert(!jes_mcp_service_acc_port(&mcp));
+        assert((hw.regs[MCP23S17_REG_OLATA] & MCP_BIT_ACC_VBUS_EN) == 0u);
+    }
+    /* Transient 1-tick CC glitch must NOT enable VBUS */
+    hw.cc1_rd_attached = true;
+    assert(!jes_mcp_service_acc_port(&mcp));
+    hw.cc1_rd_attached = false;
+    assert(!jes_mcp_service_acc_port(&mcp));
+    assert(!mcp.acc_vbus_en);
+
+    /* Genuine 5.1k Rd sink attach on CC2 -> enables VBUS after JES_ACC_DEBOUNCE_TICKS (3 polls) */
+    hw.cc2_rd_attached = true;
+    assert(!jes_mcp_service_acc_port(&mcp));
+    assert(!jes_mcp_service_acc_port(&mcp));
+    assert(jes_mcp_service_acc_port(&mcp));
+    assert((hw.regs[MCP23S17_REG_OLATA] & MCP_BIT_ACC_VBUS_EN) != 0u);
+
+    /* Overcurrent ~FLG fault -> cuts VBUS on the VERY FIRST poll and latches off until unplugged! */
+    hw.inject_acc_fault = true;
+    assert(!jes_mcp_service_acc_port(&mcp));
+    assert((hw.regs[MCP23S17_REG_OLATA] & MCP_BIT_ACC_VBUS_EN) == 0u);
+    hw.inject_acc_fault = false; /* AP2171 ~FLG clears once EN=0, but shorted sink is still plugged in! */
+    for (int i = 0; i < 5; i++) {
+        assert(!jes_mcp_service_acc_port(&mcp));
+    }
+
+    /* Unplugging faulty cable (CC1=1, CC2=1 for 3 ticks) clears fault latch; re-plugging works cleanly */
+    hw.cc2_rd_attached = false;
+    for (int i = 0; i < 3; i++) assert(!jes_mcp_service_acc_port(&mcp));
+    assert(!mcp.acc_fault_latched);
+
+    hw.cc1_rd_attached = true;
+    assert(!jes_mcp_service_acc_port(&mcp));
+    assert(!jes_mcp_service_acc_port(&mcp));
+    assert(jes_mcp_service_acc_port(&mcp));
+
+    /* Clean unplug cuts VBUS back to cold-socket 0V */
+    hw.cc1_rd_attached = false;
+    assert(jes_mcp_service_acc_port(&mcp));
+    assert(jes_mcp_service_acc_port(&mcp));
+    assert(!jes_mcp_service_acc_port(&mcp));
+    assert((hw.regs[MCP23S17_REG_OLATA] & MCP_BIT_ACC_VBUS_EN) == 0u);
+
+    printf("  [PASS] Rev 0.6 Hardware Signals: W65C02S nmi_delay/WAI, Z80 ~M1 INTACK/SMS IRQ/NMI/WHOAMI & J_ACC CC Rd cold-socket OK!\n");
+}
+
+/* ============================================================================
+ * 11. FW-NEW-1 & FW-NEW-4 Red-Team Regression Tests:
+ *     - Pin-Level Z84C00 Multi-T-State M-Cycle Boundary Completion (no mid-read
+ *       D0..D7 tri-stating, no double read-strobe, exact tstate_overrun accounting)
+ *     - Active Bus-Servicing ~BUSREQ -> ~BUSACK Drain during Mode 2 Co-Op switches
+ *     - Exclusive Core 0 MCP23S17 OLATA/OLATB J_ACC + Dual-CPU Bus Interleaving
+ * ============================================================================ */
+typedef enum {
+    VZ80_MC_M1_READ  = 0, /* 4T: T1, T2, T3 (latch D0..7 on T3 rise/fall), T4 (refresh filtered) */
+    VZ80_MC_MEM_READ = 1, /* 3T: T1, T2, T3 (latch D0..7 on T3 fall) */
+    VZ80_MC_MEM_WR   = 2, /* 3T: T1, T2 (/WR falls at T2 fall), T3 (write strobe active) */
+    VZ80_MC_IO_READ  = 3, /* 4T: T1, T2, TW, T3 (side-effecting port read, latch on T3 fall) */
+} vz80_mcycle_kind_t;
+
+typedef struct {
+    vz80_mcycle_kind_t kind;
+    uint16_t           addr;
+    uint8_t            wr_val;
+    uint8_t            latched_val;
+} vz80_mcycle_desc_t;
+
+typedef struct {
+    mock_mcp_t          *hw;
+    jes_mcp23s17_t      *mcp;
+    jes_system_t        *sys;
+    jes_z80_bus_state_t  bus;
+    vz80_mcycle_desc_t   prog[16];
+    uint32_t             prog_len;
+    uint32_t             mc_idx;
+    uint32_t             sub_t;       /* 0=before T1, 1=T1, 2=T2, ... */
+    bool                 busrq_latched;
+    /* Simulated physical RP2350B <-> Z84C00 wires */
+    uint16_t             pin_addr;
+    uint8_t              pin_z80_data;
+    uint8_t              rp_data_out;
+    bool                 rp_data_oe;
+    bool                 pin_mreq_qual_n;
+    bool                 pin_iorq_n;
+    bool                 pin_wr_n;
+    uint32_t             total_tstates;
+} vz80_pin_harness_t;
+
+static void vz80_on_clk_rise(vz80_pin_harness_t *h) {
+    if (h->hw->z80_in_busack_hiz) {
+        h->pin_mreq_qual_n = true;
+        h->pin_iorq_n      = true;
+        h->pin_wr_n        = true;
+        h->hw->z80_m1_low  = false;
+        return;
+    }
+
+    vz80_mcycle_desc_t *mc = &h->prog[h->mc_idx % h->prog_len];
+    uint32_t total_t = (mc->kind == VZ80_MC_M1_READ || mc->kind == VZ80_MC_IO_READ) ? 4u : 3u;
+    h->sub_t++;
+    h->pin_addr = mc->addr;
+
+    /* Z84C00 samples ~BUSREQ on the rising edge of the final T-state of the active M-cycle */
+    bool busrq_low = (h->hw->regs[MCP23S17_REG_OLATA] & MCP_BIT_Z80_BUSRQ_N) == 0u;
+    if (h->sub_t == total_t && busrq_low) {
+        h->busrq_latched = true;
+    }
+
+    if (mc->kind == VZ80_MC_M1_READ) {
+        h->hw->z80_m1_low  = (h->sub_t <= 2u);
+        /* M1: /MREQ & /RD low during T2; U8+U9 filters T3-low/T4 DRAM refresh to HIGH! */
+        h->pin_mreq_qual_n = !(h->sub_t == 2u);
+        h->pin_iorq_n      = true;
+        h->pin_wr_n        = true;
+        if (h->sub_t == 3u) {
+            /* Z84C00 samples M1 opcode on T3 rising edge BEFORE /RD rises! */
+            assert(h->rp_data_oe);
+            mc->latched_val = h->rp_data_out;
+        }
+    } else if (mc->kind == VZ80_MC_MEM_READ) {
+        h->hw->z80_m1_low  = false;
+        h->pin_mreq_qual_n = !(h->sub_t == 2u || h->sub_t == 3u);
+        h->pin_iorq_n      = true;
+        h->pin_wr_n        = true;
+    } else if (mc->kind == VZ80_MC_MEM_WR) {
+        h->hw->z80_m1_low  = false;
+        /* Z80_MREQ_QUAL_N = /MREQ | (/RD & /WR): goes LOW once /WR falls at T2 fall -> active in T3! */
+        h->pin_mreq_qual_n = !(h->sub_t == 3u);
+        h->pin_iorq_n      = true;
+        h->pin_wr_n        = !(h->sub_t == 3u);
+        h->pin_z80_data    = mc->wr_val;
+    } else { /* VZ80_MC_IO_READ (4T: T1, T2, TW=3, T3=4) */
+        h->hw->z80_m1_low  = false;
+        h->pin_mreq_qual_n = true;
+        h->pin_iorq_n      = !(h->sub_t >= 2u && h->sub_t <= 4u);
+        h->pin_wr_n        = true;
+    }
+}
+
+static void vz80_on_clk_fall(vz80_pin_harness_t *h) {
+    if (h->hw->z80_in_busack_hiz) {
+        return;
+    }
+
+    vz80_mcycle_desc_t *mc = &h->prog[h->mc_idx % h->prog_len];
+    uint32_t total_t = (mc->kind == VZ80_MC_M1_READ || mc->kind == VZ80_MC_IO_READ) ? 4u : 3u;
+
+    /* Z84C00 latches MEM_READ / IO_READ data on the FALLING edge of the final T-state! */
+    if ((mc->kind == VZ80_MC_MEM_READ && h->sub_t == 3u) ||
+        (mc->kind == VZ80_MC_IO_READ  && h->sub_t == 4u)) {
+        /* CRITICAL FW-NEW-1 INVARIANT: RP2350B MUST STILL be driving D0..7 at T3 falling edge! */
+        assert(h->rp_data_oe);
+        mc->latched_val = h->rp_data_out;
+    }
+
+    /* Post-falling-edge Z84C00 strobe transitions */
+    if (mc->kind == VZ80_MC_M1_READ) {
+        h->pin_mreq_qual_n = !(h->sub_t == 1u || h->sub_t == 2u);
+    } else if (mc->kind == VZ80_MC_MEM_READ) {
+        h->pin_mreq_qual_n = !(h->sub_t == 1u || h->sub_t == 2u);
+    } else if (mc->kind == VZ80_MC_MEM_WR) {
+        /* At T2 fall, /WR falls -> Z80_MREQ_QUAL_N goes LOW; at T3 fall, /WR & /MREQ rise! */
+        h->pin_mreq_qual_n = !(h->sub_t == 2u);
+        h->pin_wr_n        = !(h->sub_t == 2u);
+    } else { /* VZ80_MC_IO_READ */
+        h->pin_iorq_n      = !(h->sub_t == 2u || h->sub_t == 3u);
+    }
+
+    if (h->sub_t == total_t) {
+        h->pin_mreq_qual_n = true;
+        h->pin_iorq_n      = true;
+        h->pin_wr_n        = true;
+        h->hw->z80_m1_low  = false;
+        h->sub_t           = 0u;
+        h->mc_idx++;
+        if (h->busrq_latched) {
+            h->busrq_latched         = false;
+            h->hw->z80_in_busack_hiz = true;
+        }
+    }
+}
+
+static bool vz80_step_one_tstate(vz80_pin_harness_t *h, bool check_low_idle) {
+    h->total_tstates++;
+    h->hw->z80_clks++;
+    vz80_on_clk_rise(h);
+
+    bool mreq_n = h->pin_mreq_qual_n;
+    bool iorq_n = h->pin_iorq_n;
+    bool wr_n   = h->pin_wr_n;
+
+    if ((!mreq_n && h->bus.prev_mreq_n) ||
+        (!iorq_n && h->bus.prev_iorq_n) ||
+        (mreq_n && iorq_n && (!h->bus.prev_mreq_n || !h->bus.prev_iorq_n || h->bus.driving_data))) {
+        uint8_t wdat = 0u;
+        if (jes_hw_z80_is_write_edge(&h->bus, mreq_n, iorq_n, wr_n)) {
+            h->rp_data_oe = false;
+            wdat = h->pin_z80_data;
+        }
+        jes_hw_z80_on_clk_high(&h->bus, h->mcp, h->sys, mreq_n, iorq_n, wr_n, h->pin_addr, wdat);
+        if (h->bus.driving_data) {
+            h->rp_data_out = h->bus.latched_read;
+            h->rp_data_oe  = true;
+        } else {
+            h->rp_data_oe  = false;
+        }
+    }
+
+    vz80_on_clk_fall(h);
+
+    if (!check_low_idle) {
+        return false;
+    }
+    if (jes_hw_z80_on_clk_low_check_idle(&h->bus, h->pin_mreq_qual_n, h->pin_iorq_n)) {
+        h->rp_data_oe = false;
+        return true;
+    }
+    return false;
+}
+
+static void vz80_drain_service_cb(void *ctx) {
+    vz80_pin_harness_t *h = (vz80_pin_harness_t *)ctx;
+    bool prev = h->sys->z80_bus_active;
+    h->sys->z80_bus_active = true;
+    (void)vz80_step_one_tstate(h, true);
+    h->sys->z80_bus_active = prev;
+}
+
+static void vz80_run_slice(vz80_pin_harness_t *h, uint32_t requested_tstates) {
+    jes_mcp_set_bus_owner(h->mcp, JES_BUS_OWNER_Z80);
+    uint32_t target = jes_hw_z80_budget_for_slice(&h->bus, requested_tstates);
+    if (target == 0u) return;
+
+    h->sys->z80_bus_active = true;
+    uint32_t t = 0u;
+    while (true) {
+        bool near_end = ((t + 1u) >= target) || h->bus.driving_data;
+        bool idle = vz80_step_one_tstate(h, near_end);
+        t++;
+        if (t >= target && (idle || t >= (target + 16u))) {
+            break;
+        }
+    }
+    jes_hw_z80_record_slice_end(&h->bus, target, t);
+    if (!h->bus.driving_data) {
+        h->rp_data_oe = false;
+    }
+    h->sys->z80_bus_active = false;
+}
+
+static void test_z80_mcycle_boundary_and_coop_interleave(void) {
+    static uint8_t prg[JES_MAX_PRG_SIZE], chr[JES_MAX_CHR_SIZE];
+    jes_system_t sys;
+    jes_init(&sys, prg, chr);
+    sys.cpu_mode = JES_CPU_MODE_SMS;
+    prg[0x0010] = 0xEDu;
+    prg[0x0100] = 0xA5u;
+    sys.sms_vdp_status = 0x80u; /* Clear-on-read SMS VDP VBlank flag! */
+
+    mock_mcp_t hw;
+    mock_mcp_reset_hw(&hw);
+    jes_mcp23s17_t mcp;
+    jes_mcp_init(&mcp, mock_mcp_spi, mock_delay, &hw);
+    jes_mcp_set_z80_clock_cb(&mcp, mock_pulse_z80_clk);
+
+    vz80_pin_harness_t h;
+    memset(&h, 0, sizeof(h));
+    h.hw  = &hw;
+    h.mcp = &mcp;
+    h.sys = &sys;
+    jes_z80_bus_state_reset(&h.bus);
+    h.pin_mreq_qual_n = true;
+    h.pin_iorq_n      = true;
+    h.pin_wr_n        = true;
+    jes_mcp_set_z80_service_cb(&mcp, vz80_drain_service_cb, &h);
+    jes_mcp_pulse_reset(&mcp, 100u);
+
+    /* Program: 4T M1($0010)->0xED, 3T MEM_RD($0100)->0xA5, 4T IO_RD($00BF)->0x80, 3T MEM_WR($C004)<-0x5C */
+    h.prog[0] = (vz80_mcycle_desc_t){ VZ80_MC_M1_READ,  0x0010u, 0x00u, 0x00u };
+    h.prog[1] = (vz80_mcycle_desc_t){ VZ80_MC_MEM_READ, 0x0100u, 0x00u, 0x00u };
+    h.prog[2] = (vz80_mcycle_desc_t){ VZ80_MC_IO_READ,  0x00BFu, 0x00u, 0x00u };
+    h.prog[3] = (vz80_mcycle_desc_t){ VZ80_MC_MEM_WR,   0xC004u, 0x5Cu, 0x00u };
+    h.prog_len = 4u;
+
+    /* A. Slice right through the middle of every M-cycle (budget = 2 T-states per call x 7 = 14 T-states!):
+     *    Old code truncated D0..D7 mid-read (latching Hi-Z) AND double-read VDP status port $BF (returning 0x00)! */
+    for (int slice = 0; slice < 7; slice++) {
+        vz80_run_slice(&h, 2u);
+        assert(!h.rp_data_oe); /* Cleanly idle at every completed M-cycle boundary! */
+    }
+    assert(h.total_tstates == 14u);
+    assert(h.bus.tstate_overrun == 0u);
+    assert(h.prog[0].latched_val == 0xEDu);
+    assert(h.prog[1].latched_val == 0xA5u);
+    assert(h.prog[2].latched_val == 0x80u); /* Side-effecting port $BF read ONCE -> got 0x80, not 0x00! */
+    assert(sys.z80_ram[0x0004] == 0x5Cu);
+
+    /* B. Mode 2 Co-Op ~BUSREQ Drain Mid-M-Cycle (FW-NEW-1):
+     *    Advance Z84C00 manually into T1 of MEM_READ($0100), then switch Z80 -> 65C02!
+     *    jes_mcp_set_bus_owner MUST drain T2 & T3 via vz80_drain_service_cb with valid D0..7 (0xA5)
+     *    until Z84C00 asserts ~BUSACK=0, BEFORE asserting BE_6502=1! */
+    prg[0x0100] = 0x3Cu;
+    h.mc_idx = 1u; /* VZ80_MC_MEM_READ($0100) */
+    h.sub_t  = 0u;
+    h.prog[1].latched_val = 0x00u;
+    jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_Z80);
+    (void)vz80_step_one_tstate(&h, false); /* Enters T1 of MEM_READ($0100): /MREQ & /RD now LOW! */
+    assert(!h.pin_mreq_qual_n && h.sub_t == 1u);
+
+    jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_65C02);
+    assert(h.prog[1].latched_val == 0x3Cu); /* In-flight read completed with 0x3C, NOT Hi-Z garbage! */
+    assert(hw.z80_in_busack_hiz && mcp.z80_busack_confirmed);
+    assert(!h.rp_data_oe);
+    assert((hw.regs[MCP23S17_REG_OLATA] & MCP_BIT_BE_6502) != 0u);
+
+    /* Also test ~BUSREQ drain starting at T1 of an in-flight MEM_WRITE($C004 <- 0x99)! */
+    h.mc_idx = 3u; /* VZ80_MC_MEM_WR($C004) */
+    h.sub_t  = 0u;
+    h.prog[3].wr_val = 0x99u;
+    jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_Z80);
+    (void)vz80_step_one_tstate(&h, false); /* Enters T1 of MEM_WR($C004) */
+    jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_65C02);
+    assert(sys.z80_ram[0x0004] == 0x99u); /* In-flight write committed cleanly before ~BUSACK=0! */
+    assert(hw.z80_in_busack_hiz && mcp.z80_busack_confirmed);
+
+    /* C. FW-NEW-4: Core 0 Interleaved J_ACC Cold-Socket Service + Dual-CPU Co-Op Bus Switching:
+     *    Verify ACC_VBUS_EN | LED_ACC and BE_6502 / Z80_BUSRQ_N / CPU_RESB NEVER clobber each other! */
+    hw.cc1_rd_attached = true;
+    for (int frame = 0; frame < 6; frame++) {
+        bool vbus = jes_mcp_service_acc_port(&mcp);
+        assert(vbus == (frame >= 2));
+        for (int s = 0; s < 8; s++) {
+            jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_65C02);
+            uint8_t oa65 = hw.regs[MCP23S17_REG_OLATA];
+            assert((oa65 & MCP_BIT_CPU_RESB) != 0u);
+            assert((oa65 & MCP_BIT_BE_6502) != 0u);
+            assert(((oa65 & MCP_BIT_ACC_VBUS_EN) != 0u) == vbus);
+
+            jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_Z80);
+            uint8_t oaz8 = hw.regs[MCP23S17_REG_OLATA];
+            assert((oaz8 & MCP_BIT_CPU_RESB) != 0u);
+            assert((oaz8 & MCP_BIT_Z80_BUSRQ_N) != 0u);
+            assert(((oaz8 & MCP_BIT_ACC_VBUS_EN) != 0u) == vbus);
+        }
+    }
+    /* Inject ~FLG fault while 65C02 owns bus -> cuts ACC_VBUS_EN without disturbing BE_6502 or CPU_RESB! */
+    jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_65C02);
+    hw.inject_acc_fault = true;
+    assert(!jes_mcp_service_acc_port(&mcp));
+    assert((hw.regs[MCP23S17_REG_OLATA] & MCP_BIT_ACC_VBUS_EN) == 0u);
+    assert((hw.regs[MCP23S17_REG_OLATA] & (MCP_BIT_BE_6502 | MCP_BIT_CPU_RESB)) ==
+           (MCP_BIT_BE_6502 | MCP_BIT_CPU_RESB));
+
+    printf("  [PASS] FW-NEW-1 & FW-NEW-4: Z80 M-cycle boundary hold, ~BUSREQ active drain & Core 0 MCP interleave OK!\n");
+}
+
 int main(void) {
-    printf("=== JES Phase 0 Rev 0.5 Console Firmware Verification Suite ===\n");
+    printf("=== JES-01 Rev 0.6 Console Firmware Verification Suite ===\n");
     test_mcp23s17_arbiter();
     test_jacc_end_to_end_cart_launch();
     test_ic_bringup_selftest();
@@ -889,6 +1515,8 @@ int main(void) {
     test_hid_kbd_translator();
     test_z80_sbc_dual_uart_and_terminal();
     test_ti85_z80_hardware_mode();
+    test_rev06_physical_cpu_signals_and_jacc_cold_socket();
+    test_z80_mcycle_boundary_and_coop_interleave();
     printf("=== ALL CONSOLE FIRMWARE TESTS PASSED! ===\n");
     return 0;
 }

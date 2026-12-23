@@ -9,7 +9,14 @@
  *   - Mapper 2 (UxROM — 16KB switchable $8000 + fixed $C000, bus-conflict safe)
  *   - Mapper 3 (CNROM — 8KB CHR banking, bus-conflict safe)
  *   - Mapper 4 (MMC3 / TxROM — 8KB PRG + 1KB/2KB CHR + $A001 WRAM enable)
- *   - Mapper 7 (AxROM — 32KB PRG banking + 1-screen mirroring)
+ *   - Mapper 7 (AxROM — 32KB PRG banking + 1-screen mirroring, bus-conflict safe)
+ *
+ * Bus-Conflict-Safe Probe Order (J01-CRIT-FW6):
+ *   Probes discrete 74HC161 mappers (UxROM / AxROM / CNROM) FIRST using matching
+ *   ROM byte addresses at EVEN offsets in $E000-$FFFE / $C000-$DFFE (which are
+ *   bank-neutral IRQ registers on MMC3 and < 5-bit partial shifts on MMC1!), and
+ *   also executes MMC3/MMC1 probes using matching ROM byte addresses so vintage
+ *   5V Mask ROMs on NROM/CNROM/UxROM/AxROM experience ZERO bus contention!
  * ============================================================================ */
 
 static void mmc1_reset(const jes_dock_hal_t *hal) {
@@ -22,22 +29,116 @@ static void mmc1_write_reg(const jes_dock_hal_t *hal, uint16_t addr, uint8_t val
     }
 }
 
-/* Bus-conflict-safe write for discrete 74HC161 mappers (UxROM, CNROM, AxROM):
- * scan $8000-$FFFF for a ROM byte matching `val` so ROM & CPU drive identical levels. */
-static void discrete_mapper_write(const jes_dock_hal_t *hal, uint8_t val) {
-    uint16_t safe_addr = 0x8000u;
-    for (uint32_t a = 0x8000u; a <= 0xFFFFu; a++) {
-        if (hal->nes_prg_read((uint16_t)a) == val) {
-            safe_addr = (uint16_t)a;
-            break;
+/* Bus-conflict-safe MMC1 reset & 5-bit serial write for probing unknown carts (e.g. NROM) */
+static void mmc1_reset_safe(const jes_dock_hal_t *hal) {
+    for (uint32_t a = 0x8000u; a <= 0x9FFFu; a++) {
+        uint8_t b = hal->nes_prg_read((uint16_t)a);
+        if ((b & 0x80u) != 0u) {
+            hal->nes_prg_write((uint16_t)a, b);
+            return;
         }
     }
-    hal->nes_prg_write(safe_addr, val);
+    hal->nes_prg_write(0x8000u, 0x80u);
+}
+
+static void mmc1_write_reg_safe(const jes_dock_hal_t *hal, uint16_t base, uint8_t val) {
+    uint32_t end = (uint32_t)base + 0x1FFFu;
+    for (int i = 0; i < 5; i++) {
+        uint8_t bit = (uint8_t)((val >> i) & 1u);
+        bool sent = false;
+        for (uint32_t a = base; a <= end; a++) {
+            uint8_t b = hal->nes_prg_read((uint16_t)a);
+            if ((b & 0x81u) == bit) { /* D7=0 (no reset), D0=bit, D0..7==ROM[a]! */
+                hal->nes_prg_write((uint16_t)a, b);
+                sent = true;
+                break;
+            }
+        }
+        if (!sent) {
+            hal->nes_prg_write(base, bit);
+        }
+    }
+}
+
+/* Bus-conflict-safe D7=1 guard write at a matching EVEN address in $E000-$FFFE (fallback $C000-$DFFE):
+ *   - NROM / CNROM / UxROM / AxROM: ROM[a] == written byte -> ZERO Mask-ROM bus contention.
+ *   - MMC3: EVEN $E000-$FFFE is IRQ Disable ($E000 even) -> 100% PRG/CHR bank-neutral.
+ *   - MMC1: D7=1 resets shift_count = 0 and sets ctrl |= 0x0C (16KB $8000 + fixed last $C000),
+ *     preventing any 5th-shift register commit during discrete or 4-write MMC3 probes! */
+static void mmc1_guard_reset_even_hi_safe(const jes_dock_hal_t *hal) {
+    for (uint32_t a = 0xE000u; a <= 0xFFFEu; a += 2u) {
+        uint8_t b = hal->nes_prg_read((uint16_t)a);
+        if ((b & 0x80u) != 0u) {
+            hal->nes_prg_write((uint16_t)a, b);
+            return;
+        }
+    }
+    for (uint32_t a = 0xC000u; a <= 0xDFFEu; a += 2u) {
+        uint8_t b = hal->nes_prg_read((uint16_t)a);
+        if ((b & 0x80u) != 0u) {
+            hal->nes_prg_write((uint16_t)a, b);
+            return;
+        }
+    }
+}
+
+/* Bus-conflict-safe discrete 74HC161 write (UxROM, CNROM, AxROM):
+ * Prefers EVEN addresses in $E000-$FFFE ($E000 even = MMC3 IRQ disable) and $C000-$DFFE
+ * ($C000 even = MMC3 IRQ latch) so probing discrete mappers NEVER alters MMC3 PRG/CHR banks! */
+static bool discrete_mapper_write_safe(const jes_dock_hal_t *hal, uint8_t val) {
+    for (uint32_t a = 0xE000u; a <= 0xFFFEu; a += 2u) {
+        if (hal->nes_prg_read((uint16_t)a) == val) {
+            hal->nes_prg_write((uint16_t)a, val);
+            return true;
+        }
+    }
+    for (uint32_t a = 0xC000u; a <= 0xDFFEu; a += 2u) {
+        if (hal->nes_prg_read((uint16_t)a) == val) {
+            hal->nes_prg_write((uint16_t)a, val);
+            return true;
+        }
+    }
+    for (uint32_t a = 0x8000u; a <= 0xFFFFu; a++) {
+        if (hal->nes_prg_read((uint16_t)a) == val) {
+            hal->nes_prg_write((uint16_t)a, val);
+            return true;
+        }
+    }
+    return false;
+}
+
+static void discrete_mapper_write(const jes_dock_hal_t *hal, uint8_t val) {
+    if (!discrete_mapper_write_safe(hal, val)) {
+        hal->nes_prg_write(0x8000u, val);
+    }
 }
 
 static void mmc3_select_prg(const jes_dock_hal_t *hal, uint8_t bank8k) {
     hal->nes_prg_write(0x8000u, 0x06u); /* R6 -> $8000-$9FFF (PRG mode 0) */
     hal->nes_prg_write(0x8001u, bank8k);
+}
+
+/* Bus-conflict-safe MMC3 $8000(even)/$8001(odd) write during probe so NROM sees 0 contention */
+static void mmc3_select_prg_safe(const jes_dock_hal_t *hal, uint8_t bank8k) {
+    bool sel_done = false;
+    for (uint32_t a = 0x8000u; a <= 0x9FFEu; a += 2u) {
+        if (hal->nes_prg_read((uint16_t)a) == 0x06u) {
+            hal->nes_prg_write((uint16_t)a, 0x06u);
+            sel_done = true;
+            break;
+        }
+    }
+    if (!sel_done) hal->nes_prg_write(0x8000u, 0x06u);
+
+    bool dat_done = false;
+    for (uint32_t a = 0x8001u; a <= 0x9FFFu; a += 2u) {
+        if (hal->nes_prg_read((uint16_t)a) == bank8k) {
+            hal->nes_prg_write((uint16_t)a, bank8k);
+            dat_done = true;
+            break;
+        }
+    }
+    if (!dat_done) hal->nes_prg_write(0x8001u, bank8k);
 }
 
 static void mmc3_select_chr1k(const jes_dock_hal_t *hal, uint8_t bank1k) {
@@ -48,6 +149,7 @@ static void mmc3_select_chr1k(const jes_dock_hal_t *hal, uint8_t bank1k) {
 static void nes_enable_wram(const jes_dock_hal_t *hal, uint8_t mapper, bool write_enable) {
     if (mapper == 1u) {
         /* MMC1: $E000 bit 4 = 0 enables PRG-RAM */
+        mmc1_reset(hal);
         mmc1_write_reg(hal, 0xE000u, 0x00u);
     } else if (mapper == 4u) {
         /* MMC3: $A001 bit 7 = PRG-RAM enable, bit 6 = write-protect (0=writable) */
@@ -57,6 +159,7 @@ static void nes_enable_wram(const jes_dock_hal_t *hal, uint8_t mapper, bool writ
 
 static void nes_disable_wram(const jes_dock_hal_t *hal, uint8_t mapper) {
     if (mapper == 1u) {
+        mmc1_reset(hal);
         mmc1_write_reg(hal, 0xE000u, 0x10u);
     } else if (mapper == 4u) {
         hal->nes_prg_write(0xA001u, 0x40u); /* Disable + write protect */
@@ -112,7 +215,7 @@ static bool nes_detect_chr_ram(const jes_dock_hal_t *hal) {
     return (chk == inv);
 }
 
-/* Non-destructive check for battery-backed WRAM at CPU $6000-$7FFF */
+/* Non-destructive check for battery-backed WRAM at CPU $6000-$7FFF ($6000 has /ROMSEL=1) */
 static bool nes_detect_wram(const jes_dock_hal_t *hal, uint8_t mapper) {
     nes_enable_wram(hal, mapper, true);
     uint8_t orig0 = hal->nes_prg_read(0x6000u);
@@ -141,7 +244,7 @@ jes_dock_err_t jes_nes_probe(const jes_dock_hal_t *hal, jes_cart_info_t *out) {
     /* Run 16 M2 clocks so mapper ASICs exit reset cleanly */
     hal->nes_m2_idle_cycles(16);
 
-    uint8_t sig_b0[64], sig_b1[64], sig_hi[64], tmp[64];
+    uint8_t sig_b0[64], sig_b1[64], sig_hi[64], tmp[64], c0[64], c1[64];
     read_prg_slice(hal, 0x8000u, sig_b0, 64);
     read_prg_slice(hal, 0xC000u, sig_hi, 64);
 
@@ -167,136 +270,145 @@ jes_dock_err_t jes_nes_probe(const jes_dock_hal_t *hal, jes_cart_info_t *out) {
         chr_size = 0u;
     }
 
-    /* 1. Probe MMC3 (Mapper 4): select PRG R6=0 vs R6=1 and check $8000 change */
-    mmc3_select_prg(hal, 0u);
+    /* 1. Bus-conflict-safe probe of discrete 74HC161 mappers FIRST (UxROM, AxROM, CNROM):
+     *    First clear any random power-on MMC1 shift_count (1..4) via an even $E000 D7=1 match,
+     *    then write matching ROM bytes at EVEN addresses in $E000/$C000 so MMC3/MMC1 are untouched
+     *    and UxROM/AxROM carts with ROM[$8001].0 == 1 are NEVER misdetected as MMC3! */
+    mmc1_guard_reset_even_hi_safe(hal);
+    (void)discrete_mapper_write_safe(hal, 0u);
     read_prg_slice(hal, 0x8000u, sig_b0, 64);
-    mmc3_select_prg(hal, 1u);
+    read_prg_slice(hal, 0xC000u, sig_hi, 64);
+    if (!is_chr_ram) read_chr_slice(hal, 0x0000u, c0, 64);
+
+    (void)discrete_mapper_write_safe(hal, 1u);
     read_prg_slice(hal, 0x8000u, sig_b1, 64);
+    read_prg_slice(hal, 0xC000u, tmp, 64);
+    if (!is_chr_ram) read_chr_slice(hal, 0x0000u, c1, 64);
+
     if (!buf_equal(sig_b0, sig_b1, 64)) {
-        /* Confirm MMC3 vs MMC1: MMC3 changes $8000 in 2 writes without 5-bit shift */
-        mapper = 4u;
-        /* Measure PRG size (64 KB .. 512 KB) by finding first bank mirroring bank 0 */
-        prg_size = 524288u;
-        for (uint32_t banks8k = 8u; banks8k <= 64u; banks8k <<= 1) {
-            mmc3_select_prg(hal, (uint8_t)banks8k);
-            read_prg_slice(hal, 0x8000u, tmp, 64);
-            if (buf_equal(tmp, sig_b0, 64)) {
-                prg_size = banks8k * 8192u;
-                break;
-            }
-        }
-        mmc3_select_prg(hal, 0u);
-        if (!is_chr_ram) {
-            uint8_t c0[64];
-            mmc3_select_chr1k(hal, 0u);
-            read_chr_slice(hal, 0x1000u, c0, 64);
-            chr_size = 262144u;
-            for (uint32_t banks1k = 8u; banks1k <= 256u; banks1k <<= 1) {
-                if (banks1k == 256u) { chr_size = 262144u; break; }
-                mmc3_select_chr1k(hal, (uint8_t)banks1k);
-                read_chr_slice(hal, 0x1000u, tmp, 64);
-                if (buf_equal(tmp, c0, 64)) {
-                    chr_size = banks1k * 1024u;
+        if (!buf_equal(sig_hi, tmp, 64)) {
+            /* Both $8000 and $C000 switched -> 32KB AxROM (Mapper 7) */
+            mapper = 7u;
+            prg_size = 262144u;
+            for (uint32_t banks32k = 2u; banks32k <= 8u; banks32k <<= 1) {
+                if (banks32k == 8u) { prg_size = 262144u; break; }
+                (void)discrete_mapper_write_safe(hal, (uint8_t)banks32k);
+                read_prg_slice(hal, 0x8000u, tmp, 64);
+                if (buf_equal(tmp, sig_b0, 64)) {
+                    prg_size = banks32k * 32768u;
                     break;
                 }
             }
-            mmc3_select_chr1k(hal, 0u);
-        }
-    } else {
-        /* 2. Probe MMC1 (Mapper 1): reset shift reg, set PRG mode 3 ($8000 switchable), test bank 0 vs 1 */
-        mmc1_reset(hal);
-        mmc1_write_reg(hal, 0x8000u, 0x0Cu); /* 16KB switch at $8000, fixed last at $C000 */
-        mmc1_write_reg(hal, 0xE000u, 0x00u);
-        read_prg_slice(hal, 0x8000u, sig_b0, 64);
-        mmc1_write_reg(hal, 0xE000u, 0x01u);
-        read_prg_slice(hal, 0x8000u, sig_b1, 64);
-        if (!buf_equal(sig_b0, sig_b1, 64)) {
-            mapper = 1u;
+        } else {
+            /* Only $8000 switched -> 16KB UxROM (Mapper 2) */
+            mapper = 2u;
             prg_size = 262144u;
             for (uint32_t banks16k = 2u; banks16k <= 16u; banks16k <<= 1) {
                 if (banks16k == 16u) { prg_size = 262144u; break; }
-                mmc1_write_reg(hal, 0xE000u, (uint8_t)banks16k);
+                (void)discrete_mapper_write_safe(hal, (uint8_t)banks16k);
                 read_prg_slice(hal, 0x8000u, tmp, 64);
                 if (buf_equal(tmp, sig_b0, 64)) {
                     prg_size = banks16k * 16384u;
                     break;
                 }
             }
-            mmc1_write_reg(hal, 0xE000u, 0x00u);
+        }
+        (void)discrete_mapper_write_safe(hal, 0u);
+    } else if (!is_chr_ram && !buf_equal(c0, c1, 64)) {
+        /* CHR $0000 switched on single discrete write -> CNROM (Mapper 3) */
+        mapper = 3u;
+        prg_size = buf_equal(sig_b0, sig_hi, 64) ? 16384u : 32768u;
+        chr_size = 32768u;
+        for (uint32_t banks8k = 2u; banks8k <= 4u; banks8k <<= 1) {
+            if (banks8k == 4u) { chr_size = 32768u; break; }
+            (void)discrete_mapper_write_safe(hal, (uint8_t)banks8k);
+            read_chr_slice(hal, 0x0000u, tmp, 64);
+            if (buf_equal(tmp, c0, 64)) {
+                chr_size = banks8k * 8192u;
+                break;
+            }
+        }
+        (void)discrete_mapper_write_safe(hal, 0u);
+    } else {
+        /* 2. Bus-conflict-safe probe of MMC3 (Mapper 4): R6=0 vs R6=1.
+         *    Reset MMC1 shift_count = 0 (and ctrl |= 0x0C) via an even $E000 D7=1 match FIRST
+         *    so the 4 writes below reach shift_count = 4 < 5 and NEVER commit on MMC1! */
+        mmc1_guard_reset_even_hi_safe(hal);
+        mmc3_select_prg_safe(hal, 0u);
+        read_prg_slice(hal, 0x8000u, sig_b0, 64);
+        mmc3_select_prg_safe(hal, 1u);
+        read_prg_slice(hal, 0x8000u, sig_b1, 64);
+        if (!buf_equal(sig_b0, sig_b1, 64)) {
+            mapper = 4u;
+            prg_size = 524288u;
+            for (uint32_t banks8k = 8u; banks8k <= 64u; banks8k <<= 1) {
+                if (banks8k == 64u) { prg_size = 524288u; break; }
+                mmc3_select_prg(hal, (uint8_t)banks8k);
+                read_prg_slice(hal, 0x8000u, tmp, 64);
+                if (buf_equal(tmp, sig_b0, 64)) {
+                    prg_size = banks8k * 8192u;
+                    break;
+                }
+            }
+            mmc3_select_prg(hal, 0u);
             if (!is_chr_ram) {
-                uint8_t c0[64];
-                mmc1_write_reg(hal, 0xA000u, 0x00u);
-                read_chr_slice(hal, 0x0000u, c0, 64);
-                chr_size = 131072u;
-                for (uint32_t banks4k = 2u; banks4k <= 32u; banks4k <<= 1) {
-                    if (banks4k == 32u) { chr_size = 131072u; break; }
-                    mmc1_write_reg(hal, 0xA000u, (uint8_t)banks4k);
-                    read_chr_slice(hal, 0x0000u, tmp, 64);
+                mmc3_select_chr1k(hal, 0u);
+                read_chr_slice(hal, 0x1000u, c0, 64);
+                chr_size = 262144u;
+                for (uint32_t banks1k = 8u; banks1k <= 256u; banks1k <<= 1) {
+                    if (banks1k == 256u) { chr_size = 262144u; break; }
+                    mmc3_select_chr1k(hal, (uint8_t)banks1k);
+                    read_chr_slice(hal, 0x1000u, tmp, 64);
                     if (buf_equal(tmp, c0, 64)) {
-                        chr_size = banks4k * 4096u;
+                        chr_size = banks1k * 1024u;
                         break;
                     }
                 }
-                mmc1_write_reg(hal, 0xA000u, 0x00u);
+                mmc3_select_chr1k(hal, 0u);
             }
         } else {
-            /* 3. Probe UxROM (Mapper 2) / AxROM (Mapper 7) via discrete write */
-            discrete_mapper_write(hal, 0u);
+            /* 3. Bus-conflict-safe probe of MMC1 (Mapper 1): 5-bit serial shift register */
+            mmc1_reset_safe(hal);
+            mmc1_write_reg_safe(hal, 0x8000u, 0x0Cu); /* 16KB switch at $8000, fixed last at $C000 */
+            mmc1_write_reg_safe(hal, 0xE000u, 0x00u);
             read_prg_slice(hal, 0x8000u, sig_b0, 64);
-            read_prg_slice(hal, 0xC000u, sig_hi, 64);
-            discrete_mapper_write(hal, 1u);
+            mmc1_write_reg_safe(hal, 0xE000u, 0x01u);
             read_prg_slice(hal, 0x8000u, sig_b1, 64);
-            read_prg_slice(hal, 0xC000u, tmp, 64);
             if (!buf_equal(sig_b0, sig_b1, 64)) {
-                if (!buf_equal(sig_hi, tmp, 64)) {
-                    /* Both $8000 and $C000 switched -> 32KB AxROM (Mapper 7) */
-                    mapper = 7u;
-                    prg_size = 262144u;
-                    for (uint32_t banks32k = 2u; banks32k <= 8u; banks32k <<= 1) {
-                        discrete_mapper_write(hal, (uint8_t)banks32k);
-                        read_prg_slice(hal, 0x8000u, tmp, 64);
-                        if (buf_equal(tmp, sig_b0, 64)) {
-                            prg_size = banks32k * 32768u;
-                            break;
-                        }
-                    }
-                } else {
-                    /* Only $8000 switched -> 16KB UxROM (Mapper 2) */
-                    mapper = 2u;
-                    prg_size = 262144u;
-                    for (uint32_t banks16k = 2u; banks16k <= 16u; banks16k <<= 1) {
-                        discrete_mapper_write(hal, (uint8_t)banks16k);
-                        read_prg_slice(hal, 0x8000u, tmp, 64);
-                        if (buf_equal(tmp, sig_b0, 64)) {
-                            prg_size = banks16k * 16384u;
-                            break;
-                        }
+                mapper = 1u;
+                prg_size = 262144u;
+                for (uint32_t banks16k = 2u; banks16k <= 16u; banks16k <<= 1) {
+                    if (banks16k == 16u) { prg_size = 262144u; break; }
+                    mmc1_write_reg(hal, 0xE000u, (uint8_t)banks16k);
+                    read_prg_slice(hal, 0x8000u, tmp, 64);
+                    if (buf_equal(tmp, sig_b0, 64)) {
+                        prg_size = banks16k * 16384u;
+                        break;
                     }
                 }
-                discrete_mapper_write(hal, 0u);
-            } else {
-                /* 4. NROM-128 vs NROM-256 vs CNROM (Mapper 3) */
-                prg_size = buf_equal(sig_b0, sig_hi, 64) ? 16384u : 32768u;
+                mmc1_write_reg(hal, 0xE000u, 0x00u);
                 if (!is_chr_ram) {
-                    uint8_t c0[64], c1[64];
-                    discrete_mapper_write(hal, 0u);
+                    mmc1_write_reg(hal, 0x8000u, 0x1Cu);
+                    mmc1_write_reg(hal, 0xA000u, 0x00u);
                     read_chr_slice(hal, 0x0000u, c0, 64);
-                    discrete_mapper_write(hal, 1u);
-                    read_chr_slice(hal, 0x0000u, c1, 64);
-                    if (!buf_equal(c0, c1, 64)) {
-                        mapper = 3u;
-                        chr_size = 32768u;
-                        for (uint32_t banks8k = 2u; banks8k <= 4u; banks8k <<= 1) {
-                            discrete_mapper_write(hal, (uint8_t)banks8k);
-                            read_chr_slice(hal, 0x0000u, tmp, 64);
-                            if (buf_equal(tmp, c0, 64)) {
-                                chr_size = banks8k * 8192u;
-                                break;
-                            }
+                    chr_size = 131072u;
+                    for (uint32_t banks4k = 2u; banks4k <= 32u; banks4k <<= 1) {
+                        if (banks4k == 32u) { chr_size = 131072u; break; }
+                        mmc1_write_reg(hal, 0xA000u, (uint8_t)banks4k);
+                        read_chr_slice(hal, 0x0000u, tmp, 64);
+                        if (buf_equal(tmp, c0, 64)) {
+                            chr_size = banks4k * 4096u;
+                            break;
                         }
                     }
-                    discrete_mapper_write(hal, 0u);
+                    mmc1_write_reg(hal, 0xA000u, 0x00u);
                 }
+            } else {
+                /* 4. Read-only NROM-128 (16KB mirrored) vs NROM-256 (32KB) */
+                mapper = 0u;
+                read_prg_slice(hal, 0x8000u, sig_b0, 64);
+                read_prg_slice(hal, 0xC000u, sig_hi, 64);
+                prg_size = buf_equal(sig_b0, sig_hi, 64) ? 16384u : 32768u;
             }
         }
     }

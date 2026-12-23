@@ -1,6 +1,6 @@
 # JES Phase 0 — Flashing & Day-1 Hardware Bring-Up Guide
 
-This guide walks through bringing up all three JES Phase 0 boards safely in order: the **Console Motherboard (Rev 0.5)**, the **NES 72-Pin Cart Dock (Rev 0.1)**, and the **SMS 50-Pin Cart Dock (Rev 0.2)**.
+This guide walks through bringing up all three JES Phase 0 boards safely in order: the **Console Motherboard (Rev 0.6)**, the **NES 72-Pin Cart Dock (`JES-DN72` Rev 0.2)**, and the **SMS 50-Pin Cart Dock (`JES-DS50` Rev 0.3)**.
 
 ---
 
@@ -77,7 +77,7 @@ Remove the `ESP_IO0` jumper and power-cycle the console. The blue `BT_LED` (`D2`
 3. Test standalone on Mac/PC first before plugging into `J_ACC`:
    ```bash
    python3 tools/jes_cart_tool.py info
-   python3 tools/jes_cart_tool.py dump game.nes
+   python3 tools/jes_cart_tool.py dump-rom -o game.nes
    ```
 4. Plug the dock into the console's **`J_ACC`** USB-C port, insert a cartridge, press **Home** on your controller, and select **`LOAD CARTRIDGE (J-ACC READY)`** — the dock powers the cartridge for <0.5 s, streams PRG/CHR/SRAM into JES PSRAM, powers the cartridge safely back off, and launches it directly on physical 65C02 / Z80 silicon.
 
@@ -91,6 +91,6 @@ export PICO_PIO_USB_DIR=/path/to/Pico-PIO-USB
 export BLUEPAD32_ROOT=/path/to/bluepad32
 source /path/to/esp-idf/export.sh
 
-make test     # Host unit tests + 62/62 hardware IC/BOM/GPIO checks
+make test     # Host unit tests (16+12) + 93/93 hardware IC/BOM/copper/origin/GPIO checks
 make fw-all   # Builds Console UF2, NES/SMS Dock UF2s, and ESP32 merged BIN
 ```

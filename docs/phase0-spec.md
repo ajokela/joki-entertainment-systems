@@ -1,6 +1,6 @@
 # Joki Entertainment Systems (JES) — Phase 0 Dual-CPU Specification
 
-**Status:** Rev 0.5 — submitted to PCBWay for manufacturability review (`W65C02S` + `Z84C00` + `J_ACC` Host). Hardware has not yet been fabricated or powered.  
+**Status:** Rev 0.6 — Red-Team verified & PCBWay-ready (`W65C02S` + `Z84C00` + `J_ACC` Host + `MCP23S17` Port B `Z80_RESB`/`~BUSACK`/`~M1`/`CC` cold-socket sense + `AP2331SA-7` HDMI switch + `TPD4E05U06` ESD). Hardware has not yet been fabricated or powered.  
 **Authoritative sources:** where this document and the generated board disagree, `hardware/build_jes_phase0_pcb.py`, the PCBWay BOM, and `firmware/rp2350_console/include/jes_board_rev04.h` win; `make test` runs `hardware/verify_all_ics.py` to cross-check all three.  
 **Target Hardware:** JES Phase 0 Single-Board Development Console (`136 × 86 mm`, 4-Layer)  
 **Assembly Model:** PCBWay Turnkey SMT Pick-and-Place (all SMD ICs, memory, logic, power, USB-C Host & HDMI connectors) + User Hand-Soldered Twin Through-Hole CPUs (`U1A: W65C02S` & `U1B: Z84C00`, DIP-40)

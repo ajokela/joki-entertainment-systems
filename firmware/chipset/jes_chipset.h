@@ -365,6 +365,7 @@ void jes_init(jes_system_t *sys, uint8_t *prg_arena, uint8_t *chr_arena);
 void jes_reset(jes_system_t *sys, bool cold_boot);
 bool jes_load_rom_image(jes_system_t *sys, const uint8_t *data, size_t size);
 bool jes_load_sms_rom(jes_system_t *sys, const uint8_t *data, size_t size);
+void jes_sms_set_mapper(jes_system_t *sys, uint8_t mapper_id); /* 0 = Sega ($FFFC-$FFFF), 1 = Codemasters ($0000/$4000/$8000) */
 bool jes_load_z80_sbc_rom(jes_system_t *sys, const uint8_t *data, size_t size);
 bool jes_load_ti85_rom(jes_system_t *sys, const uint8_t *data, size_t size);
 void jes_load_bios(jes_system_t *sys, const uint8_t *bios_32k, size_t size);

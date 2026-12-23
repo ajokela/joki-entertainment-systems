@@ -120,6 +120,7 @@ bool jacc_load_inserted_cartridge(jacc_cart_client_t *c,
             if (ci->prg_size <= rom_cap) {
                 if (jacc_read_stream(c, JES_DOCK_CMD_READ_PRG, ci->mapper_id, rom_buf, ci->prg_size)) {
                     if (jes_load_sms_rom(sys, rom_buf, ci->prg_size)) {
+                        jes_sms_set_mapper(sys, ci->mapper_id);
                         ok = true;
                         if (ci->sram_size > 0u && ci->sram_size <= sizeof(sys->wram)) {
                             (void)jacc_read_stream(c, JES_DOCK_CMD_READ_SRAM, ci->mapper_id, sys->wram, ci->sram_size);
@@ -141,17 +142,32 @@ bool jacc_sync_sram_to_cartridge(jacc_cart_client_t *c, const jes_system_t *sys)
     uint16_t rlen = 0;
     if (!jacc_xfer(c, JES_DOCK_CMD_POWER, &pwr_on, 1u, tmp, sizeof(tmp), &rlen)) return false;
 
+    /* Re-probe inserted physical cartridge and verify header_crc32 matches before writing SRAM!
+     * Prevents blindly overwriting a hot-swapped cartridge's battery-backed save data. */
+    jes_cart_info_t probe;
+    memset(&probe, 0, sizeof(probe));
+    if (!jacc_xfer(c, JES_DOCK_CMD_PROBE_CART, NULL, 0u,
+                   (uint8_t *)&probe, sizeof(probe), &rlen) ||
+        rlen != sizeof(probe) ||
+        probe.dock_type != c->cart_info.dock_type ||
+        probe.mapper_id != c->cart_info.mapper_id ||
+        probe.header_crc32 != c->cart_info.header_crc32) {
+        (void)jacc_xfer(c, JES_DOCK_CMD_POWER, &pwr_off, 1u, tmp, sizeof(tmp), &rlen);
+        return false;
+    }
+
     bool ok = true;
     uint32_t total = c->cart_info.sram_size;
     if (total > sizeof(sys->wram)) total = sizeof(sys->wram);
-    uint8_t wbuf[sizeof(jes_cart_rw_req_t) + 1024u];
+    /* Static buffer avoids 1,032 B stack frame against ARMv8-M MSPLIM */
+    static uint8_t s_wbuf[sizeof(jes_cart_rw_req_t) + 1024u];
 
     for (uint32_t off = 0; off < total; off += 1024u) {
         uint16_t chunk = (uint16_t)((total - off) > 1024u ? 1024u : (total - off));
         jes_cart_rw_req_t rq = { off, chunk, c->cart_info.mapper_id, 0 };
-        memcpy(wbuf, &rq, sizeof(rq));
-        memcpy(wbuf + sizeof(rq), sys->wram + off, chunk);
-        if (!jacc_xfer(c, JES_DOCK_CMD_WRITE_SRAM, wbuf, (uint16_t)(sizeof(rq) + chunk), tmp, sizeof(tmp), &rlen)) {
+        memcpy(s_wbuf, &rq, sizeof(rq));
+        memcpy(s_wbuf + sizeof(rq), sys->wram + off, chunk);
+        if (!jacc_xfer(c, JES_DOCK_CMD_WRITE_SRAM, s_wbuf, (uint16_t)(sizeof(rq) + chunk), tmp, sizeof(tmp), &rlen)) {
             ok = false;
             break;
         }

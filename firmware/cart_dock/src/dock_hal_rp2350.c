@@ -27,6 +27,9 @@ static void delay_us_impl(uint32_t us) {
 #if defined(JES_DOCK_TARGET_NES)
 
 static uint32_t g_sm_latch = 0;
+static uint32_t g_sm_m2    = 0;
+static uint     g_off_m2   = 0;
+static bool     g_m2_pio_running = false;
 static uint8_t  g_prg_lo = 0xFF, g_prg_hi = 0xFF;
 static uint8_t  g_chr_lo = 0xFF, g_chr_hi = 0xFF;
 
@@ -84,7 +87,8 @@ static inline void nes_latch_byte(uint8_t idx, uint8_t val) {
     while (!pio_sm_is_tx_fifo_empty(pio0, g_sm_latch)) {
         tight_loop_contents();
     }
-    busy_wait_at_least_cycles(12);
+    /* Worst-case idx=3 takes 10 PIO clocks (20 clk_sys = 133.3 ns @ 150 MHz); wait >= 28 cycles (186.7 ns) */
+    busy_wait_at_least_cycles(28u);
 }
 
 static inline void nes_set_prg_addr(uint16_t addr) {
@@ -102,6 +106,32 @@ static inline void nes_set_chr_addr(uint16_t addr) {
     uint8_t hi = (uint8_t)(((addr >> 8) & 0x3Fu) | (na13 << 6));
     if (lo != g_chr_lo) { nes_latch_byte(0, lo); g_chr_lo = lo; }
     if (hi != g_chr_hi) { nes_latch_byte(1, hi); g_chr_hi = hi; }
+}
+
+static inline void nes_m2_pio_stop(void) {
+    if (!g_m2_pio_running) return;
+    pio_sm_set_enabled(pio0, g_sm_m2, false);
+    gpio_put(NES_PIN_M2, 0);
+    gpio_set_dir(NES_PIN_M2, GPIO_OUT);
+    gpio_set_function(NES_PIN_M2, GPIO_FUNC_SIO);
+    gpio_put(NES_PIN_M2, 0);
+    busy_wait_at_least_cycles(24u);
+    g_m2_pio_running = false;
+}
+
+static void nes_m2_pio_start(void) {
+    if (!g_powered || g_m2_pio_running) return;
+    /* Park bus in benign read-idle state (A14=0, A13=0, /ROMSEL=1, PRG_RW=1) so free-running
+     * 1.789773 MHz M2 keeps MMC5/multicart watchdogs alive without selecting ROM or $6000 WRAM! */
+    nes_set_prg_data_dir(false);
+    gpio_put(NES_PIN_PRG_RW, 1);
+    gpio_put(NES_PIN_PRG_CE_N, 1);
+    nes_set_prg_addr(0x0000u);
+    pio_sm_set_consecutive_pindirs(pio0, g_sm_m2, NES_PIN_M2, 1, true);
+    pio_gpio_init(pio0, NES_PIN_M2);
+    pio_sm_exec(pio0, g_sm_m2, pio_encode_jmp(g_off_m2));
+    pio_sm_set_enabled(pio0, g_sm_m2, true);
+    g_m2_pio_running = true;
 }
 
 static jes_dock_type_t nes_get_type(void) { return JES_DOCK_TYPE_NES_72PIN; }
@@ -142,6 +172,17 @@ static void nes_init_hw(void) {
     sm_config_set_clkdiv(&c, 2.0f); /* 75 MHz PIO clock -> ~13.3ns setup/hold */
     pio_sm_init(pio0, g_sm_latch, off, &c);
     nes_park_latches_low();
+
+    /* Configure PIO0 SM1 for 1.789773 MHz 62.5%-duty M2 keepalive clock between USB frames */
+    g_off_m2 = pio_add_program(pio0, &nes_m2_clock_program);
+    g_sm_m2 = pio_claim_unused_sm(pio0, true);
+    pio_sm_config cm2 = nes_m2_clock_program_get_default_config(g_off_m2);
+    sm_config_set_sideset_pins(&cm2, NES_PIN_M2);
+    float m2_div = (float)clock_get_hz(clk_sys) / (16.0f * 1789773.0f);
+    sm_config_set_clkdiv(&cm2, m2_div);
+    pio_sm_init(pio0, g_sm_m2, g_off_m2, &cm2);
+    pio_sm_set_enabled(pio0, g_sm_m2, false);
+    g_m2_pio_running = false;
 }
 
 static bool nes_is_powered(void) { return g_powered; }
@@ -155,6 +196,7 @@ static void nes_set_leds(bool act, bool err) {
 static bool nes_power_set(bool enable) {
     if (!enable) {
         /* Glitch-free battery-save-safe power-down sequence */
+        nes_m2_pio_stop();
         gpio_put(NES_PIN_PRG_CE_N, 1);
         gpio_put(NES_PIN_PRG_RW, 1);
         gpio_put(NES_PIN_M2, 0);
@@ -174,6 +216,7 @@ static bool nes_power_set(bool enable) {
     }
 
     /* Safe power-up sequence */
+    nes_m2_pio_stop();
     nes_park_latches_low();
     gpio_put(NES_PIN_CART_OE_N, 1);
     gpio_put(NES_PIN_LATCH_OE_N, 1);
@@ -199,38 +242,65 @@ static bool nes_power_set(bool enable) {
     nes_set_chr_addr(0x0000u);
     gpio_put(NES_PIN_LATCH_OE_N, 0);
     g_powered = true;
+    nes_m2_pio_start();
     return true;
 }
 
 static uint8_t nes_prg_read(uint16_t addr) {
+    nes_m2_pio_stop();
     nes_set_prg_data_dir(false);
     gpio_put(NES_PIN_PRG_RW, 1);
     gpio_put(NES_PIN_M2, 0);
     gpio_put(NES_PIN_PRG_CE_N, 1);
     nes_set_prg_addr(addr);
-    busy_wait_at_least_cycles(30); /* ~200ns address setup */
-    gpio_put(NES_PIN_M2, 1);
-    if (addr & 0x8000u) gpio_put(NES_PIN_PRG_CE_N, 0);
-    busy_wait_at_least_cycles(55); /* ~360ns ROM access time (safe for 250ns vintage mask ROMs) */
-    uint8_t val = (uint8_t)((gpio_get_all64() >> NES_PIN_PRG_D_BASE) & 0xFFu);
-    gpio_put(NES_PIN_PRG_CE_N, 1);
-    gpio_put(NES_PIN_M2, 0);
-    return val;
+    busy_wait_at_least_cycles(30u); /* ~200ns address setup */
+    if (addr & 0x8000u) {
+        /* Strictly bracket M2=1 inside /ROMSEL=0 so (M2==1 && /ROMSEL==1) NEVER pulses! */
+        gpio_put(NES_PIN_PRG_CE_N, 0);
+        busy_wait_at_least_cycles(3u);
+        gpio_put(NES_PIN_M2, 1);
+        busy_wait_at_least_cycles(55u); /* ~367ns ROM access time (safe for 250ns mask ROMs) */
+        uint8_t val = (uint8_t)((gpio_get_all64() >> NES_PIN_PRG_D_BASE) & 0xFFu);
+        gpio_put(NES_PIN_M2, 0);
+        busy_wait_at_least_cycles(3u);
+        gpio_put(NES_PIN_PRG_CE_N, 1);
+        return val;
+    } else {
+        gpio_put(NES_PIN_M2, 1);
+        busy_wait_at_least_cycles(55u);
+        uint8_t val = (uint8_t)((gpio_get_all64() >> NES_PIN_PRG_D_BASE) & 0xFFu);
+        gpio_put(NES_PIN_M2, 0);
+        busy_wait_at_least_cycles(3u);
+        return val;
+    }
 }
 
 static void nes_prg_write(uint16_t addr, uint8_t val) {
+    nes_m2_pio_stop();
     gpio_put(NES_PIN_M2, 0);
     gpio_put(NES_PIN_PRG_CE_N, 1);
     nes_set_prg_addr(addr);
     gpio_put(NES_PIN_PRG_RW, 0);
     nes_set_prg_data_dir(true);
     for (uint u = 0; u < 8; u++) gpio_put(NES_PIN_PRG_D_BASE + u, (val >> u) & 1u);
-    busy_wait_at_least_cycles(30);
-    gpio_put(NES_PIN_M2, 1);
-    if (addr & 0x8000u) gpio_put(NES_PIN_PRG_CE_N, 0);
-    busy_wait_at_least_cycles(55);
-    gpio_put(NES_PIN_PRG_CE_N, 1);
-    gpio_put(NES_PIN_M2, 0);
+    busy_wait_at_least_cycles(30u);
+    if (addr & 0x8000u) {
+        /* CRITICAL SAVE SAFETY (J01-CRIT-FW6): Bracket M2=1 strictly inside /ROMSEL=0
+         * (/ROMSEL=0 -> M2=1 -> M2=0 -> /ROMSEL=1) so (M2==1 && /ROMSEL==1 && A14==1 && A13==1 && RW==0)
+         * NEVER glitches $6000-$7FFF battery-backed 6264 WRAM during $E000-$FFFF mapper writes! */
+        gpio_put(NES_PIN_PRG_CE_N, 0);
+        busy_wait_at_least_cycles(3u);
+        gpio_put(NES_PIN_M2, 1);
+        busy_wait_at_least_cycles(55u);
+        gpio_put(NES_PIN_M2, 0);
+        busy_wait_at_least_cycles(3u);
+        gpio_put(NES_PIN_PRG_CE_N, 1);
+    } else {
+        gpio_put(NES_PIN_M2, 1);
+        busy_wait_at_least_cycles(55u);
+        gpio_put(NES_PIN_M2, 0);
+    }
+    busy_wait_at_least_cycles(3u);
     gpio_put(NES_PIN_PRG_RW, 1);
     nes_set_prg_data_dir(false);
 }
@@ -270,11 +340,12 @@ static uint8_t nes_sense_pins(uint16_t chr_addr) {
 }
 
 static void nes_m2_idle_cycles(uint32_t count) {
+    nes_m2_pio_stop();
     gpio_put(NES_PIN_PRG_RW, 1);
     gpio_put(NES_PIN_PRG_CE_N, 1);
     for (uint32_t i = 0; i < count; i++) {
-        gpio_put(NES_PIN_M2, 1); busy_wait_at_least_cycles(52);
-        gpio_put(NES_PIN_M2, 0); busy_wait_at_least_cycles(32);
+        gpio_put(NES_PIN_M2, 1); busy_wait_at_least_cycles(52u);
+        gpio_put(NES_PIN_M2, 0); busy_wait_at_least_cycles(32u);
     }
 }
 
@@ -287,6 +358,7 @@ static const jes_dock_hal_t g_rp2350_hal = {
     .button_pressed     = nes_btn_pressed,
     .set_leds           = nes_set_leds,
     .delay_us           = delay_us_impl,
+    .on_bus_idle        = nes_m2_pio_start,
     .nes_prg_read       = nes_prg_read,
     .nes_prg_write      = nes_prg_write,
     .nes_chr_read       = nes_chr_read,

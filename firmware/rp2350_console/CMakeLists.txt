@@ -53,6 +53,8 @@ target_include_directories(jes_phase0_console PRIVATE
 target_compile_definitions(jes_phase0_console PRIVATE
     PIO_USB_USE_TINYUSB=1
     PIO_USB_DP_PIN_DEFAULT=20
+    PICO_STACK_SIZE=0x2000
+    PICO_CORE1_STACK_SIZE=0x2000
 )
 
 target_link_libraries(jes_phase0_console
@@ -69,6 +71,7 @@ target_link_libraries(jes_phase0_console
     tinyusb_board
 )
 
+pico_set_linker_script(jes_phase0_console ${CMAKE_CURRENT_LIST_DIR}/memmap_jes_rp2350b.ld)
 pico_enable_stdio_usb(jes_phase0_console 0)
 pico_enable_stdio_uart(jes_phase0_console 0)
 pico_add_extra_outputs(jes_phase0_console)

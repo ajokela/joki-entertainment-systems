@@ -1,6 +1,13 @@
 #include "jes_chipset.h"
 #include <string.h>
 
+#if defined(PICO_RP2350) || defined(PICO_ON_DEVICE)
+#include "pico.h"
+#endif
+#ifndef __not_in_flash_func
+#define __not_in_flash_func(fn) fn
+#endif
+
 /* Official NTSC 2C02 64-color RGB palette (0xFFRRGGBB) */
 static const uint32_t k_nes_palette_argb[64] = {
     0xFF626262, 0xFF001FB2, 0xFF2404C8, 0xFF5200B2, 0xFF730076, 0xFF800024, 0xFF730B00, 0xFF522800,
@@ -184,7 +191,7 @@ void jes_sbc_term_cycle_theme(jes_system_t *sys) {
     sys->sbc_term_theme = (uint8_t)((sys->sbc_term_theme + 1u) % 3u);
 }
 
-uint8_t jes_keyboard_avail(const jes_system_t *sys) {
+uint8_t __not_in_flash_func(jes_keyboard_avail)(const jes_system_t *sys) {
     return (uint8_t)((sys->kbd_rx_head - sys->kbd_rx_tail) & (JES_KBD_FIFO_SIZE - 1u));
 }
 
@@ -200,7 +207,7 @@ bool jes_keyboard_push_ascii(jes_system_t *sys, uint8_t ch) {
     return true;
 }
 
-uint8_t jes_keyboard_pop_ascii(jes_system_t *sys) {
+uint8_t __not_in_flash_func(jes_keyboard_pop_ascii)(jes_system_t *sys) {
     if (sys->kbd_rx_head == sys->kbd_rx_tail) return 0x00u;
     uint8_t ch = sys->kbd_rx_buf[sys->kbd_rx_tail];
     sys->kbd_rx_tail = (uint8_t)((sys->kbd_rx_tail + 1u) & (JES_KBD_FIFO_SIZE - 1u));
@@ -349,13 +356,13 @@ static inline uint32_t sms_rgb222_to_argb(uint8_t c) {
     return 0xFF000000u | (r << 16) | (g << 8) | b;
 }
 
-static void sms_update_irq(jes_system_t *sys) {
+static inline void sms_update_irq(jes_system_t *sys) {
     bool frame_irq = ((sys->sms_vdp_status & 0x80u) != 0) && ((sys->sms_vdp_reg[1] & 0x20u) != 0);
     bool line_irq  = sys->sms_line_irq && ((sys->sms_vdp_reg[0] & 0x10u) != 0);
     sys->irq_line_low = frame_irq || line_irq;
 }
 
-static void sms_psg_write(jes_system_t *sys, uint8_t val) {
+static void __not_in_flash_func(sms_psg_write)(jes_system_t *sys, uint8_t val) {
     if (val & 0x80u) {
         uint8_t ch = (val >> 5) & 3u;
         bool is_vol = (val & 0x10u) != 0;
@@ -382,13 +389,18 @@ static void sms_psg_write(jes_system_t *sys, uint8_t val) {
     }
 }
 
-static uint32_t clamp_bank(uint32_t bank, uint32_t total_size, uint32_t unit_bytes) {
-    if (total_size <= unit_bytes) return 0;
-    uint32_t count = total_size / unit_bytes;
-    return count ? (bank % count) : 0;
+static inline uint32_t clamp_bank(uint32_t bank, uint32_t total_size, uint32_t unit_bytes) {
+    if (total_size <= unit_bytes) return 0u;
+    uint32_t count = (unit_bytes == 8192u)  ? (total_size >> 13)
+                   : (unit_bytes == 16384u) ? (total_size >> 14)
+                   : (total_size / unit_bytes);
+    if (count == 0u) return 0u;
+    if (bank < count) return bank;
+    if ((count & (count - 1u)) == 0u) return bank & (count - 1u);
+    return bank % count;
 }
 
-static void update_irq_pin(jes_system_t *sys) {
+static inline void update_irq_pin(jes_system_t *sys) {
     bool jpu_irq = sys->native_unlocked && ((sys->irq_status & sys->irq_enable & 0x60u) != 0);
     bool apu_irq = (!sys->apu_frame_irq_inhibit && sys->apu_frame_irq);
     sys->irq_line_low = jpu_irq || apu_irq || sys->mmc3_irq_pending;
@@ -543,7 +555,7 @@ void jes_reset(jes_system_t *sys, bool cold_boot) {
     sys->sms_ram_ctrl = 0;
     sys->sms_slot[0] = 0;
     sys->sms_slot[1] = 1;
-    sys->sms_slot[2] = 2;
+    sys->sms_slot[2] = (sys->cpu_mode == JES_CPU_MODE_SMS && sys->mapper_id == 1u) ? 0u : 2u;
     sys->sms_io_ctrl = 0xFF;
     sys->sms_prev_pause = false;
     for (int i = 0; i < 4; i++) {
@@ -815,6 +827,26 @@ bool jes_load_sms_rom(jes_system_t *sys, const uint8_t *data, size_t size) {
     memcpy(sys->prg_rom, data + off, rom_bytes);
     sys->prg_rom_size = padded;
 
+    /* Auto-detect Codemasters SMS header when no "TMR SEGA" signature is present:
+     * Codemasters stores 16-bit checksum at $7FE6 and its 2's-complement at $7FE8 (sum == 0x10000). */
+    bool has_tmr = false;
+    const size_t tmr_offs[3] = { 0x7FF0u, 0x3FF0u, 0x1FF0u };
+    for (int i = 0; i < 3; i++) {
+        if (rom_bytes >= tmr_offs[i] + 8u &&
+            memcmp(sys->prg_rom + tmr_offs[i], "TMR SEGA", 8) == 0) {
+            has_tmr = true;
+            break;
+        }
+    }
+    uint8_t sms_mapper = 0u;
+    if (!has_tmr && rom_bytes >= 0x8000u) {
+        uint16_t csum = (uint16_t)sys->prg_rom[0x7FE6u] | ((uint16_t)sys->prg_rom[0x7FE7u] << 8);
+        uint16_t inv  = (uint16_t)sys->prg_rom[0x7FE8u] | ((uint16_t)sys->prg_rom[0x7FE9u] << 8);
+        if (csum != 0x0000u && csum != 0xFFFFu && (uint16_t)(csum + inv) == 0x0000u) {
+            sms_mapper = 1u; /* Codemasters mapper */
+        }
+    }
+
     sys->cpu_mode = JES_CPU_MODE_SMS;
     sys->is_jes_rom = false;
     sys->native_unlocked = false;
@@ -822,11 +854,20 @@ bool jes_load_sms_rom(jes_system_t *sys, const uint8_t *data, size_t size) {
     sys->jpu_ctrl = 0;
     sys->z80_ctrl = JES_Z80_RUN | JES_Z80_ACTIVE;
     sys->z80_bank = 0;
-    sys->mapper_id = 0;
+    sys->mapper_id = sms_mapper;
 
     jes_reset(sys, true);
     sys->z80_reset_req = true;
     return true;
+}
+
+void jes_sms_set_mapper(jes_system_t *sys, uint8_t mapper_id) {
+    if (!sys || sys->cpu_mode != JES_CPU_MODE_SMS) return;
+    sys->mapper_id = mapper_id;
+    sys->sms_ram_ctrl = 0u;
+    sys->sms_slot[0] = 0u;
+    sys->sms_slot[1] = 1u;
+    sys->sms_slot[2] = (mapper_id == 1u) ? 0u : 2u;
 }
 
 bool jes_load_z80_sbc_rom(jes_system_t *sys, const uint8_t *data, size_t size) {
@@ -899,7 +940,7 @@ void jes_ti85_clear_keys(jes_system_t *sys) {
 }
 
 /* --- Internal NES PPU VRAM helpers ($0000-$3FFF) --- */
-static uint16_t map_ciram_addr(const jes_system_t *sys, uint16_t v) {
+static inline uint16_t map_ciram_addr(const jes_system_t *sys, uint16_t v) {
     uint16_t nt = (v >> 10) & 3u;
     uint16_t off = v & 0x03FFu;
     switch (sys->mirror_mode) {
@@ -912,12 +953,14 @@ static uint16_t map_ciram_addr(const jes_system_t *sys, uint16_t v) {
     return off;
 }
 
-static uint8_t nes_ppu_read(const jes_system_t *sys, uint16_t addr) {
+static uint8_t __not_in_flash_func(nes_ppu_read)(const jes_system_t *sys, uint16_t addr) {
     addr &= 0x3FFFu;
     if (addr < 0x2000u) {
         uint16_t bank = sys->bank_chr_1k[addr >> 10];
         uint32_t phys = ((uint32_t)bank << 10) | (addr & 0x03FFu);
-        return sys->chr_mem[phys % sys->chr_mem_size];
+        uint32_t csz  = sys->chr_mem_size;
+        if (phys < csz) return sys->chr_mem[phys];
+        return ((csz & (csz - 1u)) == 0u) ? sys->chr_mem[phys & (csz - 1u)] : sys->chr_mem[phys % csz];
     } else if (addr < 0x3F00u) {
         return sys->nes_ciram[map_ciram_addr(sys, addr)];
     } else {
@@ -927,13 +970,16 @@ static uint8_t nes_ppu_read(const jes_system_t *sys, uint16_t addr) {
     }
 }
 
-static void nes_ppu_write(jes_system_t *sys, uint16_t addr, uint8_t val) {
+static void __not_in_flash_func(nes_ppu_write)(jes_system_t *sys, uint16_t addr, uint8_t val) {
     addr &= 0x3FFFu;
     if (addr < 0x2000u) {
         if (sys->chr_is_ram) {
             uint16_t bank = sys->bank_chr_1k[addr >> 10];
             uint32_t phys = ((uint32_t)bank << 10) | (addr & 0x03FFu);
-            sys->chr_mem[phys % sys->chr_mem_size] = val;
+            uint32_t csz  = sys->chr_mem_size;
+            uint32_t idx  = (phys < csz) ? phys
+                          : (((csz & (csz - 1u)) == 0u) ? (phys & (csz - 1u)) : (phys % csz));
+            sys->chr_mem[idx] = val;
         }
     } else if (addr < 0x3F00u) {
         sys->nes_ciram[map_ciram_addr(sys, addr)] = val;
@@ -944,7 +990,7 @@ static void nes_ppu_write(jes_system_t *sys, uint16_t addr, uint8_t val) {
     }
 }
 
-static uint16_t jpu_vaddr_step(const jes_system_t *sys) {
+static inline uint16_t jpu_vaddr_step(const jes_system_t *sys) {
     switch ((sys->jpu_ctrl >> 4) & 0x03u) {
         case 0: return 1;
         case 1: return 2;
@@ -954,8 +1000,8 @@ static uint16_t jpu_vaddr_step(const jes_system_t *sys) {
     return 1;
 }
 
-/* --- 6502 Bus Read / Write --- */
-uint8_t jes_bus_read(jes_system_t *sys, uint16_t addr, bool is_opcode_fetch) {
+/* --- 6502 Bus Read / Write (SRAM-resident on RP2350B for zero XIP Flash wait states) --- */
+uint8_t __not_in_flash_func(jes_bus_read)(jes_system_t *sys, uint16_t addr, bool is_opcode_fetch) {
     uint8_t val = 0xFF;
 
     if (addr < 0x2000u) {
@@ -1118,7 +1164,7 @@ static void execute_jpu_dma(jes_system_t *sys, uint8_t cmd) {
     }
 }
 
-void jes_bus_write(jes_system_t *sys, uint16_t addr, uint8_t val) {
+void __not_in_flash_func(jes_bus_write)(jes_system_t *sys, uint16_t addr, uint8_t val) {
     /* Magic Knock on $41FF ('J'=$4A then 'S'=$53) unlocks JES Native Mode */
     if (addr == 0x41FFu) {
         if (val == 0x4Au) {
@@ -2186,8 +2232,8 @@ void jes_end_scanline(jes_system_t *sys, uint16_t y) {
     }
 }
 
-/* --- Z80 Shared-Bus Memory & ~IORQ Port Interface (JES Native + SMS + RetroShield SBC) --- */
-uint8_t jes_z80_mem_read(jes_system_t *sys, uint16_t addr) {
+/* --- Z80 Shared-Bus Memory & ~IORQ Port Interface (SRAM-resident on RP2350B) --- */
+uint8_t __not_in_flash_func(jes_z80_mem_read)(jes_system_t *sys, uint16_t addr) {
     if (sys->cpu_mode == JES_CPU_MODE_TI85) {
         if (addr < 0x4000u) {
             return sys->prg_rom[addr];
@@ -2205,9 +2251,27 @@ uint8_t jes_z80_mem_read(jes_system_t *sys, uint16_t addr) {
         return sys->wram[addr];
     }
     if (sys->cpu_mode == JES_CPU_MODE_SMS) {
+        if (sys->mapper_id == 1u) {
+            /* Codemasters SMS Mapper: 3x full 16KB switchable banks ($0000/$4000/$8000) + optional $A000 8KB RAM */
+            if (addr < 0x4000u) {
+                uint32_t b = clamp_bank(sys->sms_slot[0], sys->prg_rom_size, 16384u);
+                return sys->prg_rom[(b * 16384u) + addr];
+            } else if (addr < 0x8000u) {
+                uint32_t b = clamp_bank(sys->sms_slot[1], sys->prg_rom_size, 16384u);
+                return sys->prg_rom[(b * 16384u) + (addr - 0x4000u)];
+            } else if (addr < 0xC000u) {
+                if (addr >= 0xA000u && (sys->sms_ram_ctrl & 0x80u)) {
+                    return sys->wram[addr - 0xA000u];
+                }
+                uint32_t b = clamp_bank(sys->sms_slot[2], sys->prg_rom_size, 16384u);
+                return sys->prg_rom[(b * 16384u) + (addr - 0x8000u)];
+            } else {
+                return sys->z80_ram[addr & 0x1FFFu];
+            }
+        }
         if (addr < 0x0400u) {
-            /* First 1KB always fixed to ROM $0000-$03FF (Z80 reset/IRQ/NMI vectors!) */
-            return sys->prg_rom[addr % sys->prg_rom_size];
+            /* First 1KB always fixed to ROM $0000-$03FF on Sega Mapper (Z80 reset/IRQ/NMI vectors!) */
+            return (addr < sys->prg_rom_size) ? sys->prg_rom[addr] : sys->prg_rom[addr % sys->prg_rom_size];
         } else if (addr < 0x4000u) {
             uint32_t b = clamp_bank(sys->sms_slot[0], sys->prg_rom_size, 16384u);
             return sys->prg_rom[(b * 16384u) + addr];
@@ -2247,7 +2311,7 @@ uint8_t jes_z80_mem_read(jes_system_t *sys, uint16_t addr) {
     }
 }
 
-void jes_z80_mem_write(jes_system_t *sys, uint16_t addr, uint8_t val) {
+void __not_in_flash_func(jes_z80_mem_write)(jes_system_t *sys, uint16_t addr, uint8_t val) {
     if (sys->cpu_mode == JES_CPU_MODE_TI85) {
         if (addr >= 0x8000u) {
             sys->wram[addr - 0x8000u] = val;
@@ -2261,6 +2325,24 @@ void jes_z80_mem_write(jes_system_t *sys, uint16_t addr, uint8_t val) {
         return;
     }
     if (sys->cpu_mode == JES_CPU_MODE_SMS) {
+        if (sys->mapper_id == 1u) {
+            /* Codemasters SMS Mapper ($0000 = Slot 0, $4000 = Slot 1 + bit7 RAM en, $8000 = Slot 2) */
+            if (addr < 0x4000u) {
+                sys->sms_slot[0] = (uint8_t)(val & 0x3Fu);
+            } else if (addr < 0x8000u) {
+                sys->sms_slot[1] = (uint8_t)(val & 0x3Fu);
+                sys->sms_ram_ctrl = (uint8_t)(val & 0x80u);
+            } else if (addr < 0xC000u) {
+                if (addr >= 0xA000u && (sys->sms_ram_ctrl & 0x80u)) {
+                    sys->wram[addr - 0xA000u] = val;
+                } else {
+                    sys->sms_slot[2] = (uint8_t)(val & 0x3Fu);
+                }
+            } else {
+                sys->z80_ram[addr & 0x1FFFu] = val;
+            }
+            return;
+        }
         if (addr >= 0x8000u && addr < 0xC000u && (sys->sms_ram_ctrl & 0x08u)) {
             uint32_t rbank = (sys->sms_ram_ctrl & 0x04u) ? 16384u : 0u;
             sys->wram[rbank + (addr - 0x8000u)] = val;
@@ -2285,7 +2367,7 @@ void jes_z80_mem_write(jes_system_t *sys, uint16_t addr, uint8_t val) {
     }
 }
 
-uint8_t jes_z80_io_read(jes_system_t *sys, uint16_t port) {
+uint8_t __not_in_flash_func(jes_z80_io_read)(jes_system_t *sys, uint16_t port) {
     uint8_t p = (uint8_t)(port & 0xFFu);
     if (sys->cpu_mode == JES_CPU_MODE_TI85) {
         switch (p & 0x07u) {
@@ -2422,7 +2504,7 @@ uint8_t jes_z80_io_read(jes_system_t *sys, uint16_t port) {
     return 0xFFu;
 }
 
-void jes_z80_io_write(jes_system_t *sys, uint16_t port, uint8_t val) {
+void __not_in_flash_func(jes_z80_io_write)(jes_system_t *sys, uint16_t port, uint8_t val) {
     uint8_t p = (uint8_t)(port & 0xFFu);
     if (sys->cpu_mode == JES_CPU_MODE_TI85) {
         switch (p & 0x07u) {
@@ -2621,7 +2703,7 @@ static void apu_clock_half_frame(jes_system_t *sys) {
     if ((sys->noise.regs[0] & 0x20u) == 0 && sys->noise.length_cnt > 0) sys->noise.length_cnt--;
 }
 
-void jes_audio_tick_cpu_cycles(jes_system_t *sys, uint32_t cpu_cycles, bool turbo_3m58) {
+void __not_in_flash_func(jes_audio_tick_cpu_cycles)(jes_system_t *sys, uint32_t cpu_cycles, bool turbo_3m58) {
     /* Normalize 3.58 MHz ticks by 2 so 2A03 frame sequencer stays at exact 240 Hz! */
     uint32_t apu_ticks = turbo_3m58 ? (cpu_cycles >> 1) : cpu_cycles;
     if (apu_ticks == 0 && cpu_cycles > 0) apu_ticks = 1;

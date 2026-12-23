@@ -86,6 +86,7 @@ typedef struct {
     bool    (*button_pressed)(void);
     void    (*set_leds)(bool act_cyan, bool err_red);
     void    (*delay_us)(uint32_t us);
+    void    (*on_bus_idle)(void); /* Optional: resume free-running M2 keepalive clock between USB frames */
 
     /* NES 72-Pin Low-Level Bus Operations */
     uint8_t (*nes_prg_read)(uint16_t addr);
