@@ -77,6 +77,9 @@ Paths are inside `firmware/` in the repo. Build everything with `make fw-all` be
 - `rp2350_console/src/esp32_ipc_client.c`, `esp_ipc_cmd()`: round the transfer lengths up to a multiple of 4 and make the two buffers fit, as Espressif asks. Today only padding can get lost.
 - `esp32_coproc/sdkconfig.defaults.esp32`: replace `CONFIG_XTAL_FREQ_AUTO=y` with `CONFIG_XTAL_FREQ_40=y`. The module always has a 40 MHz crystal, so there is no need to guess it at every start.
 
+- `cart_dock/src/dock_protocol.c`, `id.hw_rev`: it still reports NES Rev 0.3 and SMS Rev 0.4. The boards are now Rev 0.4 and Rev 0.5. Nothing depends on it.
+- `rp2350_console/src/jes_selftest.c`: the label `U1B_Z80_3V3` is out of date. The Z80 runs at 5 V since console Rev 0.8. The test itself is still right.
+
 ## Where the documents promise more than the firmware does
 - `README.md` names the mappers MMC5 and VRC. The firmware knows 0, 1, 2, 3, 4 and 7.
 - `README.md` and `phase0-spec.md` say the Z80 gets its share on every scanline in co-op mode. The firmware does it every 8 lines.

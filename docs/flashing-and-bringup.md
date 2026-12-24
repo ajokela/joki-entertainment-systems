@@ -1,6 +1,6 @@
 # JES Phase 0 — Flashing & Day-1 Hardware Bring-Up Guide
 
-This guide walks through bringing up all three JES Phase 0 boards safely in order: the **Console Motherboard (Rev 0.7)**, the **NES 72-Pin Cart Dock (`JES-DN72` Rev 0.3)**, and the **SMS 50-Pin Cart Dock (`JES-DS50` Rev 0.4)**.
+This guide walks through bringing up all three JES Phase 0 boards safely in order: the **Console Motherboard (Rev 0.8)**, the **NES 72-Pin Cart Dock (`JES-DN72` Rev 0.4)**, and the **SMS 50-Pin Cart Dock (`JES-DS50` Rev 0.5)**.
 
 ---
 
@@ -15,8 +15,8 @@ This guide walks through bringing up all three JES Phase 0 boards safely in orde
 3. Solder the two 40-pin DIP sockets (`U1A` W65C02S and `U1B` Z84C00, Assmann `A 40-LC-TT`) and the 1×4 `J_ESP` pin header (`GND`, `IO0`, `RXD0`, `TXD0`). The 1×3 `J_SWD` header (`SWCLK`, `GND`, `SWDIO`) is optional. **Leave both CPUs out of their sockets for the first power-on check.**
    - `J_ESP` is required: it is the only way to program the ESP32, and PCBWay does not fit it. Each console needs one 1×4 `2.54 mm` pin header (for example Harwin `M20-9990446`). You also need a 3.3 V USB serial adapter for section 2.
    - `J_SWD` takes a Raspberry Pi Debug Probe and has the same pin order on all three boards. With the board unplugged, connect the probe's **`D`** port with its 0.1-inch female cable: `SC` (orange) to pin 1 `SWCLK`, `GND` (black) to pin 2, `SD` (yellow) to pin 3 `SWDIO`.
-4. Plug a 5 V USB-C cable into `J_USB` (power/debug) and verify `+3V3` measures **3.24–3.45 V** on the console (3.33 V nominal) or **3.25–3.35 V** on the docks, `+1V1` measures about **1.1 V** across `C3` (output capacitor of the RP2350B core regulator; `C7` on both docks), and the green power LED lights. Unplug USB-C and seat `U1A` (`W65C02S6TPG-14`, notch toward pin 1) and `U1B` (`Z84C00`, notch toward pin 1).
-   - Use a supply that measures 5.0 to 5.2 V. `U13`, the HDMI 5 V switch, is rated for up to 5.2 V and turns itself off somewhere above 5.3 V. If the picture drops out, measure the 5 V rail first.
+4. Plug a 5 V USB-C cable into `J_USB` (power/debug) and verify `+3V3` measures **3.24–3.45 V** on the console (3.33 V nominal) or **3.25–3.35 V** on the docks, `+1V1` measures about **1.1 V** across `C3` (output capacitor of the RP2350B core regulator; `C7` on both docks), and the green power LED lights. Also measure pin 11 of the empty `U1B` socket against `GND`: it must read the same as the 5 V rail. Unplug USB-C and seat `U1A` (`W65C02S6TPG-14`, notch toward pin 1) and `U1B` (`Z84C00`, notch toward pin 1).
+   - Use a supply that measures 5.0 to 5.2 V. `U13`, the HDMI 5 V switch, is rated for up to 5.2 V and turns itself off somewhere above 5.3 V. If the picture drops out, measure the 5 V rail first. The Z80 runs from the same rail and needs at least 4.5 V at its pins.
 
 ---
 
@@ -39,7 +39,7 @@ This guide walks through bringing up all three JES Phase 0 boards safely in orde
    - `U5_PSRAM=1(ID=0D/5D)`: AP Memory 8 MB QSPI PSRAM initialized in QPI mode and passed uncached 8 MB pattern test.
    - `U10_MCP=1` / `U11_AP2171=1`: MCP23S17 bus arbiter responds on SPI1 and `J_ACC` 5 V switch has no overcurrent fault.
    - `U1A_65C02=1(0x5A)`: Physical W65C02S executed real machine code (`LDA #$A5; EOR #$FF; STA $0200`).
-   - `U1B_Z80_3V3=1(0xC3)` / `Z80_IO=1(0xC3)`: Physical CMOS Z84C00 ran reliably at 3.3 V on both memory and I/O cycles! *(If a particular vintage Z80 fails at 3.3 V, 65C02 NES + JES 9-bit modes still work normally.)*
+   - `U1B_Z80_3V3=1(0xC3)` / `Z80_IO=1(0xC3)`: Physical CMOS Z84C00 ran correctly on both memory and I/O cycles. *(The label dates from Rev 0.7. Since Rev 0.8 the Z80 runs at 5 V.)*
 
 ---
 

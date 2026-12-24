@@ -1,5 +1,5 @@
 // ============================================================================
-// Joki Entertainment System (Model JES-01 Rev 0.7) — Mid-1980s Console Shell
+// Joki Entertainment System (Model JES-01 Rev 0.8) — Mid-1980s Console Shell
 // Inspired by 1985 NES-001 (Lance Barr stepped two-tone plinth + recessed
 // black vent trench + crimson pinstripe) & 1986 Sega Master System Mk1 bevels.
 //

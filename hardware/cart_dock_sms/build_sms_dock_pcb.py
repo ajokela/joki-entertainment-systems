@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Programmatic KiCad 10 PCB Generator + Specctra DSN/SES Freerouting Pipeline
-for the JES SMS 50-Pin USB-C Cartridge Reader Dock (`JES-DS50` Rev 0.4).
+for the JES SMS 50-Pin USB-C Cartridge Reader Dock (`JES-DS50` Rev 0.5).
 
 Board: 110 mm x 66 mm, 4-layer (F.Cu / solid In1.Cu GND / solid In2.Cu +3V3 / B.Cu)
 Single-sided Top-Only SMD for PCBWay Turnkey PCBA + 1 Hand-Soldered 50-Pin 2.54mm Vertical SMS Slot
@@ -102,8 +102,8 @@ class SMSCartDockBuilder:
         tb = b.GetTitleBlock()
         tb.SetTitle("JES SMS 50-Pin USB-C Cartridge Reader Dock (JES-DS50)")
         tb.SetCompany("Joki Entertainment Systems / https://tinycomputers.io/")
-        tb.SetRevision("v0.4")
-        tb.SetDate("2026-12-23")
+        tb.SetRevision("v0.5")
+        tb.SetDate("2026-12-24")
 
         all_nets = [
             "GND", "+3V3", "+5V_VBUS", "+5V_CART", "+1V1", "VREG_LX", "VREG_AVDD",
@@ -128,6 +128,11 @@ class SMSCartDockBuilder:
             "SMS_M07_N", "SMS_M8B_N", "SMS_MCF_N", "SMS_RST_N",
             "SMS_CLK", "SMS_IORQ_N", "SMS_M1_N", "SMS_RFSH_N",
             "SMS_CONT", "SMS_WAIT_N", "SMS_INT_N", "SMS_NMI_N",
+            # Chip side of the 47 ohm series resistors
+            *[f"SMS_A{i}_R" for i in range(16)],
+            *[f"SMS_D{i}_R" for i in range(8)],
+            *[f"SMS_{n}_R" for n in ("WR_N", "RD_N", "MREQ_N", "CE_N", "M07_N", "M8B_N", "MCF_N", "RST_N", "CLK", "IORQ_N", "M1_N", "RFSH_N")],
+            "VBUS_DAMP",
         ]
         for name in all_nets:
             ni = pcbnew.NETINFO_ITEM(b, name)
@@ -402,7 +407,46 @@ class SMSCartDockBuilder:
         p = self.footprints[ref].FindPadByNumber(pnum).GetPosition()
         return to_mm(p.x), to_mm(p.y)
 
+    def series_array(self, ref: str, chip: str, x: float, y: float, nets: list):
+        """
+        Four 47 ohm resistors between a slot driver and the cartridge. The driver pin carries the net name plus _R.
+        These drivers are far stronger and faster than the consoles old cartridges were made for. Without the
+        resistors the lines overshoot to 9 V and ring back above a ROM's low level.
+        nets: the four cartridge nets from left to right.
+        """
+        self.place_fp(ref, "4x47R", "Resistor_SMD", "R_Array_Convex_4x0603", x, y, -90, mfg="Yageo", mpn="YC164-JR-0747RL", desc="RES ARRAY 4X47R 5% 1206 CONVEX, SLOT SERIES", ref_offset=(0, 2.15))
+        self.bind(ref, {str(4 - i): n + "_R" for i, n in enumerate(nets)} | {str(5 + i): n for i, n in enumerate(nets)})
+        self.slot_arrays.append((ref, chip))
+
+    def chip_cap(self, ref: str, x: float, y: float, rot: float, net: str):
+        """100 nF at one supply pin of a slot chip."""
+        self.place_fp(ref, "100nF", "Capacitor_SMD", "C_0603_1608Metric", x, y, rot, mfg="Samsung", mpn="CL10B104KB8NNNC", desc=f"CAP CER 100NF 50V X7R 0603 ({net})", hide_ref=True)
+        self.bind(ref, {"1": net, "2": "GND"})
+
+    def route_slot_drivers(self):
+        """Lock the short tracks from the slot drivers to their 47 ohm resistors."""
+        for ref, chip in self.slot_arrays:
+            for pin in "1234":
+                pad = self.footprints[ref].FindPadByNumber(pin)
+                src = [p for p in self.footprints[chip].Pads() if p.GetNetname() == pad.GetNetname()]
+                assert len(src) == 1, (ref, chip, pin, pad.GetNetname())
+                (cx, cy), (ax, ay) = [(to_mm(p.GetPosition().x), to_mm(p.GetPosition().y)) for p in (src[0], pad)]
+                self.add_chain([(cx, cy), (cx, cy + 0.95), (ax, ay - 0.60), (ax, ay)], pcbnew.F_Cu, pad.GetNetname(), width=0.20, locked=True)
+
+    def route_supply_cap(self, cap: str, chip: str, pins: list, out: tuple, gnd: tuple):
+        """Lock supply pin -> capacitor -> via, and the capacitor's own ground via. out and gnd: via offsets from the two pads."""
+        cx, cy = self.pad_xy(cap, "1")
+        net = self.footprints[cap].FindPadByNumber("1").GetNetname()
+        pts = [self.pad_xy(chip, p) for p in pins] + [(cx, cy)]
+        self.add_chain(pts, pcbnew.F_Cu, net, width=0.35, locked=True)
+        self.add_track(cx, cy, cx + out[0], cy + out[1], pcbnew.F_Cu, net, width=0.50, locked=True)
+        self.add_via(cx + out[0], cy + out[1], net, size=0.60, drill=0.30, locked=True)
+        gx, gy = self.pad_xy(cap, "2")
+        self.add_track(gx, gy, gx + gnd[0], gy + gnd[1], pcbnew.F_Cu, "GND", width=0.50, locked=True)
+        self.add_via(gx + gnd[0], gy + gnd[1], "GND", size=0.60, drill=0.30, locked=True)
+
     def populate_components(self):
+        self.slot_arrays = []
         # 1. Mechanical M3 Corner Mounting Holes
         for ref, mx, my in [
             ("H1", 49.8, 54.8), ("H2", 150.2, 54.8),
@@ -439,7 +483,7 @@ class SMSCartDockBuilder:
             "4": "USB_DM_CONN", "5": "+5V_VBUS", "6": "USB_DP_CONN",
         })
 
-        # 3. 3.3V LDO (U1: AP2112K-3.3) on Rear-Left; C1+C4 = 4.7uF + 4.7uF = 9.4uF <= 10uF USB 2.0 UFP max!
+        # 3. 3.3V LDO (U1: AP2112K-3.3) on Rear-Left; C1+C4 = 9.4uF, plus 47uF behind 0.2 ohm (R23/C33)
         self.place_fp("U1", "AP2112K-3.3", "Package_TO_SOT_SMD", "SOT-23-5", 83.0, 56.0, 0, mfg="Diodes Incorporated", mpn="AP2112K-3.3TRG1", desc="3.3V 600mA Low-Dropout Regulator SOT-23-5", ref_offset=(0, -2.3))
         self.bind("U1", {"1": "+5V_VBUS", "2": "GND", "3": "+5V_VBUS", "4": "NC", "5": "+3V3"})
         self.place_fp("C1", "4.7uF", "Capacitor_SMD", "C_0603_1608Metric", 83.0, 60.2, 0, mfg="Murata", mpn="GRM188R61C475KE11D", desc="CAP CER 4.7UF 16V X5R 0603 VBUS IN", ref_offset=(0, 1.4))
@@ -452,8 +496,14 @@ class SMSCartDockBuilder:
         # 4. Smart 5V 1A Cartridge Power Switch (U2: AP2171WG-7) on Rear-Right (C4 = 4.7uF)
         self.place_fp("U2", "AP2171WG-7", "Package_TO_SOT_SMD", "SOT-23-5", 119.5, 56.5, 0, mfg="Diodes Incorporated", mpn="AP2171WG-7", desc="5V 1A Current-Limited Cartridge Power Switch SOT-23-5", ref_offset=(0, -2.3))
         self.bind("U2", {"1": "+5V_CART", "2": "GND", "3": "CART_FAULT_N", "4": "CART_PWR_EN", "5": "+5V_VBUS"})
-        self.place_fp("C4", "4.7uF", "Capacitor_SMD", "C_0603_1608Metric", 113.8, 56.5, 90, mfg="Murata", mpn="GRM188R61C475KE11D", desc="CAP CER 4.7UF 16V X5R 0603 VBUS SW IN", ref_offset=(-2.0, 0))
+        self.place_fp("C4", "4.7uF", "Capacitor_SMD", "C_0603_1608Metric", 113.8, 56.5, 90, mfg="Murata", mpn="GRM188R61C475KE11D", desc="CAP CER 4.7UF 16V X5R 0603 VBUS SW IN", ref_offset=(1.9, 0))
         self.bind("C4", {"1": "+5V_VBUS", "2": "GND"})
+        # Plugging in a live USB cable makes 5 V ring towards 10 V: cable inductance against C1 and C4. R23 and C33 soak that up,
+        # so U1 and U2 stay below their 6.5 V limit. R23 must stay a 1206 metal strip: it takes up to 19 A for a few microseconds.
+        self.place_fp("R23", "0.2R", "Resistor_SMD", "R_1206_3216Metric", 109.0, 55.2, 180, mfg="Vishay Dale", mpn="WSL1206R2000FEA", desc="RES 0.2R 1% 0.25W 1206 METAL STRIP, USB SURGE", ref_offset=(0, 1.62))
+        self.bind("R23", {"1": "+5V_VBUS", "2": "VBUS_DAMP"})
+        self.place_fp("C33", "47uF", "Capacitor_SMD", "C_1206_3216Metric", 109.0, 52.55, 0, mfg="Murata", mpn="GRM31CR61A476KE15L", desc="CAP CER 47UF 10V X5R 1206 USB SURGE", ref_offset=(4.9, 0))
+        self.bind("C33", {"1": "VBUS_DAMP", "2": "GND"})
         self.place_fp("C5", "22uF", "Capacitor_SMD", "C_0805_2012Metric", 125.5, 56.5, 90, mfg="Murata", mpn="GRM21BR61C226ME44L", desc="CAP CER 22UF 16V X5R 0805 +5V_CART", ref_offset=(2.2, 0))
         self.bind("C5", {"1": "+5V_CART", "2": "GND"})
         self.place_fp("C6", "100nF", "Capacitor_SMD", "C_0603_1608Metric", 131.5, 56.5, 90, mfg="Samsung", mpn="CL10B104KB8NNNC", desc="CAP CER 100NF 50V X7R 0603", ref_offset=(2.2, 0))
@@ -555,13 +605,13 @@ class SMSCartDockBuilder:
             ref_offset=(0.0, -2.5),
         )
         self.bind("J_SWD", {"1": "SWCLK", "2": "GND", "3": "SWDIO"})
-        self.place_fp("R8", "10k", "Resistor_SMD", "R_0603_1608Metric", 112.4, 80.8, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 RP_RUN PU", ref_offset=(0, -1.4))
+        self.place_fp("R8", "10k", "Resistor_SMD", "R_0603_1608Metric", 112.4, 78.5, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 RP_RUN PU", ref_offset=(0, -1.4))
         self.bind("R8", {"1": "RP_RUN", "2": "+3V3"})
-        self.place_fp("R9", "10k", "Resistor_SMD", "R_0603_1608Metric", 119.5, 80.8, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 CART_OE_N PU", ref_offset=(0, -1.4))
+        self.place_fp("R9", "10k", "Resistor_SMD", "R_0603_1608Metric", 119.5, 78.5, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 CART_OE_N PU", ref_offset=(0, -1.4))
         self.bind("R9", {"1": "CART_OE_N", "2": "+3V3"})
 
-        # 7. Six Identical SN74LXC8T245PW Level Shifters (Y = 88.2, rot=-90 deg: 3.3V TOP, 5V CART BOTTOM!)
-        self.place_fp("U6", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 59.0, 88.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (SENSE IN)", ref_offset=(0, -4.6))
+        # 7. Six Identical SN74LXC8T245PW Level Shifters (Y = 85.2, rot=-90 deg: 3.3V TOP, 5V CART BOTTOM!)
+        self.place_fp("U6", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 59.0, 85.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (SENSE IN)", ref_offset=(0, -4.6))
         self.bind("U6", {
             "1": "+3V3", "2": "GND",
             "3": "MCU_CONT", "4": "MCU_WAIT_N", "5": "MCU_INT_N", "6": "MCU_NMI_N",
@@ -572,73 +622,82 @@ class SMSCartDockBuilder:
             "22": "CART_OE_N", "23": "+5V_CART", "24": "+5V_CART",
         })
 
-        self.place_fp("U7", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 75.4, 88.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (AUX OUT)", ref_offset=(0, -4.6))
+        self.place_fp("U7", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 75.4, 85.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (AUX OUT)", ref_offset=(0, -4.6))
         self.bind("U7", {
             "1": "+3V3", "2": "+3V3",
             "3": "MCU_CLK", "4": "MCU_IORQ_N", "5": "MCU_M1_N", "6": "MCU_RFSH_N",
             "7": "GND", "8": "GND", "9": "GND", "10": "GND",
             "11": "GND", "12": "GND", "13": "GND",
             "14": "NC", "15": "NC", "16": "NC", "17": "NC",
-            "18": "SMS_RFSH_N", "19": "SMS_M1_N", "20": "SMS_IORQ_N", "21": "SMS_CLK",
+            "18": "SMS_RFSH_N_R", "19": "SMS_M1_N_R", "20": "SMS_IORQ_N_R", "21": "SMS_CLK_R",
             "22": "CART_OE_N", "23": "+5V_CART", "24": "+5V_CART",
         })
 
-        self.place_fp("U8", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 91.8, 88.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (SMS_A_LO)", ref_offset=(0, -4.6))
+        self.place_fp("U8", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 91.8, 85.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (SMS_A_LO)", ref_offset=(0, -4.6))
         self.bind("U8", {
             "1": "+3V3", "2": "+3V3",
             "3": "MCU_A0", "4": "MCU_A1", "5": "MCU_A2", "6": "MCU_A3",
             "7": "MCU_A4", "8": "MCU_A5", "9": "MCU_A6", "10": "MCU_A7",
             "11": "GND", "12": "GND", "13": "GND",
-            "14": "SMS_A7", "15": "SMS_A6", "16": "SMS_A5", "17": "SMS_A4",
-            "18": "SMS_A3", "19": "SMS_A2", "20": "SMS_A1", "21": "SMS_A0",
+            "14": "SMS_A7_R", "15": "SMS_A6_R", "16": "SMS_A5_R", "17": "SMS_A4_R",
+            "18": "SMS_A3_R", "19": "SMS_A2_R", "20": "SMS_A1_R", "21": "SMS_A0_R",
             "22": "CART_OE_N", "23": "+5V_CART", "24": "+5V_CART",
         })
 
-        self.place_fp("U9", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 108.2, 88.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (SMS_D)", ref_offset=(0, -4.6))
+        self.place_fp("U9", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 108.2, 85.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (SMS_D)", ref_offset=(0, -4.6))
         self.bind("U9", {
             "1": "+3V3", "2": "SMS_DIR",
             "3": "MCU_D0", "4": "MCU_D1", "5": "MCU_D2", "6": "MCU_D3",
             "7": "MCU_D4", "8": "MCU_D5", "9": "MCU_D6", "10": "MCU_D7",
             "11": "GND", "12": "GND", "13": "GND",
-            "14": "SMS_D7", "15": "SMS_D6", "16": "SMS_D5", "17": "SMS_D4",
-            "18": "SMS_D3", "19": "SMS_D2", "20": "SMS_D1", "21": "SMS_D0",
+            "14": "SMS_D7_R", "15": "SMS_D6_R", "16": "SMS_D5_R", "17": "SMS_D4_R",
+            "18": "SMS_D3_R", "19": "SMS_D2_R", "20": "SMS_D1_R", "21": "SMS_D0_R",
             "22": "CART_OE_N", "23": "+5V_CART", "24": "+5V_CART",
         })
 
-        self.place_fp("U10", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 124.6, 88.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (SMS_A_HI)", ref_offset=(0, -4.6))
+        self.place_fp("U10", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 124.6, 85.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (SMS_A_HI)", ref_offset=(0, -4.6))
         self.bind("U10", {
             "1": "+3V3", "2": "+3V3",
             "3": "MCU_A8", "4": "MCU_A9", "5": "MCU_A10", "6": "MCU_A11",
             "7": "MCU_A12", "8": "MCU_A13", "9": "MCU_A14", "10": "MCU_A15",
             "11": "GND", "12": "GND", "13": "GND",
-            "14": "SMS_A15", "15": "SMS_A14", "16": "SMS_A13", "17": "SMS_A12",
-            "18": "SMS_A11", "19": "SMS_A10", "20": "SMS_A9", "21": "SMS_A8",
+            "14": "SMS_A15_R", "15": "SMS_A14_R", "16": "SMS_A13_R", "17": "SMS_A12_R",
+            "18": "SMS_A11_R", "19": "SMS_A10_R", "20": "SMS_A9_R", "21": "SMS_A8_R",
             "22": "CART_OE_N", "23": "+5V_CART", "24": "+5V_CART",
         })
 
-        self.place_fp("U11", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 141.0, 88.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (SMS_CTL)", ref_offset=(0, -4.6))
+        self.place_fp("U11", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 141.0, 85.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (SMS_CTL)", ref_offset=(0, -4.6))
         self.bind("U11", {
             "1": "+3V3", "2": "+3V3",
             "3": "MCU_WR_N", "4": "MCU_RD_N", "5": "MCU_MREQ_N", "6": "MCU_CE_N",
             "7": "MCU_M07_N", "8": "MCU_M8B_N", "9": "MCU_MCF_N", "10": "MCU_RST_N",
             "11": "GND", "12": "GND", "13": "GND",
-            "14": "SMS_RST_N", "15": "SMS_MCF_N", "16": "SMS_M8B_N", "17": "SMS_M07_N",
-            "18": "SMS_CE_N", "19": "SMS_MREQ_N", "20": "SMS_RD_N", "21": "SMS_WR_N",
+            "14": "SMS_RST_N_R", "15": "SMS_MCF_N_R", "16": "SMS_M8B_N_R", "17": "SMS_M07_N_R",
+            "18": "SMS_CE_N_R", "19": "SMS_MREQ_N_R", "20": "SMS_RD_N_R", "21": "SMS_WR_N_R",
             "22": "CART_OE_N", "23": "+5V_CART", "24": "+5V_CART",
         })
 
-        # Decoupling Caps between the 6 TSSOP-24 ICs (+3V3 and +5V_CART rails)
-        for cref, cx, net in [
-            ("C15", 50.8, "+5V_CART"),
-            ("C16", 67.2, "+3V3"),
-            ("C17", 83.6, "+5V_CART"),
-            ("C18", 100.0, "+3V3"),
-            ("C19", 116.4, "+5V_CART"),
-            ("C21", 132.8, "+3V3"),
-            ("C22", 149.2, "+5V_CART"),
+        # 47 ohm in every line that drives the cartridge
+        for ref, chip, x, nets in [
+            ("RN1", "U7", 76.05, ("SMS_RFSH_N", "SMS_M1_N", "SMS_IORQ_N", "SMS_CLK")),
+            ("RN2", "U8", 89.30, ("SMS_A7", "SMS_A6", "SMS_A5", "SMS_A4")),
+            ("RN3", "U8", 93.00, ("SMS_A3", "SMS_A2", "SMS_A1", "SMS_A0")),
+            ("RN4", "U9", 105.70, ("SMS_D7", "SMS_D6", "SMS_D5", "SMS_D4")),
+            ("RN5", "U9", 109.40, ("SMS_D3", "SMS_D2", "SMS_D1", "SMS_D0")),
+            ("RN6", "U10", 122.10, ("SMS_A15", "SMS_A14", "SMS_A13", "SMS_A12")),
+            ("RN7", "U10", 125.80, ("SMS_A11", "SMS_A10", "SMS_A9", "SMS_A8")),
+            ("RN8", "U11", 138.50, ("SMS_RST_N", "SMS_MCF_N", "SMS_M8B_N", "SMS_M07_N")),
+            ("RN9", "U11", 142.20, ("SMS_CE_N", "SMS_MREQ_N", "SMS_RD_N", "SMS_WR_N")),
         ]:
-            self.place_fp(cref, "100nF", "Capacitor_SMD", "C_0603_1608Metric", cx, 88.2, 90, mfg="Samsung", mpn="CL10B104KB8NNNC", desc=f"CAP CER 100NF 50V X7R 0603 ({net})", hide_ref=True)
-            self.bind(cref, {"1": net, "2": "GND"})
+            self.series_array(ref, chip, x, 91.4, nets)
+
+        # 100 nF at each supply pin of the six slot chips: pin 1 (3.3 V) and pins 23/24 (5 V)
+        for x, c33, c5 in [(59.0, "C15", "C16"), (75.4, "C17", "C18"), (91.8, "C19", "C21"), (108.2, "C22", "C34"), (124.6, "C35", "C36"), (141.0, "C37", "C38")]:
+            if c33 == "C19":  # the crystal sits beside U8, so this one goes above pin 1
+                self.chip_cap(c33, 94.60, 80.40, 180, "+3V3")
+            else:
+                self.chip_cap(c33, x + 5.2, 82.55, -90, "+3V3")
+            self.chip_cap(c5, x + 5.2, 87.85, 90, "+5V_CART")
 
         # 5V-side pull-ups for open-drain / optional cartridge inputs (CONT, WAIT, INT, NMI)
         for rref, rx, net in [
@@ -703,6 +762,45 @@ class SMSCartDockBuilder:
         """Lock the RP2350B regulator, supply-pin, crystal and USB copper. Everything else is autorouted."""
         self.core.route()
 
+        # Slot drivers: 47 ohm resistors and supply capacitors
+        self.route_slot_drivers()
+        for chip, c33, c5 in [("U6", "C15", "C16"), ("U7", "C17", "C18"), ("U8", "C19", "C21"), ("U9", "C22", "C34"), ("U10", "C35", "C36"), ("U11", "C37", "C38")]:
+            self.route_supply_cap(c33, chip, ["1"], *(((0.0, -1.05), (0.0, -1.05)) if c33 == "C19" else ((1.1, 0.0), (1.1, 0.0))))
+            self.route_supply_cap(c5, chip, ["23", "24"], (0.0, 1.15), (1.1, 0.0))
+
+        # USB 5 V: connector -> U3 -> surge filter R23/C33 -> C4, wide and without a via
+        vx, vy = self.pad_xy("J_USB", "A4")
+        ux, uy = self.pad_xy("U3", "5")
+        rx, ry = self.pad_xy("R23", "1")
+        self.add_chain([(vx, vy), (vx, uy), (ux, uy)], pcbnew.F_Cu, "+5V_VBUS", width=0.50, locked=True)
+        self.add_chain([(vx, uy), (rx - 1.5, uy), (rx, uy - 1.5), (rx, ry)], pcbnew.F_Cu, "+5V_VBUS", width=1.00, locked=True)
+        x, y = self.pad_xy("C4", "1")
+        self.add_track(rx, y, x, y, pcbnew.F_Cu, "+5V_VBUS", width=0.90, locked=True)
+        (x1, y1), (x2, y2) = self.pad_xy("R23", "2"), self.pad_xy("C33", "1")
+        self.add_track(x1, y1, x2, y2, pcbnew.F_Cu, "VBUS_DAMP", width=1.10, locked=True)
+        x, y = self.pad_xy("C33", "2")
+        for dy in (-0.75, 0.0, 0.75):
+            self.add_chain([(x, y + dy * 0.6), (x + 1.3, y + dy)], pcbnew.F_Cu, "GND", width=0.60, locked=True)
+            self.add_via(x + 1.3, y + dy, "GND", size=0.60, drill=0.30, locked=True)
+
+        # USB 5 V to U1, C1, the power switch U2 and the blue LED
+        for layer, width, pts in [
+            (pcbnew.B_Cu, 0.6, [(97.6, 57.85), (97.6, 58.15), (98.35, 58.9), (101.6, 58.9), (103.2, 60.5)]),
+            (pcbnew.F_Cu, 0.6, [(97.6, 57.85), (97.6, 56.775)]),
+            (pcbnew.B_Cu, 0.6, [(97.6, 57.85), (96.32, 59.13), (82.81, 59.13), (81.3, 57.62)]),
+            (pcbnew.F_Cu, 0.6, [(81.3, 57.62), (81.8625, 56.95)]),
+            (pcbnew.F_Cu, 0.6, [(82.225, 60.2), (81.8625, 59.84), (81.8625, 56.95)]),
+            (pcbnew.F_Cu, 0.5, [(81.8625, 55.05), (82.43, 55.05), (83.03, 55.65), (83.03, 56.36), (82.44, 56.95), (81.8625, 56.95)]),
+            (pcbnew.F_Cu, 0.6, [(113.8, 57.275), (114.62, 57.275)]),
+            (pcbnew.B_Cu, 0.6, [(114.62, 57.275), (116.05, 55.85), (119.11, 55.85), (120.08, 54.88)]),
+            (pcbnew.F_Cu, 0.6, [(120.08, 54.88), (120.6375, 55.55)]),
+            (pcbnew.B_Cu, 0.5, [(81.3, 57.62), (81.3, 60.15), (76.32, 65.14), (76.32, 68.25), (66.54, 78.04), (66.54, 107.47)]),
+            (pcbnew.F_Cu, 0.5, [(66.54, 107.47), (65.825, 107.4)]),
+        ]:
+            self.add_chain(pts, layer, "+5V_VBUS", width=width, locked=True)
+        for x, y in [(97.6, 57.85), (103.2, 60.5), (81.3, 57.62), (114.62, 57.275), (120.08, 54.88), (66.54, 107.47)]:
+            self.add_via(x, y, "+5V_VBUS", size=0.60, drill=0.30, locked=True)
+
         # Firm 5 V feeds from the slot's supply pins into the bottom copper, so signal tracks cannot cut them off
         x, y = self.pad_xy("J_SMS", "1")
         self.add_track(x, y, x + 4.0, y, pcbnew.B_Cu, "+5V_CART", width=1.0, locked=True)
@@ -739,7 +837,7 @@ class SMSCartDockBuilder:
         # Front branding & cartridge insertion guidance
         add_text("FRONT LABEL THIS SIDE", 100.0, 106.2, size=0.95, thick=0.15, bold=True)
         add_text("JES SMS CARTRIDGE READER DOCK", 101.5, 109.7, size=1.15, thick=0.19, bold=True)
-        add_text("50-PIN 2.54MM · USB-C · https://tinycomputers.io/ · REV 0.4", 101.5, 112.8, size=0.82, thick=0.15)
+        add_text("50-PIN 2.54MM · USB-C · https://tinycomputers.io/ · REV 0.5", 101.5, 112.8, size=0.82, thick=0.15)
 
         # Pin-end legends matching authentic Right->Left chirality (Pin 49/50 LEFT, Pin 1/2 RIGHT!)
         add_text("PIN 49/50", 69.5, 104.8, size=0.82, thick=0.15)
@@ -970,7 +1068,7 @@ def main():
         pcbnew.SaveBoard(pcb_path, builder.board)
         ok = pcbnew.ExportSpecctraDSN(builder.board, args.dsn)
         sanitize_and_harden_dsn(args.dsn)
-        print(f"Prepared unrouted SMS Dock Rev 0.4 PCB & sanitized DSN ({ok}): {args.dsn}")
+        print(f"Prepared unrouted SMS Dock Rev 0.5 PCB & sanitized DSN ({ok}): {args.dsn}")
     elif args.stage == "finalize":
         board = pcbnew.LoadBoard(pcb_path)
         board.GetDesignSettings().SetAuxOrigin(pt(BX0, BY1))
@@ -1001,7 +1099,7 @@ def main():
             z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
         pcbnew.SaveBoard(pcb_path, board)
-        print(f"Saved finalized 4-layer routed SMS Dock Rev 0.4 PCB: {pcb_path}")
+        print(f"Saved finalized 4-layer routed SMS Dock Rev 0.5 PCB: {pcb_path}")
 
 
 if __name__ == "__main__":

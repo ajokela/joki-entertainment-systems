@@ -2,9 +2,9 @@
 """
 Comprehensive Automated Hardware IC, Connector, BOM-MPN, Footprint, Copper/Plane/DFM,
 PCBWay Gerber-CPL Origin Parity, and Firmware-GPIO-to-PCB Audit for all 3 JES PCBs:
-  1. Model JES-01 Console Motherboard Rev 0.7 (hardware/jes_phase0.kicad_pcb)
-  2. JES-DN72 NES 72-Pin Cart Dock Rev 0.3    (hardware/cart_dock_nes/jes_nes_cart_dock.kicad_pcb)
-  3. JES-DS50 SMS 50-Pin Cart Dock Rev 0.4    (hardware/cart_dock_sms/jes_sms_cart_dock.kicad_pcb)
+  1. Model JES-01 Console Motherboard Rev 0.8 (hardware/jes_phase0.kicad_pcb)
+  2. JES-DN72 NES 72-Pin Cart Dock Rev 0.4    (hardware/cart_dock_nes/jes_nes_cart_dock.kicad_pcb)
+  3. JES-DS50 SMS 50-Pin Cart Dock Rev 0.5    (hardware/cart_dock_sms/jes_sms_cart_dock.kicad_pcb)
 
 Run with KiCad's Python:
   /Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3 \
@@ -89,6 +89,9 @@ VERIFIED_MPN_FOOTPRINT = {
     "RC0603FR-07196KL":         "R_0603_1608Metric",
     "RC0603FR-0762KL":          "R_0603_1608Metric",
     "YC164-JR-07470RL":         "R_Array_Convex_4x0603",
+    "YC164-JR-0747RL":          "R_Array_Convex_4x0603",
+    "GRM31CR61A476KE15L":       "C_1206_3216Metric",
+    "WSL1206R2000FEA":          "R_1206_3216Metric",
     # Qualified Power Inductors (exact vendor land-pattern match!)
     "AOTA-B201610S3R3-101-T":   "L_2016_AOTA-B201610S3R3",
     "SRN5040-4R7M":             "L_Chilisin_BWVS00505040",
@@ -125,6 +128,8 @@ VERIFIED_MPN_FOOTPRINT = {
     "SN74LVC1G08DBVR":          "SOT-23-5",
     "SN74LVC1G32DBVR":          "SOT-23-5",
     "SN74LVC1G125DBVR":         "SOT-23-5",
+    "SN74AHCT1G125DBVR":        "SOT-23-5",
+    "SN74CB3T3245PWR":          "TSSOP-20_4.4x6.5mm_P0.65mm",
     "MCP23S17-E/SS":            "SSOP-28_5.3x10.2mm_P0.65mm",
     "SN74LXC8T245PWR":          "TSSOP-24_4.4x7.8mm_P0.65mm",
     "SN74AHCT574PWR":           "TSSOP-20_4.4x6.5mm_P0.65mm",
@@ -447,6 +452,84 @@ def verify_leds_and_blue_mosfets(board, direct_leds: list, blue_mosfets: list, b
     check(not bad, f"{board_name} LEDs {direct_leds} + 5V BSS138 Blue LED drivers {[b[0] for b in blue_mosfets]} ({'; '.join(bad) if bad else 'OK'})")
 
 
+def pins_on_net(board, net: str) -> set:
+    return {f"{fp.GetReference()}.{p.GetNumber()}" for fp in board.GetFootprints() for p in fp.Pads() if p.GetNetname() == net}
+
+
+def verify_surge_filter(board, r_ref: str, c_ref: str, socket: str, board_name: str):
+    """
+    47 uF behind 0.2 ohm across the 5 V input. Plugging a live USB cable into small ceramic capacitors alone makes the
+    5 V ring up to 9 V; the chips stand 6.5 V. The 0.2 ohm soaks up the ringing, so it must never be a plain link.
+    """
+    bad = []
+    if set(pad_net_map(board, r_ref).values()) != {"+5V_VBUS", "VBUS_DAMP"} or board.FindFootprintByReference(r_ref).GetValue() != "0.2R":
+        bad.append(f"{r_ref} is not 0.2R between +5V_VBUS and VBUS_DAMP")
+    if set(pad_net_map(board, c_ref).values()) != {"VBUS_DAMP", "GND"} or board.FindFootprintByReference(c_ref).GetValue() != "47uF":
+        bad.append(f"{c_ref} is not 47uF between VBUS_DAMP and GND")
+    if pins_on_net(board, "VBUS_DAMP") != {f"{r_ref}.{next(k for k, n in pad_net_map(board, r_ref).items() if n == 'VBUS_DAMP')}", f"{c_ref}.{next(k for k, n in pad_net_map(board, c_ref).items() if n == 'VBUS_DAMP')}"}:
+        bad.append("something else is on VBUS_DAMP")
+    a, b = board.FindFootprintByReference(socket).GetPosition(), board.FindFootprintByReference(c_ref).GetPosition()
+    far = pcbnew.ToMM(int(math.hypot(a.x - b.x, a.y - b.y)))
+    if far > 30:
+        bad.append(f"{c_ref} is {far:.0f} mm from {socket}")
+    check(not bad, f"{board_name} {r_ref} (0.2R) + {c_ref} (47uF) soak up the plug-in surge, {far:.0f} mm from {socket} ({'; '.join(bad) if bad else 'OK'})")
+
+
+def verify_chip_caps(board, pins: dict, limit_mm: float, board_name: str):
+    """Each supply pin in {"U6.1": "+3V3", ...} has a capacitor of 100 nF or more on its own net within limit_mm (pad centres)."""
+    caps = []
+    for fp in board.GetFootprints():
+        if fp.GetReference().startswith("C") and "GND" in pad_net_map(board, fp.GetReference()).values() and _microfarads(fp.GetValue()) >= 0.099:
+            caps += [(p.GetNetname(), p.GetPosition(), fp.GetReference()) for p in fp.Pads() if p.GetNetname() != "GND"]
+    bad, worst = [], 0.0
+    for pin, net in pins.items():
+        ref, num = pin.split(".")
+        pad = board.FindFootprintByReference(ref).FindPadByNumber(num)
+        q = pad.GetPosition()
+        near = min((pcbnew.ToMM(int(math.hypot(c.x - q.x, c.y - q.y))) for n, c, _ in caps if n == net), default=99.0)
+        worst = max(worst, near)
+        if pad.GetNetname() != net or near > limit_mm:
+            bad.append(f"{pin} on {pad.GetNetname()}, nearest capacitor {near:.1f} mm")
+    check(not bad, f"{board_name} 100nF or more at {len(pins)} supply pins, farthest {worst:.1f} mm ({'; '.join(bad) if bad else 'OK'})")
+
+
+def verify_slot_resistors(board, slot: str, chips: list, driven: set, board_name: str):
+    """
+    Every line that drives the cartridge passes a 47 ohm resistor. The chip side carries the net name plus _R and joins
+    one chip pin to one resistor pin; the slot side reaches the slot.
+    """
+    bad, seen = [], set()
+    for fp in board.GetFootprints():
+        if fp.GetValue() != "4x47R":
+            continue
+        rm = pad_net_map(board, fp.GetReference())
+        for a, b in (("1", "8"), ("2", "7"), ("3", "6"), ("4", "5")):
+            if rm[a] != rm[b] + "_R":
+                bad.append(f"{fp.GetReference()}.{a}/{b}: {rm[a]} and {rm[b]}")
+                continue
+            on = {x.split(".")[0] for x in pins_on_net(board, rm[a])}
+            if len(pins_on_net(board, rm[a])) != 2 or not on & set(chips):
+                bad.append(f"{rm[a]} joins {sorted(pins_on_net(board, rm[a]))}")
+            seen.add(rm[b])
+    if seen != driven:
+        bad.append(f"missing {sorted(driven - seen)}, unexpected {sorted(seen - driven)}")
+    direct = {p.GetNetname() for p in board.FindFootprintByReference(slot).Pads()} & {n + "_R" for n in driven}
+    if direct:
+        bad.append(f"slot pins on the chip side: {sorted(direct)}")
+    check(not bad, f"{board_name} 47 ohm in each of the {len(driven)} lines that drive the cartridge ({'; '.join(bad[:4]) if bad else 'OK'})")
+
+
+def verify_cb3t3245(board, ref: str, a_nets: list, b_nets: list, board_name: str):
+    """SN74CB3T3245: always on. Side A is the 3.3 V bus, side B the 5 V Z80; the chip limits what reaches side A to its own 3.3 V."""
+    pm = pad_net_map(board, ref)
+    expected = {"1": "NC", "10": "GND", "19": "GND", "20": "+3V3"}
+    for i in range(8):
+        expected[str(2 + i)] = a_nets[i]
+        expected[str(18 - i)] = b_nets[i]
+    bad = [f"pin {k}: {pm.get(k)} != {v}" for k, v in expected.items() if pm.get(k) != v]
+    check(not bad, f"{board_name} {ref} (SN74CB3T3245) all 20 pins, 3.3 V bus on A, Z80 on B ({'; '.join(bad) if bad else 'OK'})")
+
+
 def verify_8t245_full(board, ref: str, dir_net: str, a_nets: list, b_nets: list, board_name: str):
     pm = pad_net_map(board, ref)
     expected = {
@@ -622,7 +705,7 @@ def verify_copper_dfm_and_fab(board, mcu_ref: str, power_nets: set, dsn_path: st
 
 
 def verify_console():
-    print("\n=== 1. Model JES-01 Console Motherboard Rev 0.7 ===")
+    print("\n=== 1. Model JES-01 Console Motherboard Rev 0.8 ===")
     pcb = pcbnew.LoadBoard(os.path.join(HW, "jes_phase0.kicad_pcb"))
     fab_dir = os.path.join(HW, "fab", "pcbway")
     verify_bom_and_footprints(pcb, os.path.join(fab_dir, "jes_phase0_pcbway_bom.csv"), "Console")
@@ -637,6 +720,7 @@ def verify_console():
     f1 = pad_net_map(pcb, "F1")
     check(set(f1.values()) == {"VBUS_RAW", "+5V_VBUS"}, "Console F1 (MF-MSMF250/16X-2 2.5A 1812 PTC) VBUS_RAW <-> +5V_VBUS OK")
 
+    verify_surge_filter(pcb, "R75", "C41", "J_USB", "Console")
     # U6: AP63200WU-7 TSOT-23-6 + L2 SRN5040-4R7M. Its feedback pin regulates to 0.8 V, so R73/R74 set the 3.3 V rail
     u6 = pad_net_map(pcb, "U6")
     l2 = pad_net_map(pcb, "L2")
@@ -679,6 +763,8 @@ def verify_console():
           and set(r57.values()) == {"ACC_DP_CONN", "GND"},
           "Console J_ACC cold-socket CC1/CC2 10k sense + C24 150uF polymer bulk + R56/R57 15k D-/D+ pull-downs OK")
 
+    check(set(pad_net_map(pcb, "R76").values()) == {"+5V_ACC", "GND"} and pcb.FindFootprintByReference("R76").GetValue() == "1k",
+          "Console R76 (1k) drains the accessory port's 5 V when U11 is off")
     # J_HDMI + 8x 270R HSTX + U14/U15 TPD4E05U06DQAR ESD + U13 AP2331SA-7 Reverse-Blocking Switch + R22/R23 1.8k DDC
     jh = pad_net_map(pcb, "J_HDMI")
     exp_jh = {
@@ -808,20 +894,35 @@ def verify_console():
 
     u1b = pad_net_map(pcb, "U1B")
     exp_u1b = {
-        "1": "CPU_A11", "2": "CPU_A12", "3": "CPU_A13", "4": "CPU_A14", "5": "CPU_A15",
-        "6": "Z80_CLK", "7": "CPU_D4", "8": "CPU_D3", "9": "CPU_D5", "10": "CPU_D6",
-        "11": "+3V3", "12": "CPU_D2", "13": "CPU_D7", "14": "CPU_D0", "15": "CPU_D1",
-        "16": "CPU_IRQB", "17": "Z80_NMI_N", "18": "NC", "19": "Z80_MREQ_N",
-        "20": "Z80_IORQ_N", "21": "Z80_RD_N", "22": "BUS_RW_N", "23": "Z80_BUSAK_N",
+        "1": "Z5_A11", "2": "Z5_A12", "3": "Z5_A13", "4": "Z5_A14", "5": "Z5_A15",
+        "6": "Z80_CLK", "7": "Z5_D4", "8": "Z5_D3", "9": "Z5_D5", "10": "Z5_D6",
+        "11": "+5V_VBUS", "12": "Z5_D2", "13": "Z5_D7", "14": "Z5_D0", "15": "Z5_D1",
+        "16": "CPU_IRQB", "17": "Z80_NMI_N", "18": "NC", "19": "Z5_MREQ_N",
+        "20": "Z5_IORQ_N", "21": "Z5_RD_N", "22": "Z5_WR_N", "23": "Z5_BUSAK_N",
         "24": "Z80_WAIT_N", "25": "Z80_BUSRQ_N", "26": "Z80_RESB",
-        "27": "Z80_M1_N", "28": "NC", "29": "GND",
-        "30": "CPU_A0", "31": "CPU_A1", "32": "CPU_A2", "33": "CPU_A3",
-        "34": "CPU_A4", "35": "CPU_A5", "36": "CPU_A6", "37": "CPU_A7",
-        "38": "CPU_A8", "39": "CPU_A9", "40": "CPU_A10",
+        "27": "Z5_M1_N", "28": "NC", "29": "GND",
+        "30": "Z5_A0", "31": "Z5_A1", "32": "Z5_A2", "33": "Z5_A3",
+        "34": "Z5_A4", "35": "Z5_A5", "36": "Z5_A6", "37": "Z5_A7",
+        "38": "Z5_A8", "39": "Z5_A9", "40": "Z5_A10",
     }
     bad_u1b = [f"pin {k}: {u1b.get(k)} != {v}" for k, v in exp_u1b.items() if u1b.get(k) != v]
-    check(not bad_u1b, f"Console U1B (Z84C0010PEG PDIP-40, 23=Z80_BUSAK_N, 26=Z80_RESB, 27=Z80_M1_N) all 40 pins ({'; '.join(bad_u1b) if bad_u1b else 'OK'})")
+    check(not bad_u1b, f"Console U1B (Z84C0010PEG PDIP-40 at 5 V, 11=+5V_VBUS, 26=Z80_RESB) all 40 pins ({'; '.join(bad_u1b) if bad_u1b else 'OK'})")
 
+    # Four bus switches keep the Z80's 5 V outputs off the 3.3 V bus. /WR has no direction of its own on the shared line
+    verify_cb3t3245(pcb, "U17", [f"CPU_A{i}" for i in (10, 11, 9, 12, 8, 13, 14, 15)], [f"Z5_A{i}" for i in (10, 11, 9, 12, 8, 13, 14, 15)], "Console")
+    verify_cb3t3245(pcb, "U18", [f"CPU_A{i}" for i in range(8)], [f"Z5_A{i}" for i in range(8)], "Console")
+    verify_cb3t3245(pcb, "U19", [f"CPU_D{i}" for i in (4, 3, 5, 6, 2, 7, 0, 1)], [f"Z5_D{i}" for i in (4, 3, 5, 6, 2, 7, 0, 1)], "Console")
+    verify_cb3t3245(pcb, "U20", ["NC", "NC", "Z80_RD_N", "Z80_IORQ_N", "BUS_RW_N", "Z80_MREQ_N", "Z80_BUSAK_N", "Z80_M1_N"],
+                    ["NC", "NC", "Z5_RD_N", "Z5_IORQ_N", "Z5_WR_N", "Z5_MREQ_N", "Z5_BUSAK_N", "Z5_M1_N"], "Console")
+    z5 = {p.GetNetname() for p in pcb.FindFootprintByReference("U1B").Pads() if p.GetNetname().startswith("Z5_")}
+    stray = {n: sorted(on_net(n)) for n in z5 if len(on_net(n)) != 2 or {x.split(".")[0] for x in on_net(n)} - {"U1B", "U17", "U18", "U19", "U20"}}
+    check(len(z5) == 30 and not stray, f"Console: the Z80's {len(z5)} output and data lines go to a bus switch and nowhere else ({stray if stray else 'OK'})")
+    r40 = pad_net_map(pcb, "R40")
+    check(pad_net_map(pcb, "U21") == {"1": "GND", "2": "Z80_CLK_SRC", "3": "GND", "4": "Z80_CLK_DRV", "5": "+5V_VBUS"}
+          and set(r40.values()) == {"Z80_CLK_DRV", "Z80_CLK"} and on_net("Z80_CLK") == {"U1B.6", next(f"R40.{k}" for k, n in r40.items() if n == "Z80_CLK")},
+          "Console U21 (SN74AHCT1G125) + R40 lift the Z80 clock to the full 5 V it needs")
+    verify_chip_caps(pcb, {"U17.20": "+3V3", "U18.20": "+3V3", "U19.20": "+3V3", "U20.20": "+3V3", "U21.5": "+5V_VBUS", "U8.5": "+3V3", "U9.5": "+3V3"}, 5.0, "Console")
+    verify_chip_caps(pcb, {"U1B.11": "+5V_VBUS"}, 7.0, "Console Z80 socket")  # its own leads inside a 40-pin package are longer than this
     check(on_net("Z80_NMI_N") == {"U1B.17", "U10.7", "R72.2"} and on_net("CPU_NMIB") == {"U1A.6", "U2.23", "R3.2"}
           and set(pad_net_map(pcb, "R72").values()) == {"Z80_NMI_N", "+3V3"},
           "Console: the Z80 has its own NMI line, so it cannot catch an NMI meant for the 65C02")
@@ -885,7 +986,7 @@ def verify_console():
 
 
 def verify_nes_dock():
-    print("\n=== 2. JES-DN72 NES 72-Pin Cart Dock Rev 0.3 ===")
+    print("\n=== 2. JES-DN72 NES 72-Pin Cart Dock Rev 0.4 ===")
     bdir = os.path.join(HW, "cart_dock_nes")
     fab_dir = os.path.join(bdir, "fab", "pcbway")
     pcb = pcbnew.LoadBoard(os.path.join(bdir, "jes_nes_cart_dock.kicad_pcb"))
@@ -901,7 +1002,10 @@ def verify_nes_dock():
 
     c1_val = pcb.FindFootprintByReference("C1").GetValue()
     c4_val = pcb.FindFootprintByReference("C4").GetValue()
-    check(c1_val == "4.7uF" and c4_val == "4.7uF", f"NES Dock USB 2.0 UFP VBUS capacitance C1={c1_val} + C4={c4_val} = 9.4uF <= 10uF max")
+    check(c1_val == "4.7uF" and c4_val == "4.7uF", f"NES Dock C1={c1_val} + C4={c4_val} directly on the USB 5 V (9.4uF)")
+    # 47uF more sits behind 0.2 ohm. USB asks devices to stay under 10uF at plug-in; hubs and computers cope with this much,
+    # and without it a cable plugged in live sends the 5 V to 9 V
+    verify_surge_filter(pcb, "R23", "C34", "J_USB", "NES Dock")
 
     u1 = pad_net_map(pcb, "U1")
     check(u1 == {"1": "+5V_VBUS", "2": "GND", "3": "+5V_VBUS", "4": "NC", "5": "+3V3"},
@@ -933,14 +1037,14 @@ def verify_nes_dock():
     verify_8t245_full(pcb, "U6", "+3V3",
                       ["MCU_CHR_RD_N", "MCU_CHR_WR_N", "MCU_CIC_CLK", "LATCH_OE_N_3V",
                        "MCU_PRG_CE_N", "MCU_PRG_RW", "MCU_M2", "MCU_NES_CLK"],
-                      ["NES_CHR_RD_N", "NES_CHR_WR_N", "NES_CIC_CLK", "LATCH_OE_N",
-                       "NES_PRG_CE_N", "NES_PRG_RW", "NES_M2", "NES_CLK"], "NES Dock")
+                      ["NES_CHR_RD_N_R", "NES_CHR_WR_N_R", "NES_CIC_CLK_R", "LATCH_OE_N_R",
+                       "NES_PRG_CE_N_R", "NES_PRG_RW_R", "NES_M2_R", "NES_CLK_R"], "NES Dock")
     verify_8t245_full(pcb, "U7", "CHR_DIR",
                       [f"MCU_CHR_D{i}" for i in range(8)],
-                      [f"NES_CHR_D{i}" for i in range(8)], "NES Dock")
+                      [f"NES_CHR_D{i}_R" for i in range(8)], "NES Dock")
     verify_8t245_full(pcb, "U12", "PRG_DIR",
                       [f"MCU_PRG_D{i}" for i in range(8)],
-                      [f"NES_PRG_D{i}" for i in range(8)], "NES Dock")
+                      [f"NES_PRG_D{i}_R" for i in range(8)], "NES Dock")
     verify_8t245_full(pcb, "U13", "GND",
                       ["MCU_IRQ_N", "MCU_CIRAM_A10", "MCU_CIRAM_CE_N", "MCU_CIC_MB", "NC", "NC", "NC", "NC"],
                       ["NES_IRQ_N", "NES_CIRAM_A10", "NES_CIRAM_CE_N", "NES_CIC_MB_R", "GND", "GND", "GND", "GND"], "NES Dock")
@@ -948,14 +1052,25 @@ def verify_nes_dock():
           "NES Dock R22 (1k) between the cartridge's lockout pin and U13")
     check(set(pad_net_map(pcb, "R21").values()) == {"+5V_CART", "GND"} and pcb.FindFootprintByReference("R21").GetValue() == "1k",
           "NES Dock R21 (1k) drains +5V_CART when U2 is off")
-    verify_ahct574_full(pcb, "U8", "LCLK_CHR_L", [f"NES_CHR_A{i}" for i in range(8)], "NES Dock")
+    verify_ahct574_full(pcb, "U8", "LCLK_CHR_L", [f"NES_CHR_A{i}_R" for i in range(8)], "NES Dock")
     verify_ahct574_full(pcb, "U9", "LCLK_CHR_H",
-                        ["NES_CHR_A8", "NES_CHR_A9", "NES_CHR_A10", "NES_CHR_A11",
-                         "NES_CHR_A12", "NES_CHR_A13", "NES_CHR_NA13", "NES_CIC_RST"], "NES Dock")
-    verify_ahct574_full(pcb, "U10", "LCLK_PRG_L", [f"NES_PRG_A{i}" for i in range(8)], "NES Dock")
+                        ["NES_CHR_A8_R", "NES_CHR_A9_R", "NES_CHR_A10_R", "NES_CHR_A11_R",
+                         "NES_CHR_A12_R", "NES_CHR_A13_R", "NES_CHR_NA13_R", "NES_CIC_RST_R"], "NES Dock")
+    verify_ahct574_full(pcb, "U10", "LCLK_PRG_L", [f"NES_PRG_A{i}_R" for i in range(8)], "NES Dock")
     verify_ahct574_full(pcb, "U11", "LCLK_PRG_H",
-                        ["NES_PRG_A8", "NES_PRG_A9", "NES_PRG_A10", "NES_PRG_A11",
-                         "NES_PRG_A12", "NES_PRG_A13", "NES_PRG_A14", "NES_CIC_PAK"], "NES Dock")
+                        ["NES_PRG_A8_R", "NES_PRG_A9_R", "NES_PRG_A10_R", "NES_PRG_A11_R",
+                         "NES_PRG_A12_R", "NES_PRG_A13_R", "NES_PRG_A14_R", "NES_CIC_PAK_R"], "NES Dock")
+    verify_slot_resistors(pcb, "J_NES", ["U6", "U7", "U8", "U9", "U10", "U11", "U12"],
+                          {f"NES_CHR_A{i}" for i in range(14)} | {f"NES_PRG_A{i}" for i in range(15)}
+                          | {f"NES_{b}_D{i}" for b in ("CHR", "PRG") for i in range(8)}
+                          | {"NES_CHR_NA13", "NES_CIC_RST", "NES_CIC_PAK", "NES_CIC_CLK", "NES_CHR_RD_N", "NES_CHR_WR_N",
+                             "NES_PRG_CE_N", "NES_PRG_RW", "NES_M2", "NES_CLK", "LATCH_OE_N"}, "NES Dock")
+    check(all(pad_net_map(pcb, u)["1"] == "LATCH_OE_N" for u in ("U8", "U9", "U10", "U11"))
+          and pins_on_net(pcb, "LATCH_OE_N") == {"U8.1", "U9.1", "U10.1", "U11.1", "R12.1", "RN11.5"}
+          and set(pad_net_map(pcb, "R12").values()) == {"LATCH_OE_N", "+5V_CART"},
+          "NES Dock latches stay off until the main chip turns them on (R12 to +5V_CART)")
+    verify_chip_caps(pcb, {**{f"U{u}.1": "+3V3" for u in (6, 7, 12, 13)}, **{f"U{u}.{p}": "+5V_CART" for u in (6, 7, 12, 13) for p in (23, 24)},
+                           **{f"U{u}.20": "+5V_CART" for u in (8, 9, 10, 11)}}, 4.5, "NES Dock")
 
     dh = parse_c_defines(os.path.join(FW, "cart_dock", "include", "dock_hw.h"))
     nes_gpios = {}
@@ -1011,7 +1126,7 @@ def verify_nes_dock():
 
 
 def verify_sms_dock():
-    print("\n=== 3. JES-DS50 SMS 50-Pin Cart Dock Rev 0.4 ===")
+    print("\n=== 3. JES-DS50 SMS 50-Pin Cart Dock Rev 0.5 ===")
     bdir = os.path.join(HW, "cart_dock_sms")
     fab_dir = os.path.join(bdir, "fab", "pcbway")
     pcb = pcbnew.LoadBoard(os.path.join(bdir, "jes_sms_cart_dock.kicad_pcb"))
@@ -1029,7 +1144,10 @@ def verify_sms_dock():
 
     c1_val = pcb.FindFootprintByReference("C1").GetValue()
     c4_val = pcb.FindFootprintByReference("C4").GetValue()
-    check(c1_val == "4.7uF" and c4_val == "4.7uF", f"SMS Dock USB 2.0 UFP VBUS capacitance C1={c1_val} + C4={c4_val} = 9.4uF <= 10uF max")
+    check(c1_val == "4.7uF" and c4_val == "4.7uF", f"SMS Dock C1={c1_val} + C4={c4_val} directly on the USB 5 V (9.4uF)")
+    # 47uF more sits behind 0.2 ohm. USB asks devices to stay under 10uF at plug-in; hubs and computers cope with this much,
+    # and without it a cable plugged in live sends the 5 V to 9 V
+    verify_surge_filter(pcb, "R23", "C33", "J_USB", "SMS Dock")
 
     u1 = pad_net_map(pcb, "U1")
     check(u1 == {"1": "+5V_VBUS", "2": "GND", "3": "+5V_VBUS", "4": "NC", "5": "+3V3"},
@@ -1054,21 +1172,26 @@ def verify_sms_dock():
                       ["SMS_CONT", "SMS_WAIT_N", "SMS_INT_N", "SMS_NMI_N", "GND", "GND", "GND", "GND"], "SMS Dock")
     verify_8t245_full(pcb, "U7", "+3V3",
                       ["MCU_CLK", "MCU_IORQ_N", "MCU_M1_N", "MCU_RFSH_N", "GND", "GND", "GND", "GND"],
-                      ["SMS_CLK", "SMS_IORQ_N", "SMS_M1_N", "SMS_RFSH_N", "NC", "NC", "NC", "NC"], "SMS Dock")
+                      ["SMS_CLK_R", "SMS_IORQ_N_R", "SMS_M1_N_R", "SMS_RFSH_N_R", "NC", "NC", "NC", "NC"], "SMS Dock")
     verify_8t245_full(pcb, "U8", "+3V3",
                       [f"MCU_A{i}" for i in range(8)],
-                      [f"SMS_A{i}" for i in range(8)], "SMS Dock")
+                      [f"SMS_A{i}_R" for i in range(8)], "SMS Dock")
     verify_8t245_full(pcb, "U9", "SMS_DIR",
                       [f"MCU_D{i}" for i in range(8)],
-                      [f"SMS_D{i}" for i in range(8)], "SMS Dock")
+                      [f"SMS_D{i}_R" for i in range(8)], "SMS Dock")
     verify_8t245_full(pcb, "U10", "+3V3",
                       [f"MCU_A{8 + i}" for i in range(8)],
-                      [f"SMS_A{8 + i}" for i in range(8)], "SMS Dock")
+                      [f"SMS_A{8 + i}_R" for i in range(8)], "SMS Dock")
     verify_8t245_full(pcb, "U11", "+3V3",
                       ["MCU_WR_N", "MCU_RD_N", "MCU_MREQ_N", "MCU_CE_N",
                        "MCU_M07_N", "MCU_M8B_N", "MCU_MCF_N", "MCU_RST_N"],
-                      ["SMS_WR_N", "SMS_RD_N", "SMS_MREQ_N", "SMS_CE_N",
-                       "SMS_M07_N", "SMS_M8B_N", "SMS_MCF_N", "SMS_RST_N"], "SMS Dock")
+                      ["SMS_WR_N_R", "SMS_RD_N_R", "SMS_MREQ_N_R", "SMS_CE_N_R",
+                       "SMS_M07_N_R", "SMS_M8B_N_R", "SMS_MCF_N_R", "SMS_RST_N_R"], "SMS Dock")
+    verify_slot_resistors(pcb, "J_SMS", ["U7", "U8", "U9", "U10", "U11"],
+                          {f"SMS_A{i}" for i in range(16)} | {f"SMS_D{i}" for i in range(8)}
+                          | {"SMS_CLK", "SMS_IORQ_N", "SMS_M1_N", "SMS_RFSH_N", "SMS_WR_N", "SMS_RD_N", "SMS_MREQ_N",
+                             "SMS_CE_N", "SMS_M07_N", "SMS_M8B_N", "SMS_MCF_N", "SMS_RST_N"}, "SMS Dock")
+    verify_chip_caps(pcb, {**{f"U{u}.1": "+3V3" for u in range(6, 12)}, **{f"U{u}.{p}": "+5V_CART" for u in range(6, 12) for p in (23, 24)}}, 4.5, "SMS Dock")
 
     dh = parse_c_defines(os.path.join(FW, "cart_dock", "include", "dock_hw.h"))
     sms_gpios = {

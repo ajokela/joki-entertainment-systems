@@ -1,7 +1,7 @@
-# JES Modular USB-C Cartridge Reader Docks — Hardware Specification (NES Rev 0.3 / SMS Rev 0.4)
+# JES Modular USB-C Cartridge Reader Docks — Hardware Specification (NES Rev 0.4 / SMS Rev 0.5)
 
 ## 1. Overview
-Two modular, single-sided SMD desktop **USB-C Cartridge Reader Docks** designed to plug directly into the **Joki Entertainment System (JES Rev 0.7)** `J_ACC` USB-C Host Accessories Port — **or** into any macOS/Linux/Windows computer as a standalone USB-C cartridge dumper and battery-save (`.sav`) manager:
+Two modular, single-sided SMD desktop **USB-C Cartridge Reader Docks** designed to plug directly into the **Joki Entertainment System (JES Rev 0.8)** `J_ACC` USB-C Host Accessories Port — **or** into any macOS/Linux/Windows computer as a standalone USB-C cartridge dumper and battery-save (`.sav`) manager:
 
 1. **JES NES Cartridge Reader Dock (`hardware/cart_dock_nes/`)** — `124 × 68 mm`, 4-layer PCB with a vertical top-loading **72-pin `2.50 mm`-pitch** NES cartridge slot.
 2. **JES SMS Cartridge Reader Dock (`hardware/cart_dock_sms/`)** — `110 × 66 mm`, 4-layer PCB with a vertical top-loading **50-pin `2.54 mm`-pitch** US/EU Sega Master System cartridge slot.
@@ -14,6 +14,7 @@ Both docks share the same **Raspberry Pi `RP2350B` (QFN-80, 48 GPIO)** controlle
 
 ### 2.1 Dual-Host USB-C Operation (JES `J_ACC` + Mac/PC)
 - **Connector:** `J_USB` (`GCT USB4105-GF-A`, 16-pin USB 2.0 Type-C) with `5.1 kΩ` `Rd` pull-downs on `CC1`/`CC2`, `USBLC6-2SC6` ESD clamping, and `27 Ω` series resistors into `RP2350B` native USB (`USB_DP`/`USB_DM`).
+- **Surge filter:** `R23` 0.2 Ω (`WSL1206R2000FEA`) in series with a 47 µF capacitor (`GRM31CR61A476KE15L`, `C34` on the NES dock, `C33` on the SMS dock) sits right behind the connector. Without it, plugging in a cable that is already live can push the 5 V rail to 10.8 V; with it the simulated worst case is 6.2 V (the chips stand 6.5 V).
 - **Dual Firmware Personality:**
   - **JES `J_ACC` Mode:** Enumerates as a full-speed USB serial (CDC) device, the **JES Cart Bridge**. Inserting a cartridge and pressing `READ / EJECT` (or auto-detecting on power-up) reads mapper metadata, PRG/CHR ROMs, and battery-backed SRAM into JES in about 1 second for a 40 KB game and about 5 seconds for 256 KB, then writes back updated `.sav` data on exit.
   - **Mac / PC Mode:** Appears as the same USB serial (CDC) device. `tools/jes_cart_tool.py` uses it for backing up `.nes` / `.sms` ROMs and archiving/restoring `.sav` saves on desktop hosts.
@@ -21,7 +22,7 @@ Both docks share the same **Raspberry Pi `RP2350B` (QFN-80, 48 GPIO)** controlle
 ### 2.2 Battery-Save & Hot-Swap Protection (`+5V_CART` Power Sequencing)
 Vintage 5 V NMOS/CMOS ROMs, mapper ASICs (MMC1, MMC3, MMC5, VRC, Sega 315-5235), and CR2032-backed SRAMs must run at a clean **`+5.0 V`** when active — never under-volted at 3.3 V — and must be completely isolated before insertion or removal:
 1. **Switched Current-Limited `+5V_CART` Rail (`U2`, `AP2171WG-7`):** Gates `+5V_VBUS` → `+5V_CART` with soft-start, `1.0 A` current limiting, reverse-current blocking, and active-low `CART_FAULT_N` (`~FLG`) feedback to `RP2350B`. External `10 kΩ` pull-down on `CART_PWR_EN` keeps the slot **unpowered (`0 V`)** on boot and during idle/eject. `U2` leaves its output floating when it is off, so a `1 kΩ` resistor to `GND` (`R21` on the NES dock, `R22` on the SMS dock, Yageo `RC0603FR-071KL`) drains the rail's 45 µF to below `0.5 V` in about 0.1 s (0.13 s at worst).
-2. **True `Ioff` Level Translation (`SN74LXC8T245PW`):** Dual-supply (`VCCA = +3.3 V`, `VCCB = +5V_CART`) with hardware `Ioff` partial-power-down isolation. `CART_OE_N` has an external `10 kΩ` pull-up to `+3.3 V`, holding every cartridge bus pin strictly **High-Z** on reset or power loss.
+2. **True `Ioff` Level Translation (`SN74LXC8T245PW`):** Dual-supply (`VCCA = +3.3 V`, `VCCB = +5V_CART`) with hardware `Ioff` partial-power-down isolation. `CART_OE_N` has an external `10 kΩ` pull-up to `+3.3 V`, holding every cartridge bus pin strictly **High-Z** on reset or power loss. Every line that drives the cartridge has a `47 Ω` series resistor within 4.5 mm of its driver (`YC164-JR-0747RL` arrays, `RN4`..`RN17` on the NES dock, `RN1`..`RN9` on the SMS dock). Without them the simulated lines overshoot to 9.8 V and a low bounces to 1.2 V; with them the worst case is 6.7 V and 0.25 V. On the chip side of the resistor the net name ends in `_R`.
 3. **Glitch-Free Save Shutdown:** Firmware parks `/ROMSEL`, `/CE`, `/WR`, and `M2` in safe inactive levels (and holds the SMS `/RESET` low), disables `AP2171WG-7`, and keeps driving those levels for 150 ms while the `1 kΩ` resistor empties `+5V_CART`. Only then does it disable the buffers with `CART_OE_N`, so battery-backed SRAMs never experience spurious write strobes. At power-on the buffers are switched on with the same idle levels before `AP2171WG-7` is enabled, so their outputs rise together with `+5V_CART`. Firmware checks `CART_FAULT_N` 20 ms later, because `AP2171WG-7` can take 15 ms to report an overload, and once more 20 ms after the bus has started.
 4. **Front-Panel Status & Controls:**
    - `D1` (Green `PWR`): `+3V3` USB power present
@@ -102,5 +103,5 @@ All 40 active SMS cartridge signals map directly to `RP2350B` through **6 identi
 ---
 
 ## 5. PCBWay Turnkey Assembly & Post-Fab Soldering
-- **PCBWay SMT Assembly:** 100% single-sided **Top-Side SMD only** (`0` bottom-side components) on 4-layer `1.6 mm` FR-4 (ENIG, green soldermask, like JES Rev 0.7). Each board has three bare copper fiducial marks (`FID1..FID3`) for the assembly machine.
+- **PCBWay SMT Assembly:** 100% single-sided **Top-Side SMD only** (`0` bottom-side components) on 4-layer `1.6 mm` FR-4 (ENIG, green soldermask, like JES Rev 0.8). Each board has three bare copper fiducial marks (`FID1..FID3`) for the assembly machine.
 - **Post-Fab Hand-Soldering:** Exactly **1 required through-hole component per board** — the vertical card-edge cartridge slot (`J_NES` 72-pin `2.50 mm` or `J_SMS` 50-pin `2.54 mm`). The 1×3 `2.54 mm` debug header `J_SWD` (Harwin `M20-9990346`; Pin 1 `SWCLK`, Pin 2 `GND`, Pin 3 `SWDIO`) is optional (`DNP`).

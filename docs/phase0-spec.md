@@ -1,6 +1,6 @@
 # Joki Entertainment Systems (JES) — Phase 0 Dual-CPU Specification
 
-**Status:** Rev 0.7 (`W65C02S` + `Z84C00` + `J_ACC` Host + `MCP23S17` Port B `Z80_RESB`/`~BUSACK`/`~M1`/`~NMI`/`CC` cold-socket sense + `SN74LVC1G125` ESP32 data buffer + `AP2331SA-7` HDMI switch + `TPD4E05U06` ESD), revised on 2026-12-23 after a check against the makers' documents. No JES hardware has been made or powered on yet.  
+**Status:** Rev 0.8 (`W65C02S` + `Z84C00` at 5 V behind `SN74CB3T3245` bus switches + `J_ACC` Host + `MCP23S17` Port B `Z80_RESB`/`~BUSACK`/`~M1`/`~NMI`/`CC` cold-socket sense + `SN74LVC1G125` ESP32 data buffer + `AP2331SA-7` HDMI switch + `TPD4E05U06` ESD), revised on 2026-12-23 after a check against the makers' documents and on 2026-12-24 after the finished board was simulated. No JES hardware has been made or powered on yet.  
 **Authoritative sources:** where this document and the generated board disagree, `hardware/build_jes_phase0_pcb.py`, the PCBWay BOM, and `firmware/rp2350_console/include/jes_board_rev04.h` win; `make test` runs `hardware/verify_all_ics.py` to cross-check all three.  
 **Target Hardware:** JES Phase 0 Single-Board Development Console (`136 × 86 mm`, 4-Layer)  
 **Assembly Model:** PCBWay Turnkey SMT Pick-and-Place (all SMD ICs, memory, logic, power, USB-C Host & HDMI connectors) + User Hand-Soldered Twin Through-Hole CPUs (`U1A: W65C02S` & `U1B: Z84C00`, DIP-40) and `1×4` ESP32 Programming Header (`J_ESP`)
@@ -9,9 +9,9 @@
 
 ## 1. System Overview & Design Goals
 
-The **Joki Entertainment System (JES)** is a dual-processor 8-bit video game console built around **two iconic, real through-hole 8-bit microprocessors sharing a pure 3.3 V bus**—a **WDC `W65C02S`** and a **Zilog CMOS `Z84C00` (Z80)**—paired with a C-programmable `RP2350B` media/bus companion SoC and an `ESP32-WROOM-32E` wireless controller co-processor:
+The **Joki Entertainment System (JES)** is a dual-processor 8-bit video game console built around **two iconic, real through-hole 8-bit microprocessors sharing a 3.3 V bus**—a **WDC `W65C02S`** and a **Zilog CMOS `Z84C00` (Z80)**—paired with a C-programmable `RP2350B` media/bus companion SoC and an `ESP32-WROOM-32E` wireless controller co-processor:
 
-1. **Twin Real 8-Bit Silicon Bays (`W65C02S` + `Z80`):** Two side-by-side DIP-40 sockets sit on a shared 3.3 V address (`A0..A15`) and data (`D0..D7`) bus arbitrated in hardware by `RP2350B` via `6502 BE` and `Z80 ~BUSREQ` (zero 5 V↔3.3 V level-shifters). Because both CMOS CPUs support static `0 Hz` clock halting, `RP2350B` can run:
+1. **Twin Real 8-Bit Silicon Bays (`W65C02S` + `Z80`):** Two side-by-side DIP-40 sockets sit on a shared 3.3 V address (`A0..A15`) and data (`D0..D7`) bus arbitrated in hardware by `RP2350B` via `6502 BE` and `Z80 ~BUSREQ` (the `W65C02S` runs at 3.3 V; the `Z84C00` runs at 5 V behind four `SN74CB3T3245PWR` bus switches). Because both CMOS CPUs support static `0 Hz` clock halting, `RP2350B` can run:
    * **Mode 0 — `65C02` Solo:** Strict **1.789773 MHz** NES compatibility (`.nes`) or **3.579545 MHz** 9-bit JES Native games (`.jes`).
    * **Mode 1 — `Z80` Solo (`.jez` & Sega Master System `.sms`):** Pure **4.000 MHz** native Z80 9-bit games (`.jez`) using Z80 block-I/O (`OTIR`/`LDIR`), OR authentic **3.579545 MHz** **Sega Master System (`.sms`)** compatibility (`315-5124` Mode 4 VDP, `SN76489` 4-channel PSG, Sega Mapper `$FFFC–$FFFF`, and Pause `/NMI`).
    * **Mode 2 — Asymmetric Dual-CPU (`65C02 + Z80` Co-Op):** Both processors execute every scanline via static-CMOS time-division multiplexing—`W65C02S` runs main game logic & 9-bit JPU video at **3.58 MHz** while `Z84C00` runs real Z80 audio synth / physics coprocessor code at **4.00 MHz**, exchanging data through **8 KB Shared WRAM** and an **8-byte Hardware Mailbox (`$4138–$413F`)**.
@@ -25,7 +25,7 @@ The **Joki Entertainment System (JES)** is a dual-processor 8-bit video game con
 ```
      +-----------------------------------+   +-----------------------------------+
      |  U1A: WDC W65C02S6TPG-14 (DIP-40) |   | U1B: Zilog Z84C0010PEG Z80(DIP-40)|
-     |   [Socketed, 3.3V Static CMOS]    |   |   [Socketed, 3.3V Static CMOS]    |
+     |   [Socketed, 3.3V Static CMOS]    |   |    [Socketed, 5V Static CMOS]     |
      |  1.79 MHz (NES) / 3.58 MHz (JES)  |   |   4.00 MHz (Z80 Solo / Dual Co-Op)|
      +-----------------+-----------------+   +-----------------+-----------------+
                        |  BE_6502, PHI2,                       | ~BUSREQ, CLK_Z80,
@@ -58,8 +58,9 @@ The **Joki Entertainment System (JES)** is a dual-processor 8-bit video game con
 ## 2. Electrical Domains, Shared-Bus Arbitration & Clock Plan
 
 ### 2.1 Voltage Rails
-* **`+5V_VBUS`:** Supplied via USB-C receptacle (`J_USB`, 5.1 kΩ `CC1`/`CC2` Rd resistors for USB-C 5 V @ up to 1.5–3 A) through `F1` (2.5 A PTC). Feeds the 3.3 V synchronous buck converter (`U6`, `AP63200WU-7`, 2 A, output set to 3.33 V by `R73` 196 kΩ and `R74` 62 kΩ, with `C40` 100 pF across `R73`) and provides `+5V_HDMI` to HDMI Pin 18 through `U13` (`AP2331SA-7`, 0.2 A current-limited switch, `C39` 100 nF at its input, `C28` 1 µF at its output).
-* **`+3V3` (Main Logic Rail):** Powers `W65C02S` (`VDD`), `Z84C00` (`VCC`), `SN74LVC1G08`/`1G32` refresh-qualifier gates, `SN74LVC1G125` ESP32 data buffer, `MCP23S17` expander, `RP2350B` (`IOVDD`, `QSPI_IOVDD`, `ADC_AVDD`, `USB_OTP_VDD`, `VREG_VIN`, `VREG_AVDD`), `W25Q128JV` Flash, `APS6404L-3SQR` 3.3 V PSRAM, `ESP32-WROOM-32E`, and microSD card. **All inter-chip digital signals operate natively at 3.3 V CMOS.**
+* **`+5V_VBUS`:** Supplied via USB-C receptacle (`J_USB`, 5.1 kΩ `CC1`/`CC2` Rd resistors for USB-C 5 V @ up to 1.5–3 A) through `F1` (2.5 A PTC). Feeds the 3.3 V synchronous buck converter (`U6`, `AP63200WU-7`, 2 A, output set to 3.33 V by `R73` 196 kΩ and `R74` 62 kΩ, with `C40` 100 pF across `R73`) and provides `+5V_HDMI` to HDMI Pin 18 through `U13` (`AP2331SA-7`, 0.2 A current-limited switch, `C39` 100 nF at its input, `C28` 1 µF at its output). It also powers the `Z84C00` (`VCC`) and its clock driver `U21`. Right behind `F1` sits a surge filter: `R75` 0.2 Ω (`WSL1206R2000FEA`) in series with `C41` 47 µF (`GRM31CR61A476KE15L`). Without it, plugging in a cable that is already live can push this rail to 9.4 V; with it the simulated worst case is 6.0 V (the chips stand 6.5 V). `R76` 1 kΩ drains the accessory port's `+5V_ACC` after `U11` switches off.
+* **`+3V3` (Main Logic Rail):** Powers `W65C02S` (`VDD`), the bus switches `U17`..`U20`, `SN74LVC1G08`/`1G32` refresh-qualifier gates, `SN74LVC1G125` ESP32 data buffer, `MCP23S17` expander, `RP2350B` (`IOVDD`, `QSPI_IOVDD`, `ADC_AVDD`, `USB_OTP_VDD`, `VREG_VIN`, `VREG_AVDD`), `W25Q128JV` Flash, `APS6404L-3SQR` 3.3 V PSRAM, `ESP32-WROOM-32E`, and microSD card. **All inter-chip digital signals operate natively at 3.3 V CMOS, except the Z80's side of `U17`..`U20` and its clock.**
+* **The Z80 at 5 V:** the `Z84C00` is rated for 4.5 to 5.5 V. What it drives (`A0..A15`, `D0..D7`, `~MREQ`, `~IORQ`, `~RD`, `~WR`, `~BUSACK`, `~M1`) reaches the 3.3 V bus through `U17`..`U20` (`SN74CB3T3245PWR`, 5 V-tolerant bus switches that pass no more than about 3.3 V, always on, no direction pin). Its nets on the 5 V side are named `Z5_*`. Its inputs `~INT`, `~NMI`, `~RESET`, `~BUSREQ` and `~WAIT` take 3.3 V signals directly, because they only need 2.2 V. Its clock must come within 0.6 V of its supply, so `U21` (`SN74AHCT1G125DBVR`) drives it at 5 V.
 * **`+1V1` (`RP2350B` Core `DVDD`):** Generated by `RP2350B`'s internal switched-mode regulator (`VREG_LX` Pin 63 → `L1` 3.3 µH shielded inductor → `DVDD` Pins 10, 32, 51 & `VREG_FB` Pin 65). `L1` has a direction: pad 1 (the end with the white dot) is `+1V1`, pad 2 is `VREG_LX`. Every `RP2350B` supply pin has its own capacitor close by (Pins 59/60 and 68/69 share one each, and the one for Pin 15 stands 5 mm away, between two HDMI pairs). `hardware/rp2350_core.py` lays out the regulator as in Raspberry Pi's RP2350 minimal design.
 
 ### 2.2 Contention-Free Hardware Bus Arbitration & Z80 Refresh Qualification
@@ -67,7 +68,7 @@ The **Joki Entertainment System (JES)** is a dual-processor 8-bit video game con
   * `BE_6502` (`U1A` Pin 36) has a **`10 kΩ` pull-down to `GND`**, keeping `W65C02S` `A0..A15`, `D0..D7`, and `RWB` (Pin 34) tri-stated at power-on until `RP2350B` asserts `BE_6502 = 1`.
   * `Z80_BUSRQ_N` (`U1B` Pin 25 `~BUSREQ`) has a **`10 kΩ` pull-down to `GND`**. During boot reset, `RP2350B` pulses `CLK_Z80` while `Z80_BUSRQ_N = 0`, causing `Z84C00` to tri-state `A0..A15`, `D0..D7`, `~MREQ`, `~IORQ`, `~RD`, and `~WR`.
 * **Unified `BUS_RW_N` Polarity (`GPIO10`):**
-  * Connects `W65C02S` Pin 34 (`RWB`) and `Z84C00` Pin 22 (`~WR`) with a **`10 kΩ` pull-up to `+3V3`**. Both pins hardware-tri-state when their respective CPU yields the bus, and both share identical semantics: **`1` = Read / Idle, `0` = Write**.
+  * Connects `W65C02S` Pin 34 (`RWB`) and, through `U20`, `Z84C00` Pin 22 (`~WR`) with a **`10 kΩ` pull-up to `+3V3`**. Both pins hardware-tri-state when their respective CPU yields the bus, and both share identical semantics: **`1` = Read / Idle, `0` = Write**.
 * **Hardware Z80 DRAM-Refresh Filter (`U8: SN74LVC1G08` + `U9: SN74LVC1G32`):**
   * During `M1` T3/T4, the Z80 asserts `~MREQ = 0` and `~RFSH = 0` while both `~RD = 1` and `~WR = 1`.
   * `U8` (`74LVC1G08` AND) computes `Z80_NO_RW = Z80_RD_N & BUS_RW_N` (`0` whenever `~RD=0` or `~WR=0`; `1` during T3/T4 refresh).
@@ -123,35 +124,35 @@ All physical pin numbers below are cross-checked against WDC's pinout for the `W
 > **Critical `Z84C00` Pin Order Traps:**
 > * Non-sequential **Data Bus pins**: `D0=14, D1=15, D2=12, D3=8, D4=7, D5=9, D6=10, D7=13`.
 > * Split **Address Bus pins**: `A0..A10` are Pins `30..40`, while `A11..A15` wrap to Pins `1..5`.
-> * **Power pins**: `VCC (+3V3) = Pin 11`, `GND = Pin 29`.
+> * **Power pins**: `VCC (+5V_VBUS) = Pin 11`, `GND = Pin 29`.
 
 | `U1B` Pin | Z84C00 Signal | Dir | Net Name | Destination / Termination |
 | :---: | :--- | :---: | :--- | :--- |
-| **1..5** | `A11..A15` | Tri-Out | `CPU_A11..A15` | Shared bus → `U1A` (`65C02`) & `RP2350B` `GPIO43..47` |
-| **6** | `CLK` | In | `Z80_CLK` | `33 Ω` series damping from `RP2350B` `GPIO24` (Pin 25) |
-| **7** | `D4` | Bidir | `CPU_D4` | Shared bus → `RP2350B` `GPIO4` |
-| **8** | `D3` | Bidir | `CPU_D3` | Shared bus → `RP2350B` `GPIO3` |
-| **9** | `D5` | Bidir | `CPU_D5` | Shared bus → `RP2350B` `GPIO5` |
-| **10** | `D6` | Bidir | `CPU_D6` | Shared bus → `RP2350B` `GPIO6` |
-| **11** | `VCC` | Power | `+3V3` | `+3V3` rail + `100 nF` & `1 µF` local X7R decoupling |
-| **12** | `D2` | Bidir | `CPU_D2` | Shared bus → `RP2350B` `GPIO2` |
-| **13** | `D7` | Bidir | `CPU_D7` | Shared bus → `RP2350B` `GPIO7` |
-| **14** | `D0` | Bidir | `CPU_D0` | Shared bus → `RP2350B` `GPIO0` |
-| **15** | `D1` | Bidir | `CPU_D1` | Shared bus → `RP2350B` `GPIO1` |
+| **1..5** | `A11..A15` | Tri-Out | `Z5_A11..A15` | `U17` → shared bus `CPU_A11..A15` → `U1A` (`65C02`) & `RP2350B` `GPIO43..47` |
+| **6** | `CLK` | In | `Z80_CLK` | `R40` `33 Ω` from the 5 V clock driver `U21`, fed by `RP2350B` `GPIO24` (Pin 25) |
+| **7** | `D4` | Bidir | `Z5_D4` | `U19` → shared bus `CPU_D4` → `RP2350B` `GPIO4` |
+| **8** | `D3` | Bidir | `Z5_D3` | `U19` → shared bus `CPU_D3` → `RP2350B` `GPIO3` |
+| **9** | `D5` | Bidir | `Z5_D5` | `U19` → shared bus `CPU_D5` → `RP2350B` `GPIO5` |
+| **10** | `D6` | Bidir | `Z5_D6` | `U19` → shared bus `CPU_D6` → `RP2350B` `GPIO6` |
+| **11** | `VCC` | Power | `+5V_VBUS` | `+5V_VBUS` rail + `100 nF` & `1 µF` local X7R decoupling |
+| **12** | `D2` | Bidir | `Z5_D2` | `U19` → shared bus `CPU_D2` → `RP2350B` `GPIO2` |
+| **13** | `D7` | Bidir | `Z5_D7` | `U19` → shared bus `CPU_D7` → `RP2350B` `GPIO7` |
+| **14** | `D0` | Bidir | `Z5_D0` | `U19` → shared bus `CPU_D0` → `RP2350B` `GPIO0` |
+| **15** | `D1` | Bidir | `Z5_D1` | `U19` → shared bus `CPU_D1` → `RP2350B` `GPIO1` |
 | **16** | `~INT` | In | `CPU_IRQB` | Shared with `65C02 IRQB`, driven by `RP2350B` `GPIO22` + `3.3 kΩ` pull-up |
 | **17** | `~NMI` | In | `Z80_NMI_N` | `U10` `MCP23S17` `GPB6` (Pin 7) + `10 kΩ` pull-up to `+3V3` (`Z80` only) |
 | **18, 28** | `~HALT, ~RFSH` | Out | `NC` | Unconnected (refresh filtered in hardware by `U8`/`U9`) |
-| **19** | `~MREQ` | Tri-Out | `Z80_MREQ_N` | `10 kΩ` pull-up to `+3V3` + `U9` (`74LVC1G32` Pin 1) |
-| **20** | `~IORQ` | Tri-Out | `Z80_IORQ_N` | `10 kΩ` pull-up to `+3V3` + `RP2350B` `GPIO31` (Pin 39) |
-| **21** | `~RD` | Tri-Out | `Z80_RD_N` | `10 kΩ` pull-up to `+3V3` + `U8` (`74LVC1G08` Pin 1) |
-| **22** | `~WR` | Tri-Out | `BUS_RW_N` | Shared with `65C02 RWB` + `U8` Pin 2 + `RP2350B` `GPIO10` |
-| **23** | `~BUSACK` | Out | `Z80_BUSAK_N` | `U10` `MCP23S17` `GPB1` (Pin 2) + `10 kΩ` pull-up to `+3V3` |
+| **19** | `~MREQ` | Tri-Out | `Z5_MREQ_N` | `U20` → `Z80_MREQ_N`: `10 kΩ` pull-up to `+3V3` + `U9` (`74LVC1G32` Pin 1) |
+| **20** | `~IORQ` | Tri-Out | `Z5_IORQ_N` | `U20` → `Z80_IORQ_N`: `10 kΩ` pull-up to `+3V3` + `RP2350B` `GPIO31` (Pin 39) |
+| **21** | `~RD` | Tri-Out | `Z5_RD_N` | `U20` → `Z80_RD_N`: `10 kΩ` pull-up to `+3V3` + `U8` (`74LVC1G08` Pin 1) |
+| **22** | `~WR` | Tri-Out | `Z5_WR_N` | `U20` → `BUS_RW_N`: shared with `65C02 RWB` + `U8` Pin 2 + `RP2350B` `GPIO10` |
+| **23** | `~BUSACK` | Out | `Z5_BUSAK_N` | `U20` → `Z80_BUSAK_N`: `U10` `MCP23S17` `GPB1` (Pin 2) + `10 kΩ` pull-up to `+3V3` |
 | **24** | `~WAIT` | In | `Z80_WAIT_N` | `3.3 kΩ` pull-up to `+3V3` |
 | **25** | `~BUSREQ` | In | `Z80_BUSRQ_N` | `U10` `MCP23S17` `GPA2` (Pin 23) + `10 kΩ` pull-down to `GND` |
 | **26** | `~RESET` | In | `Z80_RESB` | Active-low Reset from `U10` `MCP23S17` `GPB0` (Pin 1) + `10 kΩ` pull-down (`Z80` held in reset at power-on) |
-| **27** | `~M1` | Out | `Z80_M1_N` | `U10` `MCP23S17` `GPB2` (Pin 3) + `10 kΩ` pull-up to `+3V3` |
+| **27** | `~M1` | Out | `Z5_M1_N` | `U20` → `Z80_M1_N`: `U10` `MCP23S17` `GPB2` (Pin 3) + `10 kΩ` pull-up to `+3V3` |
 | **29** | `GND` | Power | `GND` | Solid Layer-2 `GND` plane |
-| **30..40** | `A0..A10` | Tri-Out | `CPU_A0..A10` | Shared bus → `U1A` (`65C02`) & `RP2350B` `GPIO32..42` |
+| **30..40** | `A0..A10` | Tri-Out | `Z5_A0..A10` | `U18` (`A0..A7`) and `U17` (`A8..A10`) → shared bus `CPU_A0..A10` → `U1A` (`65C02`) & `RP2350B` `GPIO32..42` |
 
 ---
 
@@ -161,7 +162,7 @@ All physical pin numbers below are cross-checked against WDC's pinout for the `W
 | :--- | :---: | :--- | :--- | :--- |
 | `GPIO0..GPIO3` | `77..80` | `SIO`/`PIO0` | `CPU_D0..D3` | Shared `65C02 + Z80` Data Bus `[3:0]` |
 | `GPIO4..GPIO7` | `1..4` | `SIO`/`PIO0` | `CPU_D4..D7` | Shared `65C02 + Z80` Data Bus `[7:4]` |
-| `GPIO8` | `6` | `F9: QMI_CS1n` | `PSRAM_CS_N` | Chip Select for `U5` 8 MB QSPI PSRAM (`10 kΩ` pull-up) |
+| `GPIO8` | `6` | `F9: QMI_CS1n` | `PSRAM_CS_N` | Chip Select for `U5` 8 MB QSPI PSRAM (`3.3 kΩ` pull-up `R11`) |
 | `GPIO9` | `7` | `PIO0` | `CPU_PHI2_SRC` | `W65C02S` `PHI2` Clock Driver (`33 Ω` series to `U1A` Pin 37) |
 | `GPIO10` | `8` | `SIO`/`PIO0` | `BUS_RW_N` | Shared Read (`1`) / Write (`0`) (`65C02 RWB` + `Z80 ~WR`) |
 | `GPIO11` | `9` | `SIO`/`PIO0` | `CPU_SYNC` | `W65C02S` `SYNC` Opcode Fetch indicator |
@@ -170,8 +171,8 @@ All physical pin numbers below are cross-checked against WDC's pinout for the `W
 | `GPIO21` | `21` | `PIO1: USB-H` | `USB_HOST_DM` | `27 Ω` → `U12` ESD → `J_ACC` USB-C Host Accessories `D-` (adjacent pair!) |
 | `GPIO22` | `22` | `SIO` | `CPU_IRQB` | Shared `65C02` `/IRQ` / `Z80` `~INT` (`3.3 kΩ` pull-up) |
 | `GPIO23` | `23` | `SIO` | `CPU_NMIB` | `65C02` `/NMI` only (`3.3 kΩ` pull-up). The `Z80` `~NMI` (SMS Pause) is on `U10` `GPB6` |
-| `GPIO24` | `25` | `PIO1` | `Z80_CLK_SRC` | `Z84C00` `CLK` Driver (`33 Ω` series to `U1B` Pin 6) |
-| `GPIO25` | `26` | `SIO` | `EXP_CS_N` | SPI1 Chip Select for `U10` (`MCP23S17-E/SS`, `10 kΩ` pull-up) |
+| `GPIO24` | `25` | `PIO1` | `Z80_CLK_SRC` | `Z84C00` clock, to the 5 V driver `U21` (then `R40` `33 Ω` to `U1B` Pin 6) |
+| `GPIO25` | `26` | `SIO` | `EXP_CS_N` | SPI1 Chip Select for `U10` (`MCP23S17-E/SS`, `3.3 kΩ` pull-up `R46`) |
 | `GPIO26..29` | `27, 28, 36, 37` | `F1: SPI1` | `IPC_SPI_*` | Shared 7.5 MHz SPI1 (`SCK, MOSI, MISO` → `U3` ESP32 + `U10` MCP23S17; `CSN` → `U3` + `U16` enable). `U3` drives `MISO` through `U16` |
 | `GPIO30` | `38` | `SIO`/`PIO1` | `Z80_MREQ_QUAL_N` | Refresh-filtered Z80 Memory Request from `U9` (`~MREQ | (~RD & ~WR)`) |
 | `GPIO31` | `39` | `SIO`/`PIO1` | `Z80_IORQ_N` | Z80 I/O Request (`U1B` Pin 20 `~IORQ`, `10 kΩ` pull-up) |

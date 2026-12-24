@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Programmatic KiCad 10 PCB Generator + Specctra DSN/SES Freerouting Pipeline
-for the JES NES 72-Pin USB-C Cartridge Reader Dock (`JES-DN72` Rev 0.3).
+for the JES NES 72-Pin USB-C Cartridge Reader Dock (`JES-DN72` Rev 0.4).
 
 Board: 124 mm x 68 mm, 4-layer (F.Cu / solid In1.Cu GND / solid In2.Cu +3V3 / B.Cu)
 Single-sided Top-Only SMD for PCBWay Turnkey PCBA + 1 Hand-Soldered 72-Pin 2.50mm Vertical NES Slot.
@@ -102,8 +102,8 @@ class NESCartDockBuilder:
         tb = b.GetTitleBlock()
         tb.SetTitle("JES NES 72-Pin USB-C Cartridge Reader Dock (JES-DN72)")
         tb.SetCompany("Joki Entertainment Systems / https://tinycomputers.io/")
-        tb.SetRevision("v0.3")
-        tb.SetDate("2026-12-23")
+        tb.SetRevision("v0.4")
+        tb.SetDate("2026-12-24")
 
         all_nets = [
             "GND", "+3V3", "+5V_VBUS", "+5V_CART", "+1V1", "VREG_LX", "VREG_AVDD",
@@ -135,6 +135,13 @@ class NESCartDockBuilder:
             "NES_CIRAM_A10", "NES_CIRAM_CE_N",
             "NES_PRG_CE_N", "NES_PRG_RW", "NES_M2", "NES_CLK", "NES_IRQ_N",
             "NES_CIC_RST", "NES_CIC_CLK", "NES_CIC_PAK", "NES_CIC_MB", "NES_CIC_MB_R",
+            # Chip side of the 47 ohm series resistors
+            *[f"NES_PRG_A{i}_R" for i in range(15)],
+            *[f"NES_PRG_D{i}_R" for i in range(8)],
+            *[f"NES_CHR_A{i}_R" for i in range(14)],
+            *[f"NES_CHR_D{i}_R" for i in range(8)],
+            *[f"NES_{n}_R" for n in ("CHR_NA13", "CHR_RD_N", "CHR_WR_N", "PRG_CE_N", "PRG_RW", "M2", "CLK", "CIC_RST", "CIC_CLK", "CIC_PAK")],
+            "LATCH_OE_N_R", "VBUS_DAMP",
         ]
         for name in all_nets:
             ni = pcbnew.NETINFO_ITEM(b, name)
@@ -399,7 +406,46 @@ class NESCartDockBuilder:
         p = self.footprints[ref].FindPadByNumber(pnum).GetPosition()
         return to_mm(p.x), to_mm(p.y)
 
+    def series_array(self, ref: str, chip: str, x: float, y: float, nets: list):
+        """
+        Four 47 ohm resistors between a slot driver and the cartridge. The driver pin carries the net name plus _R.
+        These drivers are far stronger and faster than the consoles old cartridges were made for. Without the
+        resistors the lines overshoot to 9 V and ring back above a ROM's low level.
+        nets: the four cartridge nets from left to right.
+        """
+        self.place_fp(ref, "4x47R", "Resistor_SMD", "R_Array_Convex_4x0603", x, y, -90, mfg="Yageo", mpn="YC164-JR-0747RL", desc="RES ARRAY 4X47R 5% 1206 CONVEX, SLOT SERIES", ref_offset=(0, 2.15))
+        self.bind(ref, {str(4 - i): n + "_R" for i, n in enumerate(nets)} | {str(5 + i): n for i, n in enumerate(nets)})
+        self.slot_arrays.append((ref, chip))
+
+    def chip_cap(self, ref: str, x: float, y: float, rot: float, net: str):
+        """100 nF at one supply pin of a slot chip."""
+        self.place_fp(ref, "100nF", "Capacitor_SMD", "C_0603_1608Metric", x, y, rot, mfg="Samsung", mpn="CL10B104KB8NNNC", desc=f"CAP CER 100NF 50V X7R 0603 ({net})", hide_ref=True)
+        self.bind(ref, {"1": net, "2": "GND"})
+
+    def route_slot_drivers(self):
+        """Lock the short tracks from the slot drivers to their 47 ohm resistors."""
+        for ref, chip in self.slot_arrays:
+            for pin in "1234":
+                pad = self.footprints[ref].FindPadByNumber(pin)
+                src = [p for p in self.footprints[chip].Pads() if p.GetNetname() == pad.GetNetname()]
+                assert len(src) == 1, (ref, chip, pin, pad.GetNetname())
+                (cx, cy), (ax, ay) = [(to_mm(p.GetPosition().x), to_mm(p.GetPosition().y)) for p in (src[0], pad)]
+                self.add_chain([(cx, cy), (cx, cy + 0.95), (ax, ay - 0.60), (ax, ay)], pcbnew.F_Cu, pad.GetNetname(), width=0.20, locked=True)
+
+    def route_supply_cap(self, cap: str, chip: str, pins: list, out: tuple, gnd: tuple):
+        """Lock supply pin -> capacitor -> via, and the capacitor's own ground via. out and gnd: via offsets from the two pads."""
+        cx, cy = self.pad_xy(cap, "1")
+        net = self.footprints[cap].FindPadByNumber("1").GetNetname()
+        pts = [self.pad_xy(chip, p) for p in pins] + [(cx, cy)]
+        self.add_chain(pts, pcbnew.F_Cu, net, width=0.35, locked=True)
+        self.add_track(cx, cy, cx + out[0], cy + out[1], pcbnew.F_Cu, net, width=0.50, locked=True)
+        self.add_via(cx + out[0], cy + out[1], net, size=0.60, drill=0.30, locked=True)
+        gx, gy = self.pad_xy(cap, "2")
+        self.add_track(gx, gy, gx + gnd[0], gy + gnd[1], pcbnew.F_Cu, "GND", width=0.50, locked=True)
+        self.add_via(gx + gnd[0], gy + gnd[1], "GND", size=0.60, drill=0.30, locked=True)
+
     def populate_components(self):
+        self.slot_arrays = []
         # 1. Mechanical M3 Corner Mounting Holes
         for ref, mx, my in [
             ("H1", 44.8, 54.8), ("H2", 159.2, 54.8),
@@ -436,7 +482,7 @@ class NESCartDockBuilder:
             "4": "USB_DM_CONN", "5": "+5V_VBUS", "6": "USB_DP_CONN",
         })
 
-        # 3. 3.3V LDO (U1: AP2112K-3.3) on Rear-Left; C1+C4 = 4.7uF + 4.7uF = 9.4uF <= 10uF USB 2.0 UFP max!
+        # 3. 3.3V LDO (U1: AP2112K-3.3) on Rear-Left; C1+C4 = 9.4uF, plus 47uF behind 0.2 ohm (R23/C34)
         self.place_fp("U1", "AP2112K-3.3", "Package_TO_SOT_SMD", "SOT-23-5", 85.0, 56.0, 0, mfg="Diodes Incorporated", mpn="AP2112K-3.3TRG1", desc="3.3V 600mA Low-Dropout Regulator SOT-23-5", ref_offset=(0, -2.3))
         self.bind("U1", {"1": "+5V_VBUS", "2": "GND", "3": "+5V_VBUS", "4": "NC", "5": "+3V3"})
         self.place_fp("C1", "4.7uF", "Capacitor_SMD", "C_0603_1608Metric", 85.0, 60.2, 0, mfg="Murata", mpn="GRM188R61C475KE11D", desc="CAP CER 4.7UF 16V X5R 0603 VBUS IN", ref_offset=(0, 1.4))
@@ -449,8 +495,14 @@ class NESCartDockBuilder:
         # 4. Smart 5V 1A Cartridge Power Switch (U2: AP2171WG-7) on Rear-Right (C4 = 4.7uF)
         self.place_fp("U2", "AP2171WG-7", "Package_TO_SOT_SMD", "SOT-23-5", 121.0, 56.5, 0, mfg="Diodes Incorporated", mpn="AP2171WG-7", desc="5V 1A Current-Limited Cartridge Power Switch SOT-23-5", ref_offset=(0, -2.3))
         self.bind("U2", {"1": "+5V_CART", "2": "GND", "3": "CART_FAULT_N", "4": "CART_PWR_EN", "5": "+5V_VBUS"})
-        self.place_fp("C4", "4.7uF", "Capacitor_SMD", "C_0603_1608Metric", 115.4, 56.5, 90, mfg="Murata", mpn="GRM188R61C475KE11D", desc="CAP CER 4.7UF 16V X5R 0603 VBUS SW IN", ref_offset=(-2.0, 0))
+        self.place_fp("C4", "4.7uF", "Capacitor_SMD", "C_0603_1608Metric", 115.4, 56.5, 90, mfg="Murata", mpn="GRM188R61C475KE11D", desc="CAP CER 4.7UF 16V X5R 0603 VBUS SW IN", ref_offset=(1.9, 0))
         self.bind("C4", {"1": "+5V_VBUS", "2": "GND"})
+        # Plugging in a live USB cable makes 5 V ring towards 10 V: cable inductance against C1 and C4. R23 and C34 soak that up,
+        # so U1 and U2 stay below their 6.5 V limit. R23 must stay a 1206 metal strip: it takes up to 19 A for a few microseconds.
+        self.place_fp("R23", "0.2R", "Resistor_SMD", "R_1206_3216Metric", 111.0, 55.2, 180, mfg="Vishay Dale", mpn="WSL1206R2000FEA", desc="RES 0.2R 1% 0.25W 1206 METAL STRIP, USB SURGE", ref_offset=(0, 1.62))
+        self.bind("R23", {"1": "+5V_VBUS", "2": "VBUS_DAMP"})
+        self.place_fp("C34", "47uF", "Capacitor_SMD", "C_1206_3216Metric", 111.0, 52.55, 0, mfg="Murata", mpn="GRM31CR61A476KE15L", desc="CAP CER 47UF 10V X5R 1206 USB SURGE", ref_offset=(4.9, 0))
+        self.bind("C34", {"1": "VBUS_DAMP", "2": "GND"})
         self.place_fp("C5", "22uF", "Capacitor_SMD", "C_0805_2012Metric", 127.0, 56.5, 90, mfg="Murata", mpn="GRM21BR61C226ME44L", desc="CAP CER 22UF 16V X5R 0805 +5V_CART", ref_offset=(2.0, 0))
         self.bind("C5", {"1": "+5V_CART", "2": "GND"})
         self.place_fp("C6", "100nF", "Capacitor_SMD", "C_0603_1608Metric", 132.8, 56.5, 90, mfg="Samsung", mpn="CL10B104KB8NNNC", desc="CAP CER 100NF 50V X7R 0603", ref_offset=(2.0, 0))
@@ -593,7 +645,7 @@ class NESCartDockBuilder:
             "Y": "Y1", "RX": "R7", "CXI": "C13", "CXO": "C14",
             "RDM": "R3", "RDP": "R4",
         })
-        self.core.place(ref_text={"L": (3.0, -10.4), "Y": (1.7, 11.65)})
+        self.core.place(ref_text={"L": (3.0, -10.4), "Y": (-1.4, 14.5)})
         # Debug port for the RP2350B: matches the 3-pin 0.1 inch cable of a Raspberry Pi Debug Probe (user-soldered, optional)
         self.place_fp(
             "J_SWD", "SWD_1x03", "Connector_PinHeader_2.54mm", "PinHeader_1x03_P2.54mm_Vertical",
@@ -603,46 +655,46 @@ class NESCartDockBuilder:
             ref_offset=(0.0, -2.5),
         )
         self.bind("J_SWD", {"1": "SWCLK", "2": "GND", "3": "SWDIO"})
-        self.place_fp("R8", "10k", "Resistor_SMD", "R_0603_1608Metric", 114.4, 81.8, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 RP_RUN PU", ref_offset=(0, -1.4))
+        self.place_fp("R8", "10k", "Resistor_SMD", "R_0603_1608Metric", 114.4, 79.3, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 RP_RUN PU", ref_offset=(0, -1.4))
         self.bind("R8", {"1": "RP_RUN", "2": "+3V3"})
-        self.place_fp("R9", "10k", "Resistor_SMD", "R_0603_1608Metric", 120.5, 81.8, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 CART_OE_N PU", ref_offset=(0, -1.4))
+        self.place_fp("R9", "10k", "Resistor_SMD", "R_0603_1608Metric", 120.5, 79.3, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 CART_OE_N PU", ref_offset=(0, -1.4))
         self.bind("R9", {"1": "CART_OE_N", "2": "+3V3"})
 
-        # 7. Horizontal Level-Shifter & Latch Bank (Y = 89.2, rot=-90 deg: 3.3V TOP, 5V CART BOTTOM!)
-        self.place_fp("U7", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 52.0, 89.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (CHR_D)", ref_offset=(0, -4.6))
+        # 7. Horizontal Level-Shifter & Latch Bank (Y = 86.2, rot=-90 deg: 3.3V TOP, 5V CART BOTTOM!)
+        self.place_fp("U7", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 52.0, 86.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (CHR_D)", ref_offset=(0, -4.6))
         self.bind("U7", {
             "1": "+3V3", "2": "CHR_DIR",
             "3": "MCU_CHR_D0", "4": "MCU_CHR_D1", "5": "MCU_CHR_D2", "6": "MCU_CHR_D3",
             "7": "MCU_CHR_D4", "8": "MCU_CHR_D5", "9": "MCU_CHR_D6", "10": "MCU_CHR_D7",
             "11": "GND", "12": "GND", "13": "GND",
-            "14": "NES_CHR_D7", "15": "NES_CHR_D6", "16": "NES_CHR_D5", "17": "NES_CHR_D4",
-            "18": "NES_CHR_D3", "19": "NES_CHR_D2", "20": "NES_CHR_D1", "21": "NES_CHR_D0",
+            "14": "NES_CHR_D7_R", "15": "NES_CHR_D6_R", "16": "NES_CHR_D5_R", "17": "NES_CHR_D4_R",
+            "18": "NES_CHR_D3_R", "19": "NES_CHR_D2_R", "20": "NES_CHR_D1_R", "21": "NES_CHR_D0_R",
             "22": "CART_OE_N", "23": "+5V_CART", "24": "+5V_CART",
         })
 
-        self.place_fp("U8", "SN74AHCT574PW", "Package_SO", "TSSOP-20_4.4x6.5mm_P0.65mm", 65.5, 89.2, -90.0, mfg="Texas Instruments", mpn="SN74AHCT574PWR", desc="Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20 (CHR_A_LO)", ref_offset=(0, -4.6))
+        self.place_fp("U8", "SN74AHCT574PW", "Package_SO", "TSSOP-20_4.4x6.5mm_P0.65mm", 65.5, 86.2, -90.0, mfg="Texas Instruments", mpn="SN74AHCT574PWR", desc="Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20 (CHR_A_LO)", ref_offset=(0, -4.6))
         self.bind("U8", {
             "1": "LATCH_OE_N",
             "2": "LBUS0", "3": "LBUS1", "4": "LBUS2", "5": "LBUS3",
             "6": "LBUS4", "7": "LBUS5", "8": "LBUS6", "9": "LBUS7",
             "10": "GND", "11": "LCLK_CHR_L",
-            "12": "NES_CHR_A7", "13": "NES_CHR_A6", "14": "NES_CHR_A5", "15": "NES_CHR_A4",
-            "16": "NES_CHR_A3", "17": "NES_CHR_A2", "18": "NES_CHR_A1", "19": "NES_CHR_A0",
+            "12": "NES_CHR_A7_R", "13": "NES_CHR_A6_R", "14": "NES_CHR_A5_R", "15": "NES_CHR_A4_R",
+            "16": "NES_CHR_A3_R", "17": "NES_CHR_A2_R", "18": "NES_CHR_A1_R", "19": "NES_CHR_A0_R",
             "20": "+5V_CART",
         })
 
-        self.place_fp("U9", "SN74AHCT574PW", "Package_SO", "TSSOP-20_4.4x6.5mm_P0.65mm", 78.5, 89.2, -90.0, mfg="Texas Instruments", mpn="SN74AHCT574PWR", desc="Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20 (CHR_A_HI)", ref_offset=(0, -4.6))
+        self.place_fp("U9", "SN74AHCT574PW", "Package_SO", "TSSOP-20_4.4x6.5mm_P0.65mm", 78.5, 86.2, -90.0, mfg="Texas Instruments", mpn="SN74AHCT574PWR", desc="Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20 (CHR_A_HI)", ref_offset=(0, -4.6))
         self.bind("U9", {
             "1": "LATCH_OE_N",
             "2": "LBUS0", "3": "LBUS1", "4": "LBUS2", "5": "LBUS3",
             "6": "LBUS4", "7": "LBUS5", "8": "LBUS6", "9": "LBUS7",
             "10": "GND", "11": "LCLK_CHR_H",
-            "12": "NES_CIC_RST", "13": "NES_CHR_NA13", "14": "NES_CHR_A13", "15": "NES_CHR_A12",
-            "16": "NES_CHR_A11", "17": "NES_CHR_A10", "18": "NES_CHR_A9", "19": "NES_CHR_A8",
+            "12": "NES_CIC_RST_R", "13": "NES_CHR_NA13_R", "14": "NES_CHR_A13_R", "15": "NES_CHR_A12_R",
+            "16": "NES_CHR_A11_R", "17": "NES_CHR_A10_R", "18": "NES_CHR_A9_R", "19": "NES_CHR_A8_R",
             "20": "+5V_CART",
         })
 
-        self.place_fp("U13", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 92.5, 89.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (SENSE IN)", ref_offset=(0, -4.6))
+        self.place_fp("U13", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 92.5, 86.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (SENSE IN)", ref_offset=(0, -4.6))
         self.bind("U13", {
             "1": "+3V3", "2": "GND",
             "3": "MCU_IRQ_N", "4": "MCU_CIRAM_A10", "5": "MCU_CIRAM_CE_N", "6": "MCU_CIC_MB",
@@ -653,75 +705,86 @@ class NESCartDockBuilder:
             "22": "CART_OE_N", "23": "+5V_CART", "24": "+5V_CART",
         })
 
-        self.place_fp("U6", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 107.0, 89.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (CTRL OUT)", ref_offset=(0, -4.6))
+        self.place_fp("U6", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 109.2, 86.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (CTRL OUT)", ref_offset=(0, -4.6))
         self.bind("U6", {
             "1": "+3V3", "2": "+3V3",
             "3": "MCU_CHR_RD_N", "4": "MCU_CHR_WR_N", "5": "MCU_CIC_CLK", "6": "LATCH_OE_N_3V",
             "7": "MCU_PRG_CE_N", "8": "MCU_PRG_RW", "9": "MCU_M2", "10": "MCU_NES_CLK",
             "11": "GND", "12": "GND", "13": "GND",
-            "14": "NES_CLK", "15": "NES_M2", "16": "NES_PRG_RW", "17": "NES_PRG_CE_N",
-            "18": "LATCH_OE_N", "19": "NES_CIC_CLK", "20": "NES_CHR_WR_N", "21": "NES_CHR_RD_N",
+            "14": "NES_CLK_R", "15": "NES_M2_R", "16": "NES_PRG_RW_R", "17": "NES_PRG_CE_N_R",
+            "18": "LATCH_OE_N_R", "19": "NES_CIC_CLK_R", "20": "NES_CHR_WR_N_R", "21": "NES_CHR_RD_N_R",
             "22": "CART_OE_N", "23": "+5V_CART", "24": "+5V_CART",
         })
 
-        self.place_fp("U10", "SN74AHCT574PW", "Package_SO", "TSSOP-20_4.4x6.5mm_P0.65mm", 121.0, 89.2, -90.0, mfg="Texas Instruments", mpn="SN74AHCT574PWR", desc="Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20 (PRG_A_LO)", ref_offset=(0, -4.6))
+        self.place_fp("U10", "SN74AHCT574PW", "Package_SO", "TSSOP-20_4.4x6.5mm_P0.65mm", 121.0, 86.2, -90.0, mfg="Texas Instruments", mpn="SN74AHCT574PWR", desc="Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20 (PRG_A_LO)", ref_offset=(0, -4.6))
         self.bind("U10", {
             "1": "LATCH_OE_N",
             "2": "LBUS0", "3": "LBUS1", "4": "LBUS2", "5": "LBUS3",
             "6": "LBUS4", "7": "LBUS5", "8": "LBUS6", "9": "LBUS7",
             "10": "GND", "11": "LCLK_PRG_L",
-            "12": "NES_PRG_A7", "13": "NES_PRG_A6", "14": "NES_PRG_A5", "15": "NES_PRG_A4",
-            "16": "NES_PRG_A3", "17": "NES_PRG_A2", "18": "NES_PRG_A1", "19": "NES_PRG_A0",
+            "12": "NES_PRG_A7_R", "13": "NES_PRG_A6_R", "14": "NES_PRG_A5_R", "15": "NES_PRG_A4_R",
+            "16": "NES_PRG_A3_R", "17": "NES_PRG_A2_R", "18": "NES_PRG_A1_R", "19": "NES_PRG_A0_R",
             "20": "+5V_CART",
         })
 
-        self.place_fp("U11", "SN74AHCT574PW", "Package_SO", "TSSOP-20_4.4x6.5mm_P0.65mm", 134.0, 89.2, -90.0, mfg="Texas Instruments", mpn="SN74AHCT574PWR", desc="Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20 (PRG_A_HI)", ref_offset=(0, -4.6))
+        self.place_fp("U11", "SN74AHCT574PW", "Package_SO", "TSSOP-20_4.4x6.5mm_P0.65mm", 134.0, 86.2, -90.0, mfg="Texas Instruments", mpn="SN74AHCT574PWR", desc="Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20 (PRG_A_HI)", ref_offset=(0, -4.6))
         self.bind("U11", {
             "1": "LATCH_OE_N",
             "2": "LBUS0", "3": "LBUS1", "4": "LBUS2", "5": "LBUS3",
             "6": "LBUS4", "7": "LBUS5", "8": "LBUS6", "9": "LBUS7",
             "10": "GND", "11": "LCLK_PRG_H",
-            "12": "NES_CIC_PAK", "13": "NES_PRG_A14", "14": "NES_PRG_A13", "15": "NES_PRG_A12",
-            "16": "NES_PRG_A11", "17": "NES_PRG_A10", "18": "NES_PRG_A9", "19": "NES_PRG_A8",
+            "12": "NES_CIC_PAK_R", "13": "NES_PRG_A14_R", "14": "NES_PRG_A13_R", "15": "NES_PRG_A12_R",
+            "16": "NES_PRG_A11_R", "17": "NES_PRG_A10_R", "18": "NES_PRG_A9_R", "19": "NES_PRG_A8_R",
             "20": "+5V_CART",
         })
 
-        self.place_fp("U12", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 148.5, 89.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (PRG_D)", ref_offset=(0, -4.6))
+        self.place_fp("U12", "SN74LXC8T245PW", "Package_SO", "TSSOP-24_4.4x7.8mm_P0.65mm", 148.5, 86.2, -90.0, mfg="Texas Instruments", mpn="SN74LXC8T245PWR", desc="8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24 (PRG_D)", ref_offset=(0, -4.6))
         self.bind("U12", {
             "1": "+3V3", "2": "PRG_DIR",
             "3": "MCU_PRG_D0", "4": "MCU_PRG_D1", "5": "MCU_PRG_D2", "6": "MCU_PRG_D3",
             "7": "MCU_PRG_D4", "8": "MCU_PRG_D5", "9": "MCU_PRG_D6", "10": "MCU_PRG_D7",
             "11": "GND", "12": "GND", "13": "GND",
-            "14": "NES_PRG_D7", "15": "NES_PRG_D6", "16": "NES_PRG_D5", "17": "NES_PRG_D4",
-            "18": "NES_PRG_D3", "19": "NES_PRG_D2", "20": "NES_PRG_D1", "21": "NES_PRG_D0",
+            "14": "NES_PRG_D7_R", "15": "NES_PRG_D6_R", "16": "NES_PRG_D5_R", "17": "NES_PRG_D4_R",
+            "18": "NES_PRG_D3_R", "19": "NES_PRG_D2_R", "20": "NES_PRG_D1_R", "21": "NES_PRG_D0_R",
             "22": "CART_OE_N", "23": "+5V_CART", "24": "+5V_CART",
         })
 
-        # Decoupling Caps for the 8 TSSOP ICs
-        dec_caps = [
-            ("C15", 58.8, 89.2, "+5V_CART"),
-            ("C16", 72.0, 89.2, "+5V_CART"),
-            ("C17", 85.2, 89.2, "+3V3"),
-            ("C18", 99.8, 89.2, "+5V_CART"),
-            ("C19", 114.2, 89.2, "+3V3"),
-            ("C21", 127.5, 89.2, "+5V_CART"),
-            ("C22", 141.0, 89.2, "+5V_CART"),
-            ("C23", 155.8, 89.2, "+3V3"),
-        ]
-        for cref, cx, cy, net in dec_caps:
-            self.place_fp(cref, "100nF", "Capacitor_SMD", "C_0603_1608Metric", cx, cy, 90, mfg="Samsung", mpn="CL10B104KB8NNNC", desc=f"CAP CER 100NF 50V X7R 0603 ({net})", hide_ref=True)
-            self.bind(cref, {"1": net, "2": "GND"})
+        # 47 ohm in every line that drives the cartridge (U13 only listens)
+        for ref, chip, x, nets in [
+            ("RN4", "U7", 49.50, ("NES_CHR_D7", "NES_CHR_D6", "NES_CHR_D5", "NES_CHR_D4")),
+            ("RN5", "U7", 53.20, ("NES_CHR_D3", "NES_CHR_D2", "NES_CHR_D1", "NES_CHR_D0")),
+            ("RN6", "U8", 63.65, ("NES_CHR_A7", "NES_CHR_A6", "NES_CHR_A5", "NES_CHR_A4")),
+            ("RN7", "U8", 67.35, ("NES_CHR_A3", "NES_CHR_A2", "NES_CHR_A1", "NES_CHR_A0")),
+            ("RN8", "U9", 76.65, ("NES_CIC_RST", "NES_CHR_NA13", "NES_CHR_A13", "NES_CHR_A12")),
+            ("RN9", "U9", 80.35, ("NES_CHR_A11", "NES_CHR_A10", "NES_CHR_A9", "NES_CHR_A8")),
+            ("RN10", "U6", 106.70, ("NES_CLK", "NES_M2", "NES_PRG_RW", "NES_PRG_CE_N")),
+            ("RN11", "U6", 110.40, ("LATCH_OE_N", "NES_CIC_CLK", "NES_CHR_WR_N", "NES_CHR_RD_N")),
+            ("RN12", "U10", 119.15, ("NES_PRG_A7", "NES_PRG_A6", "NES_PRG_A5", "NES_PRG_A4")),
+            ("RN13", "U10", 122.85, ("NES_PRG_A3", "NES_PRG_A2", "NES_PRG_A1", "NES_PRG_A0")),
+            ("RN14", "U11", 132.15, ("NES_CIC_PAK", "NES_PRG_A14", "NES_PRG_A13", "NES_PRG_A12")),
+            ("RN15", "U11", 135.85, ("NES_PRG_A11", "NES_PRG_A10", "NES_PRG_A9", "NES_PRG_A8")),
+            ("RN16", "U12", 146.00, ("NES_PRG_D7", "NES_PRG_D6", "NES_PRG_D5", "NES_PRG_D4")),
+            ("RN17", "U12", 149.70, ("NES_PRG_D3", "NES_PRG_D2", "NES_PRG_D1", "NES_PRG_D0")),
+        ]:
+            self.series_array(ref, chip, x, 92.6, nets)
+
+        # 100 nF at each supply pin: pin 1 (3.3 V) and pins 23/24 (5 V) of the shifters, pin 20 (5 V) of the latches
+        for x, c33, c5 in [(57.2, "C15", "C16"), (97.6, "C19", "C21"), (114.4, "C22", "C23"), (153.7, "C37", "C38")]:
+            self.chip_cap(c33, x, 83.55, -90, "+3V3")
+            self.chip_cap(c5, x, 88.85, 90, "+5V_CART")
+        for x, c5 in [(69.95, "C17"), (82.95, "C18"), (125.45, "C35"), (138.45, "C36")]:
+            self.chip_cap(c5, x, 88.85, 90, "+5V_CART")
 
         # Local +5V_CART 22uF bulk capacitor right next to J_NES Pin 36 (+5V_CART)
         self.place_fp("C20", "22uF", "Capacitor_SMD", "C_0805_2012Metric", 48.0, 99.5, 90, mfg="Murata", mpn="GRM21BR61C226ME44L", desc="CAP CER 22UF 16V X5R 0805 SLOT +5V_CART", ref_offset=(0.0, -2.5))
         self.bind("C20", {"1": "+5V_CART", "2": "GND"})
 
         # 5V-side safety pull-ups / pull-downs
-        self.place_fp("R12", "10k", "Resistor_SMD", "R_0603_1608Metric", 127.0, 81.8, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 LATCH_OE_N +5V PU", ref_offset=(0, -1.4))
+        self.place_fp("R12", "10k", "Resistor_SMD", "R_0603_1608Metric", 127.0, 79.3, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 LATCH_OE_N +5V PU", ref_offset=(0, -1.4))
         self.bind("R12", {"1": "LATCH_OE_N", "2": "+5V_CART"})
-        self.place_fp("R13", "4.7k", "Resistor_SMD", "R_0603_1608Metric", 134.0, 81.8, 0, mfg="Yageo", mpn="RC0603FR-074K7L", desc="RES 4.7K 1% 0603 NES /IRQ PU", ref_offset=(0, -1.4))
+        self.place_fp("R13", "4.7k", "Resistor_SMD", "R_0603_1608Metric", 134.0, 79.3, 0, mfg="Yageo", mpn="RC0603FR-074K7L", desc="RES 4.7K 1% 0603 NES /IRQ PU", ref_offset=(0, -1.4))
         self.bind("R13", {"1": "NES_IRQ_N", "2": "+5V_CART"})
-        self.place_fp("R14", "47k", "Resistor_SMD", "R_0603_1608Metric", 141.0, 81.8, 0, mfg="Yageo", mpn="RC0603FR-0747KL", desc="RES 47K 1% 0603 CIC_MB PD", ref_offset=(0, -1.4))
+        self.place_fp("R14", "47k", "Resistor_SMD", "R_0603_1608Metric", 141.0, 79.3, 0, mfg="Yageo", mpn="RC0603FR-0747KL", desc="RES 47K 1% 0603 CIC_MB PD", ref_offset=(0, -1.4))
         self.bind("R14", {"1": "NES_CIC_MB", "2": "GND"})
         # Some unlicensed cartridges send -5 V pulses on this pin to stun the lockout chip. R22 limits what reaches U13.
         self.place_fp("R22", "1k", "Resistor_SMD", "R_0603_1608Metric", 89.7, 94.0, 0, mfg="Yageo", mpn="RC0603FR-071KL", desc="RES 1K 1% 0603 CIC SERIES", ref_offset=(-2.6, 0))
@@ -786,6 +849,48 @@ class NESCartDockBuilder:
         """Lock the RP2350B regulator, supply-pin, crystal and USB copper. Everything else is autorouted."""
         self.core.route()
 
+        # Slot drivers: 47 ohm resistors and supply capacitors
+        self.route_slot_drivers()
+        for chip, c33, c5 in [("U7", "C15", "C16"), ("U13", "C19", "C21"), ("U6", "C22", "C23"), ("U12", "C37", "C38")]:
+            up = chip == "U13"  # the crystal's ground via sits to the right of this one
+            self.route_supply_cap(c33, chip, ["1"], (0.0, -1.05) if up else (1.1, 0.0), (0.0, 1.05) if up else (1.1, 0.0))
+            self.route_supply_cap(c5, chip, ["23", "24"], (0.0, 1.15), (1.1, 0.0))
+        for chip, c5 in [("U8", "C17"), ("U9", "C18"), ("U10", "C35"), ("U11", "C36")]:
+            self.route_supply_cap(c5, chip, ["20"], (0.0, 1.15), (1.1, 0.0))
+
+        # USB 5 V: connector -> U3 -> surge filter R23/C34 -> C4, wide and without a via
+        vx, vy = self.pad_xy("J_USB", "A4")
+        ux, uy = self.pad_xy("U3", "5")
+        rx, ry = self.pad_xy("R23", "1")
+        self.add_chain([(vx, vy), (vx, uy), (ux, uy)], pcbnew.F_Cu, "+5V_VBUS", width=0.50, locked=True)
+        self.add_chain([(vx, uy), (rx - 1.5, uy), (rx, uy - 1.5), (rx, ry)], pcbnew.F_Cu, "+5V_VBUS", width=1.00, locked=True)
+        x, y = self.pad_xy("C4", "1")
+        self.add_track(rx, y, x, y, pcbnew.F_Cu, "+5V_VBUS", width=0.90, locked=True)
+        (x1, y1), (x2, y2) = self.pad_xy("R23", "2"), self.pad_xy("C34", "1")
+        self.add_track(x1, y1, x2, y2, pcbnew.F_Cu, "VBUS_DAMP", width=1.10, locked=True)
+        x, y = self.pad_xy("C34", "2")
+        for dy in (-0.75, 0.0, 0.75):
+            self.add_chain([(x, y + dy * 0.6), (x + 1.3, y + dy)], pcbnew.F_Cu, "GND", width=0.60, locked=True)
+            self.add_via(x + 1.3, y + dy, "GND", size=0.60, drill=0.30, locked=True)
+
+        # USB 5 V to U1, C1, the power switch U2 and the blue LED
+        for layer, width, pts in [
+            (pcbnew.B_Cu, 0.6, [(99.6, 57.85), (99.6, 58.15), (100.35, 58.9), (103.1, 58.9), (105.2, 61.0)]),
+            (pcbnew.F_Cu, 0.6, [(99.6, 57.85), (99.6, 56.775)]),
+            (pcbnew.B_Cu, 0.6, [(99.6, 57.85), (96.77, 60.68), (84.18, 60.68), (83.47, 59.97)]),
+            (pcbnew.F_Cu, 0.6, [(83.47, 59.97), (83.86, 59.97), (84.225, 60.2)]),
+            (pcbnew.F_Cu, 0.6, [(83.8625, 59.97), (83.8625, 56.95)]),
+            (pcbnew.F_Cu, 0.5, [(83.8625, 55.05), (84.43, 55.05), (85.03, 55.65), (85.03, 56.36), (84.44, 56.95), (83.8625, 56.95)]),
+            (pcbnew.F_Cu, 0.6, [(115.4, 57.275), (115.62, 57.5), (116.22, 57.5)]),
+            (pcbnew.B_Cu, 0.6, [(116.22, 57.5), (118.85, 54.87), (122.71, 54.87)]),
+            (pcbnew.F_Cu, 0.6, [(122.71, 54.87), (122.1375, 55.55)]),
+            (pcbnew.B_Cu, 0.5, [(83.47, 59.97), (83.47, 60.33), (73.99, 69.81), (64.83, 69.81), (47.14, 87.5), (47.14, 93.07), (52.53, 98.46), (52.53, 103.15), (55.96, 106.58), (62.59, 106.58), (65.54, 109.53)]),
+            (pcbnew.F_Cu, 0.5, [(65.54, 109.53), (64.825, 109.6)]),
+        ]:
+            self.add_chain(pts, layer, "+5V_VBUS", width=width, locked=True)
+        for x, y in [(99.6, 57.85), (105.2, 61.0), (83.47, 59.97), (116.22, 57.5), (122.71, 54.87), (65.54, 109.53)]:
+            self.add_via(x, y, "+5V_VBUS", size=0.60, drill=0.30, locked=True)
+
         # Firm 5 V feed from the slot's supply pin into the bottom copper, so signal tracks cannot cut it off
         x, y = self.pad_xy("J_NES", "36")
         self.add_track(x, y, x - 4.0, y, pcbnew.B_Cu, "+5V_CART", width=1.0, locked=True)
@@ -820,7 +925,7 @@ class NESCartDockBuilder:
         # Front branding & cartridge insertion guidance
         add_text("FRONT LABEL THIS SIDE", 102.0, 108.3, size=0.95, thick=0.15, bold=True)
         add_text("JES NES CARTRIDGE READER DOCK", 104.0, 111.8, size=1.25, thick=0.20, bold=True)
-        add_text("72-PIN 2.50MM · USB-C · https://tinycomputers.io/ · REV 0.3", 104.0, 114.8, size=0.82, thick=0.15)
+        add_text("72-PIN 2.50MM · USB-C · https://tinycomputers.io/ · REV 0.4", 104.0, 114.8, size=0.82, thick=0.15)
 
         # Pin-end legends & UI labels
         add_text("PIN 36 (+5V)", 57.5, 107.0, size=0.82, thick=0.15)
@@ -1046,7 +1151,7 @@ def main():
         pcbnew.SaveBoard(pcb_path, builder.board)
         ok = pcbnew.ExportSpecctraDSN(builder.board, args.dsn)
         sanitize_and_harden_dsn(args.dsn)
-        print(f"Prepared unrouted NES Dock Rev 0.3 PCB & sanitized DSN ({ok}): {args.dsn}")
+        print(f"Prepared unrouted NES Dock Rev 0.4 PCB & sanitized DSN ({ok}): {args.dsn}")
     elif args.stage == "finalize":
         board = pcbnew.LoadBoard(pcb_path)
         board.GetDesignSettings().SetAuxOrigin(pt(BX0, BY1))
@@ -1077,7 +1182,7 @@ def main():
             z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
         pcbnew.SaveBoard(pcb_path, board)
-        print(f"Saved finalized 4-layer routed NES Dock Rev 0.3 PCB: {pcb_path}")
+        print(f"Saved finalized 4-layer routed NES Dock Rev 0.4 PCB: {pcb_path}")
 
 
 if __name__ == "__main__":
