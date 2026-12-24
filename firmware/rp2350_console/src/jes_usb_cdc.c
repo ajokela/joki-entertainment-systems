@@ -1,5 +1,5 @@
 /*
- * JES Phase 0 Rev 0.5 — Native USB-C Device CDC Serial Console (RHPort 0 / J_USB)
+ * JES Phase 0 Rev 0.7 — Native USB-C Device CDC Serial Console (RHPort 0 / J_USB)
  *
  * Implements TinyUSB Device descriptors and a Pico SDK stdio_driver_t so printf()
  * logs ([JES SELFTEST], [J_ACC], etc.) stream over J_USB simultaneously while

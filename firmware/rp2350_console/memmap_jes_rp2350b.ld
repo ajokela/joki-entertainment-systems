@@ -1,5 +1,5 @@
 /*
- * JES-01 Rev 0.6 RP2350B Linker Script (8 KB Hardware-MSPLIM-Guarded Stacks per Core)
+ * JES-01 Rev 0.7 RP2350B Linker Script (8 KB Hardware-MSPLIM-Guarded Stacks per Core)
  *
  * RP2350B has 520 KB SRAM:
  *   - 0x20000000..0x2007E000 (504 KB): Striped SRAM0..7 (.data, .time_critical, .bss, heap)

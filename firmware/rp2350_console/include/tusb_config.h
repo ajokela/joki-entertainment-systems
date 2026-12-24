@@ -6,7 +6,7 @@ extern "C" {
 #endif
 
 /*
- * JES Phase 0 Rev 0.5 Console — Dual-Role TinyUSB Configuration
+ * JES Phase 0 Rev 0.7 Console — Dual-Role TinyUSB Configuration
  *   RHPort 0 (Native RP2350B USB PHY on J_USB): USB Device CDC (pico_stdio_usb debug serial)
  *   RHPort 1 (Pico-PIO-USB on J_ACC GPIO20/21): USB Host (CDC for NES/SMS Cart Docks + HID gamepads)
  */

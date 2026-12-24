@@ -72,7 +72,7 @@ size_t jes_dock_proto_handle_frame(jes_dock_proto_t *p,
             jes_dock_ident_t id;
             memset(&id, 0, sizeof(id));
             id.dock_type = (uint8_t)dtype;
-            id.hw_rev    = 0x02u;
+            id.hw_rev    = (dtype == JES_DOCK_TYPE_NES_72PIN) ? 0x03u : 0x04u; /* NES Rev 0.3, SMS Rev 0.4 */
             id.proto_ver = JES_DOCK_PROTO_VER;
             if (hal->is_powered())     id.flags |= JES_DOCK_FLAG_POWERED;
             if (hal->is_fault())       id.flags |= JES_DOCK_FLAG_FAULT;
@@ -87,9 +87,11 @@ size_t jes_dock_proto_handle_frame(jes_dock_proto_t *p,
             if (plen < 1u) return finish_frame_idle(hal, build_error(resp, resp_cap, seq, JES_DOCK_ERR_BAD_ARG));
             bool en = pl[0] != 0u;
             bool ok = hal->power_set(en);
-            bool fault = hal->is_fault();
+            /* power_set() fails only on an overload, and by the time it returns the supply is off and
+             * the fault flag has cleared again */
+            bool fault = !ok || hal->is_fault();
             hal->set_leds(ok && en, fault);
-            if (!ok && fault) {
+            if (!ok) {
                 return build_error(resp, resp_cap, seq, JES_DOCK_ERR_OVERCURRENT);
             }
             uint8_t out_pl[2] = { (uint8_t)(hal->is_powered() ? 1u : 0u), (uint8_t)(fault ? 1u : 0u) };

@@ -84,7 +84,7 @@ typedef enum {
 
 typedef struct __attribute__((packed)) {
     uint8_t  dock_type;     /* jes_dock_type_t */
-    uint8_t  hw_rev;        /* 0x01 = Rev 0.1 */
+    uint8_t  hw_rev;        /* 0x03 = Rev 0.3 */
     uint16_t proto_ver;     /* 0x0100 */
     uint8_t  flags;         /* JES_DOCK_FLAG_* */
     uint8_t  reserved[3];

@@ -10,7 +10,7 @@ extern "C" {
 #endif
 
 /*
- * JES Phase 0 Rev 0.5 — AP Memory APS6404L-3SQR-SN (8 MB QSPI PSRAM) Driver
+ * JES Phase 0 Rev 0.7 — AP Memory APS6404L-3SQR-SN (8 MB QSPI PSRAM) Driver
  * Connected to RP2350B QMI CS1n (GPIO8) -> XIP M1 window:
  *   0x11000000..0x117FFFFF (cached XIP)
  *   0x15000000..0x157FFFFF (uncached XIP)

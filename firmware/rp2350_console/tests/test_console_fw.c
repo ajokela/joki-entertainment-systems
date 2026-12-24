@@ -1,8 +1,9 @@
 /*
- * End-to-End Console Firmware Verification Suite (Rev 0.4)
+ * End-to-End Console Firmware Verification Suite (Rev 0.7)
  *   1. MCP23S17 POR-safe initialization & strict break-before-make 65C02 <-> Z80 arbitration
  *   2. AP2171WG-7 J_ACC overcurrent detection & instant VBUS shutoff
  *   3. Full J_ACC USB-C Host Client <-> SMS/NES Cart Dock <-> jes_chipset.c ROM + SRAM integration
+ *   4. Separate NMI lines: Z84C00 on U10 GPB6 (one pulse per request), W65C02S on GPIO23
  */
 
 #include "jes_board_rev04.h"
@@ -24,11 +25,17 @@
 #include <string.h>
 
 /* ============================================================================
- * 1. Mock MCP23S17 + Silicon-Accurate Z84C00 ~BUSACK Contention Monitor (Rev 0.6)
+ * 1. Mock MCP23S17 + Silicon-Accurate Z84C00 ~BUSACK Contention Monitor (Rev 0.7)
  * ============================================================================ */
+#define MOCK_GPB6 0x40u /* U10 pin 7 -> Z80_NMI_N -> U1B pin 17. Written out here to check the bit in the board header */
+
 typedef struct {
     uint8_t  regs[32];
     uint32_t olata_writes;
+    uint32_t olatb_writes;
+    uint8_t  olatb_prev;        /* OLATB before the last write to it */
+    uint32_t z80_nmi_falls;     /* Falling edges on Z80_NMI_N: the Z84C00 takes one NMI for each */
+    bool     z80_nmi_low;       /* Z80_NMI_N right now */
     uint32_t deadtime_us;
     uint32_t z80_clks;
     uint32_t z80_clks_since_busrq;
@@ -42,6 +49,8 @@ typedef struct {
 
 static void mock_mcp_reset_hw(mock_mcp_t *m) {
     memset(m, 0, sizeof(*m));
+    m->regs[MCP23S17_REG_IODIRA] = 0xFFu; /* Real power-on state: every pin is an input, every latch bit is 0 */
+    m->regs[MCP23S17_REG_IODIRB] = 0xFFu;
     m->busack_delay_clks = 6u; /* Authentic Zilog Z84C00 worst-case M-cycle latency */
 }
 
@@ -65,6 +74,10 @@ static void mock_mcp_spi(const uint8_t *tx, uint8_t *rx, size_t len, void *ctx) 
     assert(len == 3u);
     if (tx[0] == MCP23S17_OP_WRITE) {
         uint8_t reg = tx[1], val = tx[2];
+        if (reg == MCP23S17_REG_OLATB) {
+            m->olatb_writes++;
+            m->olatb_prev = m->regs[MCP23S17_REG_OLATB];
+        }
         m->regs[reg & 31u] = val;
         if (reg == MCP23S17_REG_OLATB || reg == MCP23S17_REG_IODIRB) {
             /* Open-drain invariant on GPB3 (ESP_RST_N): NEVER drive GPB3 push-pull HIGH! */
@@ -79,6 +92,10 @@ static void mock_mcp_spi(const uint8_t *tx, uint8_t *rx, size_t len, void *ctx) 
                 m->z80_clks_since_busrq = 0u;
                 assert((m->regs[MCP23S17_REG_OLATA] & MCP_BIT_BE_6502) == 0u);
             }
+            /* Z80_NMI_N (GPB6) is low only as an output with latch 0. As an input it is pulled up by R72. */
+            bool nmi_low = ((iodirb | olatb) & MOCK_GPB6) == 0u;
+            if (nmi_low && !m->z80_nmi_low) m->z80_nmi_falls++;
+            m->z80_nmi_low = nmi_low;
         }
         if (reg == MCP23S17_REG_OLATA) {
             m->olata_writes++;
@@ -109,6 +126,7 @@ static void mock_mcp_spi(const uint8_t *tx, uint8_t *rx, size_t len, void *ctx) 
             if ((m->regs[MCP23S17_REG_IODIRB] & MCP_BITB_ESP_RST_N) != 0u) gpb |= MCP_BITB_ESP_RST_N;
             if (!m->cc1_rd_attached)   gpb |= MCP_BITB_ACC_CC1_SENSE;
             if (!m->cc2_rd_attached)   gpb |= MCP_BITB_ACC_CC2_SENSE;
+            if (!m->z80_nmi_low)       gpb |= MOCK_GPB6;
             rx[2] = gpb;
         } else {
             rx[2] = m->regs[reg & 31u];
@@ -121,6 +139,37 @@ static void mock_delay(uint32_t us, void *ctx) {
     m->deadtime_us += us;
 }
 
+/* Port B between two Z80 NMIs: GPB6 is an output at 1, GPB3 is an input with latch 0 (open drain), GPB7 is unused */
+static void check_z80_nmi_idle(const mock_mcp_t *hw) {
+    assert((hw->regs[MCP23S17_REG_IODIRB] & 0xC8u) == 0x88u);
+    assert((hw->regs[MCP23S17_REG_OLATB] & 0xC8u) == 0x40u);
+    assert(!hw->z80_nmi_low);
+}
+
+/* A pending Z80 NMI gives exactly one low-then-high pulse on GPB6 and changes nothing else */
+static void check_one_z80_nmi(mock_mcp_t *hw, jes_mcp23s17_t *mcp, jes_system_t *sys) {
+    const uint8_t  olata  = hw->regs[MCP23S17_REG_OLATA];
+    const uint8_t  olatb  = hw->regs[MCP23S17_REG_OLATB];
+    const uint8_t  iodirb = hw->regs[MCP23S17_REG_IODIRB];
+    const uint32_t falls  = hw->z80_nmi_falls;
+    const uint32_t writes = hw->olatb_writes;
+
+    check_z80_nmi_idle(hw);
+    assert(sys->z80_nmi_pending);
+    jes_hw_z80_send_pending_nmi(mcp, sys);
+    assert(!sys->z80_nmi_pending);
+    assert(hw->z80_nmi_falls == falls + 1u);
+    assert(hw->olatb_writes == writes + 2u);
+    assert(hw->olatb_prev == (uint8_t)(olatb & ~MOCK_GPB6)); /* First write: only GPB6 goes low */
+    assert(hw->regs[MCP23S17_REG_OLATB] == olatb);           /* Second write: high again */
+    assert(hw->regs[MCP23S17_REG_OLATA] == olata && hw->regs[MCP23S17_REG_IODIRB] == iodirb);
+    check_z80_nmi_idle(hw);
+
+    /* The request is used up. Nothing more goes out until the next one. */
+    for (int i = 0; i < 10; i++) jes_hw_z80_send_pending_nmi(mcp, sys);
+    assert(hw->z80_nmi_falls == falls + 1u && hw->olatb_writes == writes + 2u);
+}
+
 static void test_mcp23s17_arbiter(void) {
     mock_mcp_t hw;
     mock_mcp_reset_hw(&hw);
@@ -131,7 +180,7 @@ static void test_mcp23s17_arbiter(void) {
     assert(hw.regs[MCP23S17_REG_IODIRA] == MCP_BIT_ACC_FAULT_N);
     assert(hw.regs[MCP23S17_REG_IODIRB] == MCP_IODIRB_DEFAULT);
     assert(hw.regs[MCP23S17_REG_OLATA] == 0x00u);
-    assert(hw.regs[MCP23S17_REG_OLATB] == 0x00u);
+    assert(hw.regs[MCP23S17_REG_OLATB] == MCP_BITB_Z80_NMI_N); /* Z80 in reset, its ~NMI high */
 
     /* Alternate 65C02 <-> Z80 100 times (simulating Dual-CPU Co-Op scanlines) */
     jes_mcp_pulse_reset(&mcp, 5000u);
@@ -175,7 +224,7 @@ static void test_mcp23s17_arbiter(void) {
     assert((hw.regs[MCP23S17_REG_OLATA] & MCP_BIT_ACC_VBUS_EN) == 0u);
     assert((hw.regs[MCP23S17_REG_OLATA] & MCP_BIT_LED_ACC) == 0u);
 
-    printf("  [PASS] MCP23S17 Rev 0.6 arbiter: %u OLATA writes, ~BUSACK verified (%u clks), 0 overlaps, fault cutoff OK.\n",
+    printf("  [PASS] MCP23S17 Rev 0.7 arbiter: %u OLATA writes, ~BUSACK verified (%u clks), 0 overlaps, fault cutoff OK.\n",
            hw.olata_writes, mcp.z80_busack_clocks);
 }
 
@@ -438,6 +487,8 @@ static void test_ic_bringup_selftest(void) {
     assert(rep.cpu_65c02_ok && rep.w65c02_observed_val == 0x5Au);
     assert(rep.cpu_z80_3v3_ok && rep.z80_observed_mem_val == 0xC3u);
     assert(rep.z80_io_ok && rep.z80_observed_io_val == 0xC3u);
+    check_z80_nmi_idle(&hw);
+    assert(hw.z80_nmi_falls == 0u); /* An NMI during the self-test would send the Z80 to $0066 */
 
     /* Also verify exact same machine-code bytes execute cleanly on real cpu_65c02.c & cpu_z80.c! */
     static uint8_t prg[JES_MAX_PRG_SIZE], chr[JES_MAX_CHR_SIZE], bios_img[32768];
@@ -1096,8 +1147,10 @@ static void test_rev06_physical_cpu_signals_and_jacc_cold_socket(void) {
         low_cycles++;
     }
     assert(low_cycles == 3);
-    /* Cycle 7: /NMIB cleanly releases back HIGH */
+    /* Cycle 7: /NMIB cleanly releases back HIGH. The bus loop makes this call only while the count is not 0! */
+    assert(nmi_hold != 0u);
     assert(!jes_hw_65c02_step_nmi(&sys, &nmi_hold));
+    assert(nmi_hold == 0u);
 
     /* B. Physical Z84C00 ~M1 INTACK vs IN, SMS VDP IRQs, /NMI pulse & CPU_WHOAMI (J01-CRIT-FW4) */
     mock_mcp_t hw;
@@ -1127,14 +1180,10 @@ static void test_rev06_physical_cpu_signals_and_jacc_cold_socket(void) {
     assert((jes_hw_z80_handle_iorq_read(&mcp, &sys, 0x00BFu) & 0x80u) != 0u);
     assert((sys.sms_vdp_status & 0x80u) == 0u);
 
-    /* Z80 /NMI (Pause button): MUST pulse LOW for 3 cycles and release HIGH (never latch forever!) */
-    sys.z80_nmi_pending = true;
-    uint8_t z80_nmi_hold = 0u;
-    assert(jes_hw_z80_step_nmi(&sys, &z80_nmi_hold));
-    assert(!sys.z80_nmi_pending);
-    assert(jes_hw_z80_step_nmi(&sys, &z80_nmi_hold));
-    assert(jes_hw_z80_step_nmi(&sys, &z80_nmi_hold));
-    assert(!jes_hw_z80_step_nmi(&sys, &z80_nmi_hold));
+    /* Z80 ~NMI (Pause button): MUST pulse LOW once on U10 GPB6 and release HIGH (never latch forever!) */
+    sys.pad_buttons[0] = JES_BTN_START;
+    jes_begin_frame(&sys);
+    check_one_z80_nmi(&hw, &mcp, &sys);
 
     /* CPU_WHOAMI (Port $37) while z80_bus_active == true MUST return 0x80 (Z80), not 0x00 (65C02)! */
     sys.cpu_mode = JES_CPU_MODE_DUAL_COOP;
@@ -1331,6 +1380,8 @@ static void vz80_on_clk_fall(vz80_pin_harness_t *h) {
 }
 
 static bool vz80_step_one_tstate(vz80_pin_harness_t *h, bool check_low_idle) {
+    jes_hw_z80_send_pending_nmi(h->mcp, h->sys); /* Same first step as hw_step_z80_bus_tstate() */
+
     h->total_tstates++;
     h->hw->z80_clks++;
     vz80_on_clk_rise(h);
@@ -1501,11 +1552,159 @@ static void test_z80_mcycle_boundary_and_coop_interleave(void) {
     assert((hw.regs[MCP23S17_REG_OLATA] & (MCP_BIT_BE_6502 | MCP_BIT_CPU_RESB)) ==
            (MCP_BIT_BE_6502 | MCP_BIT_CPU_RESB));
 
+    /* D. Z80 ~NMI in the middle of a MEM_READ and again during its ~BUSREQ drain: one pulse per request, the read
+     *    still gets its data, and the bus owner and both resets stay as they are */
+    assert(hw.z80_nmi_falls == 0u); /* None of the slices, drains and bus switches above gave an NMI */
+    h.mc_idx = 1u; /* VZ80_MC_MEM_READ($0100) */
+    h.sub_t  = 0u;
+    h.prog[1].latched_val = 0x00u;
+    jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_Z80);
+    (void)vz80_step_one_tstate(&h, false); /* T1 */
+    sys.z80_nmi_pending = true;
+    (void)vz80_step_one_tstate(&h, false); /* T2 */
+    assert(hw.z80_nmi_falls == 1u && !sys.z80_nmi_pending);
+    check_z80_nmi_idle(&hw);
+    assert(h.sub_t == 2u && !h.pin_mreq_qual_n && h.rp_data_oe);
+
+    sys.z80_nmi_pending = true;
+    jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_65C02); /* T3 is clocked by the drain */
+    assert(hw.z80_nmi_falls == 2u && !sys.z80_nmi_pending);
+    check_z80_nmi_idle(&hw);
+    assert(h.prog[1].latched_val == 0x3Cu);
+    assert(hw.z80_in_busack_hiz && mcp.z80_busack_confirmed);
+    assert((hw.regs[MCP23S17_REG_OLATB] & MCP_BITB_Z80_RESB) != 0u);
+    assert((hw.regs[MCP23S17_REG_OLATA] & (MCP_BIT_BE_6502 | MCP_BIT_Z80_BUSRQ_N | MCP_BIT_CPU_RESB)) ==
+           (MCP_BIT_BE_6502 | MCP_BIT_CPU_RESB));
+
     printf("  [PASS] FW-NEW-1 & FW-NEW-4: Z80 M-cycle boundary hold, ~BUSREQ active drain & Core 0 MCP interleave OK!\n");
 }
 
+/* ============================================================================
+ * 12. Rev 0.7: Separate NMI Lines
+ *     - Z80_NMI_N (U10 GPB6 -> U1B pin 17, 10k pull-up R72) never goes low by accident: not at power-on, not when
+ *       only the RP2350B restarts, not in any reset or bus-owner function
+ *     - Each request (SMS Pause button, co-op port $4136) gives exactly one pulse
+ *     - CPU_NMIB (GPIO23) now goes to the W65C02S alone and is released again after every NMI by the W65C02S code
+ * ============================================================================ */
+
+/* One PHI2 cycle of the NMI part of run_physical_65c02_cycles(), with the same condition. Returns the CPU_NMIB level. */
+static bool sim_65c02_nmi_cycle(jes_system_t *sys, uint8_t *nmi_hold, bool level) {
+    if ((sys->nmi_delay | *nmi_hold | (uint8_t)sys->nmi_pending) != 0u) {
+        return !jes_hw_65c02_step_nmi(sys, nmi_hold);
+    }
+    return level;
+}
+
+static void test_separate_nmi_lines(void) {
+    static uint8_t prg[JES_MAX_PRG_SIZE], chr[JES_MAX_CHR_SIZE];
+    static const jes_bus_owner_t owners[3] = { JES_BUS_OWNER_NONE, JES_BUS_OWNER_65C02, JES_BUS_OWNER_Z80 };
+    jes_system_t sys;
+    jes_init(&sys, prg, chr);
+
+    /* A. Power-on: the latch is 1 before the pin becomes an output, so the line never falls */
+    mock_mcp_t hw;
+    mock_mcp_reset_hw(&hw);
+    jes_mcp23s17_t mcp;
+    jes_mcp_init(&mcp, mock_mcp_spi, mock_delay, &hw);
+    jes_mcp_set_z80_clock_cb(&mcp, mock_pulse_z80_clk);
+    assert(hw.regs[MCP23S17_REG_IODIRB] == 0xBEu); /* GPB0 and GPB6 are the only outputs */
+    assert(hw.regs[MCP23S17_REG_OLATB] == 0x40u);  /* Z80 in reset, ESP32 reset latch 0, Z80 ~NMI high */
+    assert(hw.z80_nmi_falls == 0u);
+    check_z80_nmi_idle(&hw);
+
+    /* An NMI while the Z80 is in reset must not release the reset */
+    sys.z80_nmi_pending = true;
+    check_one_z80_nmi(&hw, &mcp, &sys);
+    assert((hw.regs[MCP23S17_REG_OLATB] & MCP_BITB_Z80_RESB) == 0u);
+
+    /* B. No reset or bus-owner function touches the line, with any bus owner */
+    const uint32_t falls = hw.z80_nmi_falls;
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            jes_mcp_set_bus_owner(&mcp, owners[i]); check_z80_nmi_idle(&hw);
+            jes_mcp_set_bus_owner(&mcp, owners[j]); check_z80_nmi_idle(&hw);
+        }
+        jes_mcp_set_bus_owner(&mcp, owners[i]);     check_z80_nmi_idle(&hw);
+        jes_mcp_pulse_reset(&mcp, 100u);            check_z80_nmi_idle(&hw);
+        jes_mcp_pulse_w65c02_reset(&mcp, 100u);     check_z80_nmi_idle(&hw);
+        jes_mcp_pulse_z80_reset(&mcp, 100u);        check_z80_nmi_idle(&hw);
+        jes_mcp_pulse_esp_reset(&mcp, 100u);        check_z80_nmi_idle(&hw);
+        jes_mcp_set_acc_vbus(&mcp, true);           check_z80_nmi_idle(&hw);
+        jes_mcp_set_acc_vbus(&mcp, false);          check_z80_nmi_idle(&hw);
+        (void)jes_mcp_service_acc_port(&mcp);       check_z80_nmi_idle(&hw);
+        assert(mcp.owner == owners[i]);
+
+        /* One pulse per request, and the bus keeps its owner */
+        sys.z80_nmi_pending = true;
+        check_one_z80_nmi(&hw, &mcp, &sys);
+        assert(mcp.owner == owners[i]);
+    }
+    assert(jes_mcp_park_z80_busack(&mcp));          check_z80_nmi_idle(&hw);
+    assert(hw.z80_nmi_falls == falls + 3u); /* The three requests and nothing else */
+
+    /* Only the RP2350B restarts, U10 keeps its registers: still no edge */
+    jes_mcp_init(&mcp, mock_mcp_spi, mock_delay, &hw);
+    jes_mcp_set_z80_clock_cb(&mcp, mock_pulse_z80_clk);
+    check_z80_nmi_idle(&hw);
+    jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_Z80); /* Straight out of reset */
+    check_z80_nmi_idle(&hw);
+    assert((hw.regs[MCP23S17_REG_OLATB] & MCP_BITB_Z80_RESB) != 0u);
+    assert(hw.z80_nmi_falls == falls + 3u);
+
+    /* C. SMS Pause button: one NMI per press, none while it is held or let go */
+    sys.cpu_mode = JES_CPU_MODE_SMS;
+    for (int press = 0; press < 3; press++) {
+        sys.pad_buttons[0] = JES_BTN_START;
+        jes_begin_frame(&sys);
+        check_one_z80_nmi(&hw, &mcp, &sys);
+        for (int frame = 0; frame < 5; frame++) {
+            jes_begin_frame(&sys);
+            assert(!sys.z80_nmi_pending);
+        }
+        sys.pad_buttons[0] = 0u;
+        jes_begin_frame(&sys);
+        assert(!sys.z80_nmi_pending);
+    }
+
+    /* D. Co-op port $4136: bit 1 is the Z80 NMI, bits 0 (INT) and 2 (reset) are not */
+    sys.cpu_mode = JES_CPU_MODE_DUAL_COOP;
+    sys.native_unlocked = true;
+    jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_65C02);
+    jes_bus_write(&sys, 0x4136u, 0x05u);
+    assert(!sys.z80_nmi_pending);
+    for (int i = 0; i < 3; i++) {
+        jes_bus_write(&sys, 0x4136u, 0x02u);
+        check_one_z80_nmi(&hw, &mcp, &sys);
+    }
+
+    /* E. CPU_NMIB: 3 cycles low per NMI, then high again although the bus loop stops calling the helper */
+    jes_init(&sys, prg, chr);
+    uint8_t nmi_hold = 0u;
+    bool level = true;
+    int nmib_falls = 0, nmib_low = 0;
+    sys.ppu_ctrl = 0x80u;
+    jes_end_scanline(&sys, 241u); /* VBlank NMI, through nmi_delay */
+    assert(sys.nmi_delay == 4u);
+    for (int n = 1; n <= 3; n++) {
+        for (int c = 0; c < 20; c++) {
+            bool next = sim_65c02_nmi_cycle(&sys, &nmi_hold, level);
+            if (level && !next) nmib_falls++;
+            if (!next) nmib_low++;
+            level = next;
+        }
+        assert(level && nmib_falls == n && nmib_low == 3 * n);
+        /* NMI switched off and on again while the VBlank flag is set: one more NMI at once, without nmi_delay */
+        jes_bus_write(&sys, 0x2000u, 0x00u);
+        jes_bus_write(&sys, 0x2000u, 0x80u);
+        assert(sys.nmi_pending && sys.nmi_delay == 0u);
+    }
+
+    printf("  [PASS] Rev 0.7 NMI lines: Z80 ~NMI on U10 GPB6 (%u pulses, one per request), W65C02S ~NMI on GPIO23 released OK!\n",
+           hw.z80_nmi_falls);
+}
+
 int main(void) {
-    printf("=== JES-01 Rev 0.6 Console Firmware Verification Suite ===\n");
+    printf("=== JES-01 Rev 0.7 Console Firmware Verification Suite ===\n");
     test_mcp23s17_arbiter();
     test_jacc_end_to_end_cart_launch();
     test_ic_bringup_selftest();
@@ -1517,6 +1716,7 @@ int main(void) {
     test_ti85_z80_hardware_mode();
     test_rev06_physical_cpu_signals_and_jacc_cold_socket();
     test_z80_mcycle_boundary_and_coop_interleave();
+    test_separate_nmi_lines();
     printf("=== ALL CONSOLE FIRMWARE TESTS PASSED! ===\n");
     return 0;
 }

@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""One parts-list line per part number, so the assembly house can quote and buy without adding lines up."""
+
+import re
+from collections import defaultdict
+
+
+# Same pins, pads and ratings, checked against the makers' data sheets on 2026-12-23. The buyer may take these without asking.
+ALTERNATES = {
+    "SC1510-A4": "SC1510(13)-A4 (the same chip)",
+    "AP63200WU-7": "AP63201WU-7. NEVER AP63203 or AP63205: in this circuit they put 5 V on the 3.3 V rail",
+    "GRM21BR61C226ME44L": "Samsung CL21A226MOQNNNE",
+    "SN74LVC1G125DBVR": "Nexperia 74LVC1G125GV,125",
+    "SN74AHCT574PWR": "Toshiba 74VHCT574AFT or Nexperia 74AHCT574PW,118. Only AHCT or VHCT types, never AHC or VHC",
+}
+
+
+def alternates(mpn: str) -> str:
+    return f" - Approved alternate: {ALTERNATES[mpn]}" if mpn in ALTERNATES else ""
+
+
+def _natural(ref: str):
+    return [int(s) if s.isdigit() else s for s in re.split(r"(\d+)", ref)]
+
+
+def _shared_words(descriptions) -> str:
+    """The words every description starts with: 'RES 10K 1% 0603 ESP EN PU' and '... SD CS' give 'RES 10K 1% 0603'."""
+    out = []
+    for words in zip(*(d.split() for d in descriptions)):
+        if len(set(words)) != 1:
+            break
+        out.append(words[0])
+    return " ".join(out).rstrip(" (,")
+
+
+def one_line_per_part(bom_meta: dict) -> list:
+    """Rows of (dnp, references, maker, part number, description, footprint). Fitted parts first, mounting holes left out."""
+    groups = defaultdict(list)
+    for ref, m in bom_meta.items():
+        if not ref.startswith("H"):
+            groups[(m["dnp"], m["mfg"], m["mpn"], m["footprint"])].append(ref)
+    rows = []
+    for (dnp, mfg, mpn, footprint), refs in groups.items():
+        refs.sort(key=_natural)
+        rows.append((dnp, refs, mfg, mpn, _shared_words([bom_meta[r]["desc"] for r in refs]), footprint))
+    return sorted(rows, key=lambda r: (r[0], _natural(r[1][0])))

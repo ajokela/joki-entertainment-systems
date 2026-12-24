@@ -1,7 +1,7 @@
 /*
- * JES-01 Rev 0.6 — RP2350B HSTX 640x480p60 CEA-861 HDMI Video + 48 kHz Audio Engine
+ * JES-01 Rev 0.7 — RP2350B HSTX 640x480p60 CEA-861 HDMI Video + 48 kHz Audio Engine
  *
- * Pin Mapping (Zero-via straight-line differential pairs on Rev 0.6 PCB):
+ * Pin Mapping (Zero-via straight-line differential pairs on Rev 0.7 PCB):
  *   GPIO12 = HSTX_CKN   GPIO13 = HSTX_CKP
  *   GPIO14 = HSTX_D0N   GPIO15 = HSTX_D0P
  *   GPIO16 = HSTX_D1N   GPIO17 = HSTX_D1P
@@ -306,7 +306,7 @@ void jes_hstx_hdmi_init(void) {
         (2u << HSTX_CTRL_CSR_SHIFT_LSB) |
         HSTX_CTRL_CSR_EN_BITS;
 
-    /* Exact Rev 0.6 HSTX pin polarity map:
+    /* Exact Rev 0.7 HSTX pin polarity map:
      *   GPIO12=CKN, GPIO13=CKP, GPIO14=D0N, GPIO15=D0P, GPIO16=D1N, GPIO17=D1P, GPIO18=D2N, GPIO19=D2P */
     hstx_ctrl_hw->bit[0] = HSTX_CTRL_BIT0_CLK_BITS | HSTX_CTRL_BIT0_INV_BITS; /* GPIO12 CKN */
     hstx_ctrl_hw->bit[1] = HSTX_CTRL_BIT0_CLK_BITS;                            /* GPIO13 CKP */

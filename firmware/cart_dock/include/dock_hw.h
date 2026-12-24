@@ -11,13 +11,13 @@ extern "C" {
 #endif
 
 /* ============================================================================
- * EXACT VERIFIED RP2350B GPIO PIN DEFINITIONS (Matches KiCad Rev 0.1 PCBs!)
+ * EXACT VERIFIED RP2350B GPIO PIN DEFINITIONS (Matches KiCad NES Rev 0.3 / SMS Rev 0.4 PCBs!)
  * ============================================================================ */
 
 /* --- NES 72-Pin Dock (hardware/cart_dock_nes/build_nes_dock_pcb.py) --- */
-#define NES_PIN_CHR_D_BASE      0u  /* GPIO0..7   (U7  SN74LVC8T245PW bidir) */
+#define NES_PIN_CHR_D_BASE      0u  /* GPIO0..7   (U7  SN74LXC8T245PW bidir) */
 #define NES_PIN_LBUS_BASE       8u  /* GPIO8..15  (U8..U11 SN74AHCT574PW D0..7) */
-#define NES_PIN_CTRL_BASE       16u /* GPIO16..23 (U6  SN74LVC8T245PW A->B) */
+#define NES_PIN_CTRL_BASE       16u /* GPIO16..23 (U6  SN74LXC8T245PW A->B) */
 #define NES_PIN_CHR_RD_N        16u
 #define NES_PIN_CHR_WR_N        17u
 #define NES_PIN_CIC_CLK         18u
@@ -38,11 +38,11 @@ extern "C" {
 #define NES_PIN_IRQ_N           33u /* U13 B->A */
 #define NES_PIN_CIRAM_A10       34u /* U13 B->A (nametable mirroring sense) */
 #define NES_PIN_CIRAM_CE_N      35u /* U13 B->A (4-screen sense) */
-#define NES_PIN_CIC_MB          36u /* U13 B->A */
+#define NES_PIN_CIC_MB          36u /* U13 B->A, through R22 (1k) */
 #define NES_PIN_BTN_ACTION_N    37u /* SW2 READ/EJECT */
-#define NES_PIN_LED_ACT         38u /* D2 Cyan CART */
+#define NES_PIN_LED_ACT         38u /* D2 Blue CART */
 #define NES_PIN_LED_ERR         39u /* D3 Red FAULT */
-#define NES_PIN_PRG_D_BASE      40u /* GPIO40..47 (U12 SN74LVC8T245PW bidir) */
+#define NES_PIN_PRG_D_BASE      40u /* GPIO40..47 (U12 SN74LXC8T245PW bidir) */
 
 /* --- SMS 50-Pin Dock (hardware/cart_dock_sms/build_sms_dock_pcb.py) --- */
 #define SMS_PIN_CONT            0u  /* U6 B->A (Cartridge detect / control) */
@@ -60,7 +60,7 @@ extern "C" {
 #define SMS_PIN_CART_PWR_EN     26u /* U2 AP2171WG-7 EN */
 #define SMS_PIN_CART_FAULT_N    27u /* U2 AP2171WG-7 ~FLG */
 #define SMS_PIN_BTN_ACTION_N    28u /* SW2 READ/EJECT */
-#define SMS_PIN_LED_ACT         29u /* D2 Cyan CART */
+#define SMS_PIN_LED_ACT         29u /* D2 Blue CART */
 #define SMS_PIN_LED_ERR         30u /* D3 Red FAULT */
 #define SMS_PIN_A_HI_BASE       32u /* GPIO32..39 (U10 A8..15) */
 #define SMS_PIN_CTL_BASE        40u /* GPIO40..47 (U11 WR/RD/MREQ/CE/M07/M8B/MCF/RST) */
@@ -80,11 +80,11 @@ extern "C" {
 typedef struct {
     jes_dock_type_t (*get_dock_type)(void);
     void    (*init)(void);
-    bool    (*power_set)(bool enable);
+    bool    (*power_set)(bool enable); /* false = cartridge overloads the supply, which is off again */
     bool    (*is_powered)(void);
     bool    (*is_fault)(void);
     bool    (*button_pressed)(void);
-    void    (*set_leds)(bool act_cyan, bool err_red);
+    void    (*set_leds)(bool act_blue, bool err_red);
     void    (*delay_us)(uint32_t us);
     void    (*on_bus_idle)(void); /* Optional: resume free-running M2 keepalive clock between USB frames */
 

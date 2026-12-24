@@ -11,7 +11,7 @@ extern "C" {
 
 /*
  * JES Phase 0 Inter-Processor SPI Protocol (RP2350B Master <-> ESP32-WROOM-32E Slave)
- * Bus: SPI1 (RP2350B GPIO26/27/28/29 <-> ESP32 SPI3_HOST VSPI IOMUX IO18/23/19/5), Mode 3 (CPOL=1, CPHA=1), 10 MHz.
+ * Bus: SPI1 (RP2350B GPIO26/27/28/29 <-> ESP32 SPI3_HOST VSPI IOMUX IO18/23/19/5), Mode 3 (CPOL=1, CPHA=1), 7.5 MHz.
  *
  * Transaction format (fixed-header SPI frame with CRC-16/CCITT-FALSE):
  *   Request  (RP2350B -> ESP32): [magic0=0x4A, magic1=0x53, cmd, seq, arg0..3 (u32), len (u16), payload..., crc16]

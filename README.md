@@ -6,10 +6,10 @@ An original open-hardware 8-bit video game console pairing **two real through-ho
 
 ## Project Status
 
-* **Rev 0.6 console motherboard + Rev 0.2 NES dock (`JES-DN72`) + Rev 0.3 SMS dock (`JES-DS50`) are Red-Team verified and PCBWay-ready.** No JES hardware has been fabricated or powered yet. Everything below describes the design, the passing automated checks, and the desktop simulator, not tested silicon.
-* All three boards pass KiCad 10 DRC with `0` errors / `0` warnings / `0` unconnected pads, unbroken `In1.Cu (GND)` & `In2.Cu (+3V3)` planes, `0` non-EP via-in-SMD-pad, `0.000 mm` Gerber/Drill/CPL origin parity, and `make test` runs **93/93** automated pinout, BOM-to-footprint, copper/plane, and firmware-GPIO-to-netlist checks (`hardware/verify_all_ics.py`).
+* **Rev 0.7 console motherboard, Rev 0.3 NES dock (`JES-DN72`) and Rev 0.4 SMS dock (`JES-DS50`): revised on 2026-12-23 after a check against the makers' documents.** No JES hardware has been made or powered on yet. Everything below describes the design, the automated checks, and the desktop simulator, not tested silicon.
+* KiCad 10 DRC and `hardware/verify_all_ics.py` (part of `make test`) check pinouts, BOM-to-footprint matches, copper and planes, Gerber/Drill/CPL origins, and firmware GPIOs against the netlists. They mostly compare the design files with each other, so a pass does not prove that a board works.
 * **Known risk:** the `Z84C00` Z80 runs on the shared 3.3 V bus, below Zilog's rated 4.5 to 5.5 V supply range. CMOS parts often run at reduced clock speeds at 3.3 V, but this is outside the datasheet. The firmware's bring-up self-test (`firmware/rp2350_console/src/jes_selftest.c`) checks for it at power-on.
-* The design and code were produced with AI coding tools under the author's direction and review. Treat it as a well-tested prototype, not a proven product.
+* The design and code were produced with AI coding tools under the author's direction and review. Treat it as a prototype that has not been built yet, not a proven product.
 
 ## Key Capabilities
 
@@ -22,7 +22,7 @@ An original open-hardware 8-bit video game console pairing **two real through-ho
 * **Bluetooth Controllers, microSD Boot Menu & USB-C Host Accessories Bus (`J_ACC`):**
   * `ESP32-WROOM-32E` (Bluepad32 BT Classic + BLE for up to 4 players) + microSD cartridge browser running on the `W65C02S` Boot BIOS.
   * Dedicated **USB 2.0 Host Accessories Type-C Port (`J_ACC`)** via `RP2350B` `PIO-USB` (`GPIO20/21`), `AP2171WG-7` 5 V 1 A current-limited host power switch, `USBLC6-2SC6` ESD protection, and `MCP23S17-E/SS` POR-safe SPI control expander (live overcurrent sensing + `65C02`/`Z80`/`USB-H` activity LEDs)—ready for wired USB-C gamepads, arcade sticks, USB keyboards (Z80 CP/M / BASIC), original NES/SMS controller adapters, and a **Smart NES (72-pin) / SMS (50-pin) Cartridge Reader Dock**.
-* **PCBWay Turnkey PCBA + Hand-Soldered Twin CPUs:** Single-sided top-only SMD pick-and-place (`RP2350B`, `ESP32`, `16 MB` Flash, `8 MB` PSRAM, `MCP23S17`, `AP2171`, `SN74LVC1G08`/`1G32` Z80 refresh filter, 2× USB-C, HDMI, microSD); user hand-solders only the two DIP-40 sockets (`U1A` & `U1B`).
+* **PCBWay Turnkey PCBA + Hand-Soldered Twin CPUs:** Single-sided top-only SMD pick-and-place (`RP2350B`, `ESP32`, `16 MB` Flash, `8 MB` PSRAM, `MCP23S17`, `AP2171`, `SN74LVC1G08`/`1G32` Z80 refresh filter, `SN74LVC1G125` ESP32 data buffer, 2× USB-C, HDMI, microSD); user hand-solders only the two DIP-40 sockets (`U1A` & `U1B`) and the 1×4 pin header for programming the ESP32 (`J_ESP`).
 
 | Populated Console (Top) | PCBWay PCBA As-Delivered (`DNP` Sockets) |
 | :---: | :---: |
@@ -32,10 +32,10 @@ An original open-hardware 8-bit video game console pairing **two real through-ho
 
 ## Modular USB-C Cartridge Reader Docks (NES & SMS)
 
-Two companion single-sided SMD desktop docks plug directly into the JES `J_ACC` USB-C Host port (or any Mac/PC as a standalone ROM & `.sav` battery-save dumper/writer). Each board uses an `RP2350B`, an `AP2171WG-7` current-limited 5 V smart cartridge power switch, and `Ioff`-isolated `SN74LVC8T245PW` 3.3 V ↔ 5 V level shifters to protect vintage CR2032 battery saves during hot-swap insertion:
+Two companion single-sided SMD desktop docks plug directly into the JES `J_ACC` USB-C Host port (or any Mac/PC as a standalone ROM & `.sav` battery-save dumper/writer). Each board uses an `RP2350B`, an `AP2171WG-7` current-limited 5 V smart cartridge power switch, and `Ioff`-isolated `SN74LXC8T245PW` 3.3 V ↔ 5 V level shifters to protect vintage CR2032 battery saves during hot-swap insertion:
 
-* **NES 72-Pin USB-C Dock (`hardware/cart_dock_nes/`, `124 × 68 mm`):** Authentic **`2.50 mm` pitch** vertical top-loading 72-pin slot, independent `PRG` + `CHR` buses (4× `SN74LVC8T245PW` + 4× `SN74AHCT574PW`), full `M2`/`CLK`/`/IRQ`/`CIRAM_A10` mirroring auto-detection for NROM, MMC1, MMC3, MMC5, VRC, and homebrew carts.
-* **SMS 50-Pin USB-C Dock (`hardware/cart_dock_sms/`, `110 × 66 mm`):** Standard **`2.54 mm` pitch** vertical top-loading 50-pin US/EU Sega Master System slot (**Sullins `EBC25DCWN`**, `.200"` row spacing, `.610"` height, `3.18 mm` PC dip-solder tail) with zero-latch 1-to-1 bus routing through 6× `SN74LVC8T245PW`.
+* **NES 72-Pin USB-C Dock (`hardware/cart_dock_nes/`, `124 × 68 mm`):** Authentic **`2.50 mm` pitch** vertical top-loading 72-pin slot, independent `PRG` + `CHR` buses (4× `SN74LXC8T245PW` + 4× `SN74AHCT574PW`), full `M2`/`CLK`/`/IRQ`/`CIRAM_A10` mirroring auto-detection for NROM, MMC1, MMC3, MMC5, VRC, and homebrew carts.
+* **SMS 50-Pin USB-C Dock (`hardware/cart_dock_sms/`, `110 × 66 mm`):** Standard **`2.54 mm` pitch** vertical top-loading 50-pin US/EU Sega Master System slot (**Sullins `EBC25DCWN`**, `.200"` row spacing, `.610"` height, `3.18 mm` PC dip-solder tail) with zero-latch 1-to-1 bus routing through 6× `SN74LXC8T245PW`.
 
 | NES 72-Pin USB-C Dock (`124 × 68 mm`) | SMS 50-Pin USB-C Dock (`110 × 66 mm`) |
 | :---: | :---: |
@@ -90,17 +90,17 @@ Press **`Q`** (`ON`) on a fresh TI-85 ROM to wake the calculator (`Mem cleared /
 * [docs/phase0-spec.md](docs/phase0-spec.md) — Complete hardware pinout, shared-bus arbitration, memory/port maps, and 9-bit JPU/JAPU register specification.
 * [docs/cart-docks-spec.md](docs/cart-docks-spec.md) — Hardware specification for the modular NES (72-pin) and SMS (50-pin) USB-C Cartridge Reader Docks.
 * [docs/flashing-and-bringup.md](docs/flashing-and-bringup.md) — Day-1 hardware bring-up checklist, RP2350B `.uf2` & ESP32 Bluepad32 `.bin` flashing instructions, and 8BitDo pairing steps.
-* [hardware/build_jes_phase0_pcb.py](hardware/build_jes_phase0_pcb.py) — Programmatic KiCad 10 4-layer PCB generator & Specctra `.dsn`/`.ses` Freerouting pipeline (`136 × 86 mm`, 100% routed, 0 DRC shorts/clearances).
+* [hardware/build_jes_phase0_pcb.py](hardware/build_jes_phase0_pcb.py) — Programmatic KiCad 10 4-layer PCB generator & Specctra `.dsn`/`.ses` Freerouting pipeline (`136 × 86 mm`).
 * [hardware/cart_dock_nes/](hardware/cart_dock_nes/) & [hardware/cart_dock_sms/](hardware/cart_dock_sms/) — Modular USB-C Cartridge Reader Dock KiCad 10 boards, PCBWay Turnkey PCBA bundles, and 3D renders.
-* [hardware/fab/pcbway/](hardware/fab/pcbway/) — Ready-to-upload JES Phase 0 PCBWay Turnkey PCBA bundle (`gerbers.zip`, `bom.csv`, `centroid_pos.csv`).
+* [hardware/fab/pcbway/](hardware/fab/pcbway/) — JES Phase 0 PCBWay Turnkey PCBA bundle (`gerbers.zip`, `bom.csv`, `centroid_pos.csv`, `assembly_top.pdf`).
 * [firmware/chipset/](firmware/chipset/) — Portable C11 chipset (`jes_chipset.c`, `cpu_65c02.c`, `cpu_z80.c`, `jes_bios_rom.h`) shared between the desktop simulator and `RP2350B` firmware.
 * [firmware/cart_dock/](firmware/cart_dock/) — Unified Pico SDK (`RP2350B`) + PIO firmware for both NES 72-pin and SMS 50-pin USB-C Cartridge Reader Docks (`JECD` CRC-16 protocol, NROM/MMC1/UxROM/CNROM/MMC3/AxROM/Sega/Codemasters auto-probe, battery-save `.sav` sync) + [tools/jes_cart_tool.py](tools/jes_cart_tool.py) Mac/Linux/Windows CLI dumper.
-* [firmware/rp2350_console/](firmware/rp2350_console/) & [firmware/esp32_coproc/](firmware/esp32_coproc/) — Rev 0.6 dual-core `RP2350B` console firmware (dual-PLL exact clocks, `APS6404L` QMI PSRAM, `MCP23S17` Port A/B independent-reset/`~BUSACK`/`~M1` dual-CPU arbiter + cold-socket `J_ACC` CC sensing, 2-channel chained SRAM `HSTX` `640×480p60` HDMI + 48 kHz L-PCM audio Data Islands, shared OSD, `Pico-PIO-USB` `J_ACC` Host) and `ESP32-WROOM-32E` Bluepad32 (up to 4 gamepads + BT keyboard) + microSD `SPI3_HOST` Mode 3 `IOMUX` IPC co-processor firmware.
+* [firmware/rp2350_console/](firmware/rp2350_console/) & [firmware/esp32_coproc/](firmware/esp32_coproc/) — Rev 0.7 dual-core `RP2350B` console firmware (dual-PLL exact clocks, `APS6404L` QMI PSRAM, `MCP23S17` Port A/B independent-reset/`~BUSACK`/`~M1`/Z80 `~NMI` dual-CPU arbiter + cold-socket `J_ACC` CC sensing, 2-channel chained SRAM `HSTX` `640×480p60` HDMI + 48 kHz L-PCM audio Data Islands, shared OSD, `Pico-PIO-USB` `J_ACC` Host) and `ESP32-WROOM-32E` Bluepad32 (up to 4 gamepads + BT keyboard) + microSD `SPI3_HOST` Mode 3 `IOMUX` IPC co-processor firmware.
 * [enclosures/](enclosures/) — Parametric OpenSCAD `.scad` sources, ready-to-slice `.stl` shells (`bottom` + `top`), and 3D renders for the JES Console (twin DIP-40 showcase window) and both NES & SMS Cartridge Docks (integrated vertical cartridge alignment shrouds).
 * [roms/](roms/) — `65C02` Boot Menu BIOS, native `.jes` games, and symbolic Z80 assembler producing `.jez`, Dual-CPU `.jes`, and `.sms` cartridges.
 * [sim/jes_sim_sdl.c](sim/jes_sim_sdl.c) — SDL2 desktop console simulator (60 Hz video, 48 kHz adaptive-queue stereo audio, USB/BT gamepads).
 
-Run `make test` to execute all virtual-cartridge (`16/16`), `MCP23S17`/dual-CPU/HDMI-audio/IPC/OSD console (`12/12`), and **93/93** hardware IC/BOM/copper/plane/origin/GPIO parity checks, and `make fw-all` to cross-compile all four target firmware images.
+Run `make test` to execute all virtual-cartridge (`16/16`), `MCP23S17`/dual-CPU/HDMI-audio/IPC/OSD console (`13/13`), and hardware IC/BOM/copper/plane/origin/GPIO parity checks, and `make fw-all` to cross-compile all four target firmware images.
 
 ---
 

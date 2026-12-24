@@ -38,18 +38,20 @@ typedef struct {
 } vnes_t;
 
 static vnes_t g_vnes;
+static bool   g_led_act, g_led_err;
 
 static jes_dock_type_t vnes_type(void) { return JES_DOCK_TYPE_NES_72PIN; }
 static void vnes_init(void) {}
+/* As on the board: a refused power on leaves the supply off, and with the supply off U2 (AP2171)
+ * lets go of its fault flag. */
 static bool vnes_power(bool en) {
-    if (en && g_vnes.fault) { g_vnes.powered = false; return false; }
-    g_vnes.powered = en;
-    return true;
+    g_vnes.powered = en && !g_vnes.fault;
+    return g_vnes.powered == en;
 }
 static bool vnes_is_powered(void) { return g_vnes.powered; }
-static bool vnes_is_fault(void) { return g_vnes.fault; }
+static bool vnes_is_fault(void) { return g_vnes.powered && g_vnes.fault; }
 static bool vnes_btn(void) { return false; }
-static void vnes_leds(bool a, bool e) { (void)a; (void)e; }
+static void vnes_leds(bool a, bool e) { g_led_act = a; g_led_err = e; }
 static void vnes_delay(uint32_t us) { (void)us; }
 static void vnes_m2(uint32_t n) { (void)n; }
 static void vnes_idle(void) { if (g_vnes.powered) g_vnes.idle_m2_resumes++; }
@@ -221,14 +223,13 @@ static vsms_t g_vsms;
 static jes_dock_type_t vsms_type(void) { return JES_DOCK_TYPE_SMS_50PIN; }
 static void vsms_init(void) {}
 static bool vsms_power(bool en) {
-    if (en && g_vsms.fault) { g_vsms.powered = false; return false; }
-    g_vsms.powered = en;
-    return true;
+    g_vsms.powered = en && !g_vsms.fault;
+    return g_vsms.powered == en;
 }
 static bool vsms_is_powered(void) { return g_vsms.powered; }
-static bool vsms_is_fault(void) { return g_vsms.fault; }
+static bool vsms_is_fault(void) { return g_vsms.powered && g_vsms.fault; }
 static bool vsms_btn(void) { return false; }
-static void vsms_leds(bool a, bool e) { (void)a; (void)e; }
+static void vsms_leds(bool a, bool e) { g_led_act = a; g_led_err = e; }
 static void vsms_reset(void) {
     g_vsms.slot[0] = 0;
     g_vsms.slot[1] = 1;
@@ -350,6 +351,7 @@ static void verify_nes_case_ex(const char *label, uint8_t mapper, uint32_t prg_s
     assert(st == (0x80u | JES_DOCK_CMD_IDENTIFY) && n == sizeof(jes_dock_ident_t));
     jes_dock_ident_t id; memcpy(&id, buf, sizeof(id));
     assert(id.dock_type == JES_DOCK_TYPE_NES_72PIN);
+    assert(id.hw_rev == 0x03u);
     assert(g_vnes.idle_m2_resumes == 0u);
 
     /* 2. POWER ON (powered -> idle M2 clock resumed after packet!) */
@@ -440,10 +442,16 @@ static void verify_sms_case(const char *label, const uint8_t *rom_in, uint32_t r
     jes_dock_proto_init(&p, &g_vsms_hal);
     uint8_t st = 0, buf[4096], on = 1, off = 0;
 
+    size_t n = send_cmd(&p, JES_DOCK_CMD_IDENTIFY, NULL, 0, buf, &st);
+    assert(st == (0x80u | JES_DOCK_CMD_IDENTIFY) && n == sizeof(jes_dock_ident_t));
+    jes_dock_ident_t id; memcpy(&id, buf, sizeof(id));
+    assert(id.dock_type == JES_DOCK_TYPE_SMS_50PIN);
+    assert(id.hw_rev == 0x04u);
+
     send_cmd(&p, JES_DOCK_CMD_POWER, &on, 1, buf, &st);
     assert(st == (0x80u | JES_DOCK_CMD_POWER));
 
-    size_t n = send_cmd(&p, JES_DOCK_CMD_PROBE_CART, NULL, 0, buf, &st);
+    n = send_cmd(&p, JES_DOCK_CMD_PROBE_CART, NULL, 0, buf, &st);
     assert(st == (0x80u | JES_DOCK_CMD_PROBE_CART) && n == sizeof(jes_cart_info_t));
     jes_cart_info_t info; memcpy(&info, buf, sizeof(info));
     assert(info.dock_type == JES_DOCK_TYPE_SMS_50PIN);
@@ -515,14 +523,24 @@ int main(void) {
     verify_sms_case("Sega256+32K", NULL, 262144u, 1u, 32768u);
     verify_sms_case("CodeMst128K", NULL, 131072u, 2u, 0u);
 
-    /* Overcurrent fault safety check */
-    memset(&g_vnes, 0, sizeof(g_vnes));
-    g_vnes.fault = true;
-    jes_dock_proto_t p;
-    jes_dock_proto_init(&p, &g_vnes_hal);
-    uint8_t st = 0, buf[32], on = 1;
-    send_cmd(&p, JES_DOCK_CMD_POWER, &on, 1, buf, &st);
-    assert(st == 0xFFu && buf[0] == JES_DOCK_ERR_OVERCURRENT && !g_vnes.powered);
+    /* Overcurrent fault safety check: the flag has cleared by the time the dock answers, but the
+     * reply and the red light must still report the fault. POWER off puts the light out. */
+    for (int sms = 0; sms <= 1; sms++) {
+        memset(&g_vnes, 0, sizeof(g_vnes));
+        memset(&g_vsms, 0, sizeof(g_vsms));
+        g_vnes.fault = g_vsms.fault = true;
+        g_led_act = g_led_err = false;
+        jes_dock_proto_t p;
+        jes_dock_proto_init(&p, sms ? &g_vsms_hal : &g_vnes_hal);
+        uint8_t st = 0, buf[32], on = 1, off = 0;
+        send_cmd(&p, JES_DOCK_CMD_POWER, &on, 1, buf, &st);
+        assert(st == 0xFFu && buf[0] == JES_DOCK_ERR_OVERCURRENT);
+        assert(!g_vnes.powered && !g_vsms.powered);
+        assert(!g_led_act && g_led_err);
+        send_cmd(&p, JES_DOCK_CMD_POWER, &off, 1, buf, &st);
+        assert(st == (0x80u | JES_DOCK_CMD_POWER) && buf[0] == 0 && buf[1] == 0);
+        assert(!g_led_act && !g_led_err);
+    }
     printf("  [PASS] AP2171 overcurrent fault latch & automatic cut-off verified.\n");
     printf("=== ALL CART DOCK TESTS PASSED! ===\n");
     return 0;

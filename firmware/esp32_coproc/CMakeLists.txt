@@ -1,4 +1,4 @@
-# JES Phase 0 Rev 0.5 — ESP32-WROOM-32E-N8 Wireless Controller & microSD Co-Processor
+# JES Phase 0 Rev 0.7 — ESP32-WROOM-32E-N8 Wireless Controller & microSD Co-Processor
 # Build with ESP-IDF v5.5+ and Bluepad32:
 #   BLUEPAD32_ROOT=/path/to/bluepad32 idf.py set-target esp32 && idf.py build
 cmake_minimum_required(VERSION 3.16)

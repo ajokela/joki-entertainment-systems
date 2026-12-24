@@ -2,9 +2,9 @@
 """
 Comprehensive Automated Hardware IC, Connector, BOM-MPN, Footprint, Copper/Plane/DFM,
 PCBWay Gerber-CPL Origin Parity, and Firmware-GPIO-to-PCB Audit for all 3 JES PCBs:
-  1. Model JES-01 Console Motherboard Rev 0.6 (hardware/jes_phase0.kicad_pcb)
-  2. JES-DN72 NES 72-Pin Cart Dock Rev 0.2    (hardware/cart_dock_nes/jes_nes_cart_dock.kicad_pcb)
-  3. JES-DS50 SMS 50-Pin Cart Dock Rev 0.3    (hardware/cart_dock_sms/jes_sms_cart_dock.kicad_pcb)
+  1. Model JES-01 Console Motherboard Rev 0.7 (hardware/jes_phase0.kicad_pcb)
+  2. JES-DN72 NES 72-Pin Cart Dock Rev 0.3    (hardware/cart_dock_nes/jes_nes_cart_dock.kicad_pcb)
+  3. JES-DS50 SMS 50-Pin Cart Dock Rev 0.4    (hardware/cart_dock_sms/jes_sms_cart_dock.kicad_pcb)
 
 Run with KiCad's Python:
   /Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3 \
@@ -55,15 +55,23 @@ ESP32_GPIO_TO_PIN = {
 
 VERIFIED_MPN_FOOTPRINT = {
     # Passives & Protection (Murata, Samsung, Panasonic, Yageo, Bourns)
-    "GRM188R71H104KA93D":       "C_0603_1608Metric",
-    "GRM188R61C475KAAJD":       "C_0603_1608Metric",
+    "CL10B104KB8NNNC":          "C_0603_1608Metric",
+    "GRM188R61C475KE11D":       "C_0603_1608Metric",
     "GRM1885C1H150JA01D":       "C_0603_1608Metric",
     "CL10B105KO8NNNC":          "C_0603_1608Metric",
     "CL21A106KAYNNNE":          "C_0805_2012Metric",
     "GRM21BR61C226ME44L":       "C_0805_2012Metric",
-    "10TPE150M":                "CP_EIA-3528-21_Kemet-B",
+    "CL10C101JB8NNNC":          "C_0603_1608Metric",
+    "T520B157M006ATE035":       "CP_EIA-3528-21_Kemet-B",
     "MF-MSMF250/16X-2":         "Fuse_1812_4532Metric",
+    "GRM155R60J475ME47D":       "C_0402_1005Metric_RP2350_Wide",
+    "GRM155R71E104KE14D":       "C_0402_1005Metric",
+    "GRM1555C1H150JA01D":       "C_0402_1005Metric",
+    "GRM188R61C106MA73D":       "C_0603_1608Metric",
     "RC0402FR-07270RL":         "R_0402_1005Metric",
+    "RC0402FR-0727RL":          "R_0402_1005Metric",
+    "RC0402FR-0733RL":          "R_0402_1005Metric",
+    "RC0402FR-071KL":           "R_0402_1005Metric",
     "RC0603FR-0727RL":          "R_0603_1608Metric",
     "RC0603FR-0733RL":          "R_0603_1608Metric",
     "RC0603FR-07100RL":         "R_0603_1608Metric",
@@ -78,9 +86,11 @@ VERIFIED_MPN_FOOTPRINT = {
     "RC0603FR-0736KL":          "R_0603_1608Metric",
     "RC0603FR-0747KL":          "R_0603_1608Metric",
     "RC0603FR-07100KL":         "R_0603_1608Metric",
+    "RC0603FR-07196KL":         "R_0603_1608Metric",
+    "RC0603FR-0762KL":          "R_0603_1608Metric",
     "YC164-JR-07470RL":         "R_Array_Convex_4x0603",
     # Qualified Power Inductors (exact vendor land-pattern match!)
-    "AOTA-B201610S3R3-101-T":   "L_Cenker_CKCS201610",
+    "AOTA-B201610S3R3-101-T":   "L_2016_AOTA-B201610S3R3",
     "SRN5040-4R7M":             "L_Chilisin_BWVS00505040",
     # Crystal (RP2350-certified 12 MHz 10 pF crystal matching 15 pF load caps)
     "ABM8-272-T3":              "Crystal_SMD_3225-4Pin_3.2x2.5mm",
@@ -96,17 +106,17 @@ VERIFIED_MPN_FOOTPRINT = {
     "USB4105-GF-A":             "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal",
     "208658-1001":              "HDMI_A_Molex_208658-1001_Horizontal",
     "DM3AT-SF-PEJM5":           "microSD_HC_Hirose_DM3AT-SF-PEJM5",
-    "HDR-1X08-2.54":            "PinHeader_1x08_P2.54mm_Vertical",
-    "HDR-1X04-2.54":            "PinHeader_1x04_P2.54mm_Vertical",
-    "NES-72PIN-2.50MM-VERT":    "NES_72Pin_Slot_P2.50mm_Vertical",
+    "M20-9990846":              "PinHeader_1x08_P2.54mm_Vertical",
+    "M20-9990446":              "PinHeader_1x04_P2.54mm_Vertical",
+    "M20-9990346":              "PinHeader_1x03_P2.54mm_Vertical",
+    "GNI06700":                 "NES_72Pin_Slot_P2.50mm_Vertical",
     "EBC25DCWN":                "SMS_50Pin_Slot_P2.54mm_Vertical",
     # Silicon ICs & Modules
     "SC1510-A4":                "QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm",
     "ESP32-WROOM-32E-N8":       "ESP32-WROOM-32E",
     "W25Q128JVSIQ":             "SOIC-8_5.3x5.3mm_P1.27mm",
-    "W25Q32JVSSIQ":             "SOIC-8_5.3x5.3mm_P1.27mm",
     "APS6404L-3SQR-SN":         "SOIC-8_3.9x4.9mm_P1.27mm",
-    "AP63203WU-7":              "TSOT-23-6",
+    "AP63200WU-7":              "TSOT-23-6",
     "AP2171WG-7":               "SOT-23-5",
     "AP2331SA-7":               "SOT-23",
     "AP2112K-3.3TRG1":          "SOT-23-5",
@@ -114,9 +124,10 @@ VERIFIED_MPN_FOOTPRINT = {
     "TPD4E05U06DQAR":           "USON-10_2.5x1.0mm_P0.5mm",
     "SN74LVC1G08DBVR":          "SOT-23-5",
     "SN74LVC1G32DBVR":          "SOT-23-5",
+    "SN74LVC1G125DBVR":         "SOT-23-5",
     "MCP23S17-E/SS":            "SSOP-28_5.3x10.2mm_P0.65mm",
-    "SN74LVC8T245PW":           "TSSOP-24_4.4x7.8mm_P0.65mm",
-    "SN74AHCT574PW":            "TSSOP-20_4.4x6.5mm_P0.65mm",
+    "SN74LXC8T245PWR":          "TSSOP-24_4.4x7.8mm_P0.65mm",
+    "SN74AHCT574PWR":           "TSSOP-20_4.4x6.5mm_P0.65mm",
     "W65C02S6TPG-14":           "DIP-40_W15.24mm_Socket",
     "Z84C0010PEG":              "DIP-40_W15.24mm_Socket",
 }
@@ -188,7 +199,7 @@ def verify_bom_and_footprints(board, bom_csv_path: str, board_name: str):
                     bad.append(f"{ref}: PCB footprint '{pcb_fp_name}' != BOM '{fp_bom}'")
     for fp in board.GetFootprints():
         ref = fp.GetReference()
-        if ref.startswith("H"):
+        if ref.startswith(("H", "FID")):
             continue
         if ref not in bom_refs:
             bad.append(f"{ref}: present on PCB but missing from BOM")
@@ -200,7 +211,7 @@ def verify_common_rp2350b(board, ref: str, l_ref: str, r_avdd: str, c_avdd: str,
     pm = pad_net_map(board, ref)
     expected = {
         "5": "+3V3", "10": "+1V1", "15": "+3V3", "24": "+3V3", "29": "+3V3",
-        "30": "XIN", "31": "XOUT_R", "32": "+1V1", "35": "RP_RUN",
+        "30": "XIN", "31": "XOUT_R", "32": "+1V1", "33": "SWCLK", "34": "SWDIO", "35": "RP_RUN",
         "41": "+3V3", "50": "+3V3", "51": "+1V1",
         "59": "+3V3", "60": "+3V3", "61": "VREG_AVDD", "62": "GND", "63": "VREG_LX",
         "64": "+3V3", "65": "+1V1",
@@ -211,13 +222,123 @@ def verify_common_rp2350b(board, ref: str, l_ref: str, r_avdd: str, c_avdd: str,
     }
     bad = [f"pin {k}: got {pm.get(k)} expected {v}" for k, v in expected.items() if pm.get(k) != v]
     lm = pad_net_map(board, l_ref)
-    if lm.get("1") != "VREG_LX" or lm.get("2") != "+1V1":
-        bad.append(f"{l_ref}: got {lm}, expected 1=VREG_LX, 2=+1V1")
+    if lm != {"1": "+1V1", "2": "VREG_LX"}:
+        bad.append(f"{l_ref}: got {lm}, expected 1 (dot)=+1V1, 2=VREG_LX")
+    swd = pad_net_map(board, "J_SWD")
+    if swd != {"1": "SWCLK", "2": "GND", "3": "SWDIO"}:
+        bad.append(f"J_SWD: got {swd}")
     if set(pad_net_map(board, r_avdd).values()) != {"VREG_AVDD", "+3V3"}:
         bad.append(f"{r_avdd} 33R not VREG_AVDD<->+3V3")
     if set(pad_net_map(board, c_avdd).values()) != {"VREG_AVDD", "GND"}:
         bad.append(f"{c_avdd} 4.7uF not VREG_AVDD<->GND")
-    check(not bad, f"{board_name} {ref} (RP2350B) + {l_ref} (1=VREG_LX,2=+1V1) + {r_avdd}/{c_avdd} VREG_AVDD RC filter ({'; '.join(bad) if bad else 'OK'})")
+    check(not bad, f"{board_name} {ref} (RP2350B) + {l_ref} (1=+1V1 dot,2=VREG_LX) + {r_avdd}/{c_avdd} VREG_AVDD RC filter + J_SWD ({'; '.join(bad) if bad else 'OK'})")
+
+
+# RP2350B supply pins: net, smallest capacitor allowed (uF), longest pin-to-capacitor distance (mm, pad centres).
+# Raspberry Pi's own RP2350 minimal board has 1.2 mm at VREG_VIN and 2.1 to 4.1 mm at the other pins.
+RP2350B_SUPPLY_LIMITS = {
+    "64": ("+3V3", 4.7, 1.6), "65": ("+1V1", 4.7, 2.7), "61": ("VREG_AVDD", 4.7, 3.0),
+    "10": ("+1V1", 0.1, 3.0), "32": ("+1V1", 4.7, 3.0), "51": ("+1V1", 0.1, 3.0),
+    **{p: ("+3V3", 0.1, 3.0) for p in ("5", "15", "24", "29", "41", "50", "59", "60")},
+    **{p: ("+3V3", 0.1, 4.1) for p in ("68", "69", "76")},
+}
+
+
+def _microfarads(value: str) -> float:
+    m = re.match(r"([\d.]+)\s*(p|n|u)F", value)
+    return float(m.group(1)) * {"p": 1e-6, "n": 1e-3, "u": 1.0}[m.group(2)] if m else 0.0
+
+
+def _top_layer_pads(board, start_pad) -> set:
+    """Every pad joined to start_pad by top-layer copper alone: no vias, no inner planes."""
+    net, F = start_pad.GetNetname(), pcbnew.F_Cu
+    tracks = [t for t in board.GetTracks() if t.GetNetname() == net and t.Type() == pcbnew.PCB_TRACE_T and t.GetLayer() == F]
+    pads = [p for fp in board.GetFootprints() for p in fp.Pads() if p.GetNetname() == net and p.IsOnLayer(F)]
+    zones = [z for z in board.Zones() if z.GetNetname() == net and z.IsOnLayer(F) and not z.GetIsRuleArea()]
+
+    def touch(a, b):
+        ta, tb = a.Type() == pcbnew.PCB_TRACE_T, b.Type() == pcbnew.PCB_TRACE_T
+        if ta and tb:
+            return any(b.HitTest(e) for e in (a.GetStart(), a.GetEnd())) or any(a.HitTest(e) for e in (b.GetStart(), b.GetEnd()))
+        if ta or tb:
+            trk, other = (a, b) if ta else (b, a)
+            hit = (lambda e: other.HitTest(e)) if other.Type() == pcbnew.PCB_PAD_T else (lambda e: other.HitTestFilledArea(F, e))
+            return hit(trk.GetStart()) or hit(trk.GetEnd())
+        return False
+
+    items, seen, todo = tracks + pads + zones, set(), [start_pad]
+    while todo:
+        cur = todo.pop()
+        for k, it in enumerate(items):
+            if k not in seen and touch(cur, it):
+                seen.add(k)
+                todo.append(it)
+    return {(items[k].GetParentFootprint().GetReference(), items[k].GetNumber()) for k in seen if items[k].Type() == pcbnew.PCB_PAD_T}
+
+
+def verify_rp2350b_supply(board, ref: str, l_ref: str, board_name: str, limits: dict = None):
+    """
+    Measure the RP2350B supply parts on the finished board (datasheet 6.3.8, figures 25 to 28): each supply pin has a
+    big enough capacitor close by, joined on the top layer with no via; every such capacitor has its own ground via;
+    the coil's dot is at +1V1; layer 2 is cut away under VREG_LX and solid under the regulator's ground vias.
+    """
+    lim = {**RP2350B_SUPPLY_LIMITS, **(limits or {})}
+    mm = pcbnew.ToMM
+    chip = board.FindFootprintByReference(ref)
+    caps = {}
+    for fp in board.GetFootprints():
+        nets = {p.GetNumber(): p for p in fp.Pads()}
+        if fp.GetReference().startswith("C") and len(nets) == 2 and "GND" in {p.GetNetname() for p in nets.values()}:
+            hot = next((p for p in nets.values() if p.GetNetname() != "GND"), None)
+            gnd = next(p for p in nets.values() if p.GetNetname() == "GND")
+            if hot is not None:
+                caps[fp.GetReference()] = (hot, gnd, _microfarads(fp.GetValue()))
+
+    def dist(a, b):
+        return math.hypot(mm(a.x - b.x), mm(a.y - b.y))
+
+    bad, seen, used = [], [], set()
+    for pin, (net, min_uf, max_mm) in lim.items():
+        pad = chip.FindPadByNumber(pin)
+        joined = {r for r, _ in _top_layer_pads(board, pad)}
+        near = sorted((dist(pad.GetPosition(), c[0].GetPosition()), r) for r, c in caps.items()
+                      if r in joined and c[0].GetNetname() == net and c[2] >= min_uf * 0.99)
+        if not near or near[0][0] > max_mm:
+            bad.append(f"pin {pin} ({net}): " + (f"{near[0][1]} at {near[0][0]:.1f} mm, limit {max_mm}" if near else f"no {min_uf} uF joined on the top layer"))
+        else:
+            seen.append(f"{pin}:{near[0][0]:.1f}")
+            used.add(near[0][1])
+    gnd_vias = [t.GetPosition() for t in board.GetTracks() if t.Type() == pcbnew.PCB_VIA_T and t.GetNetname() == "GND"]
+    for r in sorted(used):
+        gp = caps[r][1]
+        d = min(dist(gp.GetPosition(), v) for v in gnd_vias)
+        if d > 1.3:
+            bad.append(f"{r}: nearest ground via {d:.1f} mm away")
+    check(not bad, f"{board_name} {ref} supply pins to their capacitors, measured on the board (pin:mm {' '.join(seen)}{'; FAIL: ' + '; '.join(bad) if bad else ''})")
+
+    # Coil direction: the printed dot must be beside the +1V1 pad
+    bad = []
+    coil = board.FindFootprintByReference(l_ref)
+    dots = [g for g in coil.GraphicalItems() if g.GetLayer() == pcbnew.F_SilkS and g.Type() == pcbnew.PCB_SHAPE_T and g.GetShape() == pcbnew.SHAPE_T_CIRCLE]
+    v_pad = next((p for p in coil.Pads() if p.GetNetname() == "+1V1"), None)
+    x_pad = next((p for p in coil.Pads() if p.GetNetname() == "VREG_LX"), None)
+    if not dots or not v_pad or not x_pad or dist(dots[0].GetCenter(), v_pad.GetPosition()) > dist(dots[0].GetCenter(), x_pad.GetPosition()):
+        bad.append(f"{l_ref}: the printed dot is not at the +1V1 end")
+    # Layer 2 under the switching node, and under the regulator's ground return
+    plane = next(z for z in board.Zones() if z.GetLayer() == pcbnew.In1_Cu and z.GetNetname() == "GND" and not z.GetIsRuleArea())
+    fill = plane.GetFilledPolysList(pcbnew.In1_Cu)
+    for t in board.GetTracks():
+        if t.GetNetname() == "VREG_LX" and t.Type() == pcbnew.PCB_TRACE_T:
+            for e in (t.GetStart(), t.GetEnd(), pcbnew.VECTOR2I((t.GetStart().x + t.GetEnd().x) // 2, (t.GetStart().y + t.GetEnd().y) // 2)):
+                pin63 = chip.FindPadByNumber("63").GetPosition()
+                if dist(e, pin63) > 0.5 and fill.Contains(e):
+                    bad.append(f"layer 2 copper under VREG_LX at ({mm(e.x):.2f}, {mm(e.y):.2f})")
+    if fill.Contains(x_pad.GetPosition()) or fill.Contains(v_pad.GetPosition()):
+        bad.append(f"layer 2 copper under {l_ref}")
+    pgnd = [v for v in gnd_vias if dist(v, chip.FindPadByNumber("62").GetPosition()) < 2.4]
+    if len(pgnd) < 2 or not all(fill.Contains(v) for v in pgnd):
+        bad.append("fewer than two ground vias on solid layer 2 beside VREG_PGND")
+    check(not bad, f"{board_name} {l_ref} dot at +1V1, layer 2 cut away under VREG_LX, regulator ground vias on solid copper ({'; '.join(bad) if bad else 'OK'})")
 
 
 def verify_qspi_soic8(board, ref: str, cs_net: str, label: str, board_name: str):
@@ -288,9 +409,13 @@ def verify_ap2171(board, ref: str, vout_net: str, flg_net: str, en_net: str, vin
 
 
 def verify_usblc6(board, ref: str, dm_net: str, dp_net: str, vbus_net: str, board_name: str):
+    """The two channels (pins 1/6 and 3/4) are identical, so either one may carry D+."""
     pm = pad_net_map(board, ref)
-    expected = {"1": dm_net, "2": "GND", "3": dp_net, "4": dp_net, "5": vbus_net, "6": dm_net}
-    bad = [f"pin {k}: got {pm.get(k)} != {v}" for k, v in expected.items() if pm.get(k) != v]
+    bad = []
+    if pm.get("1") != pm.get("6") or pm.get("3") != pm.get("4") or {pm.get("1"), pm.get("3")} != {dm_net, dp_net}:
+        bad.append(f"1/6={pm.get('1')}/{pm.get('6')}, 3/4={pm.get('3')}/{pm.get('4')}, expected {dm_net} on one pair and {dp_net} on the other")
+    if pm.get("2") != "GND" or pm.get("5") != vbus_net:
+        bad.append(f"2={pm.get('2')}, 5={pm.get('5')}, expected GND and {vbus_net}")
     check(not bad, f"{board_name} {ref} (USBLC6-2SC6 SOT-23-6) ESD flow-through ({'; '.join(bad) if bad else 'OK'})")
 
 
@@ -333,7 +458,7 @@ def verify_8t245_full(board, ref: str, dir_net: str, a_nets: list, b_nets: list,
         expected[str(3 + i)] = a_nets[i]
         expected[str(21 - i)] = b_nets[i]
     bad = [f"pin {k}: {pm.get(k)} != {v}" for k, v in expected.items() if pm.get(k) != v]
-    check(not bad, f"{board_name} {ref} (SN74LVC8T245PW) all 24 pins A1..A8<->B1..B8 ({'; '.join(bad) if bad else 'OK'})")
+    check(not bad, f"{board_name} {ref} (SN74LXC8T245PW) all 24 pins A1..A8<->B1..B8 ({'; '.join(bad) if bad else 'OK'})")
 
 
 def verify_ahct574_full(board, ref: str, clk_net: str, q_nets: list, board_name: str):
@@ -497,11 +622,13 @@ def verify_copper_dfm_and_fab(board, mcu_ref: str, power_nets: set, dsn_path: st
 
 
 def verify_console():
-    print("\n=== 1. Model JES-01 Console Motherboard Rev 0.6 ===")
+    print("\n=== 1. Model JES-01 Console Motherboard Rev 0.7 ===")
     pcb = pcbnew.LoadBoard(os.path.join(HW, "jes_phase0.kicad_pcb"))
     fab_dir = os.path.join(HW, "fab", "pcbway")
     verify_bom_and_footprints(pcb, os.path.join(fab_dir, "jes_phase0_pcbway_bom.csv"), "Console")
     verify_common_rp2350b(pcb, "U2", "L1", "R64", "C27", "Console")
+    # Pin 15's capacitor stands between two HDMI pairs, so it sits further out than the others
+    verify_rp2350b_supply(pcb, "U2", "L1", "Console", {"15": ("+3V3", 0.1, 5.2)})
     verify_qspi_soic8(pcb, "U4", "QSPI_SS_N", "W25Q128JVSIQ 16MB Flash", "Console")
     verify_qspi_soic8(pcb, "U5", "PSRAM_CS_N", "APS6404L-3SQR-SN 8MB PSRAM", "Console")
     verify_crystal_circuit(pcb, "Y1", "R8", "C8", "C9", "Console")
@@ -510,14 +637,26 @@ def verify_console():
     f1 = pad_net_map(pcb, "F1")
     check(set(f1.values()) == {"VBUS_RAW", "+5V_VBUS"}, "Console F1 (MF-MSMF250/16X-2 2.5A 1812 PTC) VBUS_RAW <-> +5V_VBUS OK")
 
-    # U6: AP63203WU-7 TSOT-23-6 + L2 SRN5040-4R7M
+    # U6: AP63200WU-7 TSOT-23-6 + L2 SRN5040-4R7M. Its feedback pin regulates to 0.8 V, so R73/R74 set the 3.3 V rail
     u6 = pad_net_map(pcb, "U6")
     l2 = pad_net_map(pcb, "L2")
-    exp_u6 = {"1": "+3V3", "2": "+5V_VBUS", "3": "+5V_VBUS", "4": "GND", "5": "BUCK_SW", "6": "BUCK_BST"}
+    exp_u6 = {"1": "BUCK_FB", "2": "+5V_VBUS", "3": "+5V_VBUS", "4": "GND", "5": "BUCK_SW", "6": "BUCK_BST"}
     bad_u6 = [f"pin {k}: {u6.get(k)} != {v}" for k, v in exp_u6.items() if u6.get(k) != v]
     if set(l2.values()) != {"BUCK_SW", "+3V3"}:
         bad_u6.append(f"L2={l2} != BUCK_SW/+3V3")
-    check(not bad_u6, f"Console U6 (AP63203WU-7) + L2 (Bourns SRN5040-4R7M 3.5A) ({'; '.join(bad_u6) if bad_u6 else 'OK'})")
+    check(not bad_u6, f"Console U6 (AP63200WU-7) + L2 (Bourns SRN5040-4R7M 3.5A) ({'; '.join(bad_u6) if bad_u6 else 'OK'})")
+    bad_fb = []
+    for ref, value, nets in (("R73", "196k", {"BUCK_FB", "+3V3"}), ("R74", "62k", {"BUCK_FB", "GND"}), ("C40", "100pF", {"BUCK_FB", "+3V3"})):
+        if set(pad_net_map(pcb, ref).values()) != nets:
+            bad_fb.append(f"{ref} not {' <-> '.join(sorted(nets))}")
+        if pcb.FindFootprintByReference(ref).GetValue() != value:
+            bad_fb.append(f"{ref} is not {value}")
+        fbx, fby = pad_pos_mm(pcb, "U6", "1")
+        px, py = pad_pos_mm(pcb, ref, "1")
+        if math.hypot(px - fbx, py - fby) > 3.0:
+            bad_fb.append(f"{ref} more than 3 mm from U6 pin 1")
+    v33 = 0.8 * (1 + 196 / 62)
+    check(not bad_fb, f"Console U6 output divider R73/R74 + C40 beside pin 1: {v33:.2f} V ({'; '.join(bad_fb) if bad_fb else 'OK'})")
 
     # USB-C Sink (J_USB -> VBUS_RAW) & Cold-Socket USB-C Host (J_ACC -> 36k Rp to +3V3 + 10k Sense to U10 GPB4/5 + 150uF C24!)
     verify_ap2171(pcb, "U11", "+5V_ACC", "ACC_FAULT_N", "ACC_VBUS_EN", "+5V_VBUS", "Console")
@@ -579,12 +718,12 @@ def verify_console():
     # J_SD + pull-ups
     jsd = pad_net_map(pcb, "J_SD")
     exp_jsd = {
-        "1": "NC", "2": "SD_CSN", "3": "SD_MOSI", "4": "+3V3",
-        "5": "SD_SCK", "6": "GND", "7": "SD_MISO", "8": "NC",
+        "1": "SD_DAT2", "2": "SD_CSN", "3": "SD_MOSI", "4": "+3V3",
+        "5": "SD_SCK", "6": "GND", "7": "SD_MISO", "8": "SD_DAT1",
         "9": "SD_CDN", "10": "GND", "SH": "GND",
     }
     bad_jsd = [f"pin {k}: {jsd.get(k)} != {v}" for k, v in exp_jsd.items() if jsd.get(k) != v]
-    for rref, net in [("R32", "SD_CSN"), ("R33", "SD_MOSI"), ("R34", "SD_MISO"), ("R35", "SD_CDN")]:
+    for rref, net in [("R32", "SD_CSN"), ("R33", "SD_MOSI"), ("R34", "SD_MISO"), ("R35", "SD_CDN"), ("R69", "SD_DAT1"), ("R70", "SD_DAT2")]:
         if set(pad_net_map(pcb, rref).values()) != {net, "+3V3"}:
             bad_jsd.append(f"{rref} pull-up missing on {net}")
     check(not bad_jsd, f"Console J_SD (Hirose DM3AT-SF-PEJM5) all 10 pins + pull-ups ({'; '.join(bad_jsd) if bad_jsd else 'OK'})")
@@ -593,7 +732,7 @@ def verify_console():
     u10 = pad_net_map(pcb, "U10")
     exp_u10 = {
         "1": "Z80_RESB", "2": "Z80_BUSAK_N", "3": "Z80_M1_N", "4": "ESP_EN_DRV",
-        "5": "ACC_CC1_SENSE", "6": "ACC_CC2_SENSE", "7": "NC", "8": "NC",
+        "5": "ACC_CC1_SENSE", "6": "ACC_CC2_SENSE", "7": "Z80_NMI_N", "8": "NC",
         "9": "+3V3", "10": "GND", "11": "EXP_CS_N", "12": "IPC_SPI_SCK",
         "13": "IPC_SPI_MOSI", "14": "IPC_SPI_MISO", "15": "GND", "16": "GND",
         "17": "GND", "18": "RP_RUN", "19": "NC", "20": "NC",
@@ -624,12 +763,20 @@ def verify_console():
     check(all(u3.get(str(p), "NC") == "NC" for p in [4, 5, 6, 7, 14, 17, 18, 19, 20, 21, 22]),
           "Console U3 (ESP32-WROOM-32E) internal flash, input-only, and GPIO12 strap pins safely NC")
 
+    # The ESP32 drives its SPI output even when it is not selected: U16 must be the only way from it to the line U10 shares
+    on_net = lambda net: {f"{fp.GetReference()}.{p.GetNumber()}" for fp in pcb.GetFootprints() for p in fp.Pads() if p.GetNetname() == net}
+    u16 = pad_net_map(pcb, "U16")
+    check(u16 == {"1": "IPC_SPI_CSN", "2": "ESP_SPI_MISO", "3": "GND", "4": "IPC_SPI_MISO", "5": "+3V3"}
+          and on_net("ESP_SPI_MISO") == {"U3.31", "U16.2", "R71.2"} and on_net("IPC_SPI_MISO") == {"U2.36", "U10.14", "U16.4"}
+          and set(pad_net_map(pcb, "R71").values()) == {"ESP_SPI_MISO", "+3V3"} and set(pad_net_map(pcb, "C38").values()) == {"+3V3", "GND"},
+          "Console U16 (SN74LVC1G125) keeps the ESP32 off IPC_SPI_MISO unless IPC_SPI_CSN is low")
+
     esp_defs = parse_c_defines(os.path.join(FW, "esp32_coproc", "src", "main_esp32.c"))
     esp_map = [
         ("ESP_PIN_SD_MISO", "SD_MISO"), ("ESP_PIN_SD_CDN", "SD_CDN"),
         ("ESP_PIN_SD_CS", "SD_CSN"), ("ESP_PIN_SD_SCK", "SD_SCK"),
         ("ESP_PIN_SD_MOSI", "SD_MOSI"), ("ESP_PIN_IPC_CS", "IPC_SPI_CSN"),
-        ("ESP_PIN_IPC_SCK", "IPC_SPI_SCK"), ("ESP_PIN_IPC_MISO", "IPC_SPI_MISO"),
+        ("ESP_PIN_IPC_SCK", "IPC_SPI_SCK"), ("ESP_PIN_IPC_MISO", "ESP_SPI_MISO"),
         ("ESP_PIN_IPC_MOSI", "IPC_SPI_MOSI"), ("ESP_PIN_BT_LED", "BT_LED_DRV"),
         ("ESP_PIN_BT_PAIR_N", "BT_PAIR_BTN_N"),
     ]
@@ -664,7 +811,7 @@ def verify_console():
         "1": "CPU_A11", "2": "CPU_A12", "3": "CPU_A13", "4": "CPU_A14", "5": "CPU_A15",
         "6": "Z80_CLK", "7": "CPU_D4", "8": "CPU_D3", "9": "CPU_D5", "10": "CPU_D6",
         "11": "+3V3", "12": "CPU_D2", "13": "CPU_D7", "14": "CPU_D0", "15": "CPU_D1",
-        "16": "CPU_IRQB", "17": "CPU_NMIB", "18": "NC", "19": "Z80_MREQ_N",
+        "16": "CPU_IRQB", "17": "Z80_NMI_N", "18": "NC", "19": "Z80_MREQ_N",
         "20": "Z80_IORQ_N", "21": "Z80_RD_N", "22": "BUS_RW_N", "23": "Z80_BUSAK_N",
         "24": "Z80_WAIT_N", "25": "Z80_BUSRQ_N", "26": "Z80_RESB",
         "27": "Z80_M1_N", "28": "NC", "29": "GND",
@@ -674,6 +821,10 @@ def verify_console():
     }
     bad_u1b = [f"pin {k}: {u1b.get(k)} != {v}" for k, v in exp_u1b.items() if u1b.get(k) != v]
     check(not bad_u1b, f"Console U1B (Z84C0010PEG PDIP-40, 23=Z80_BUSAK_N, 26=Z80_RESB, 27=Z80_M1_N) all 40 pins ({'; '.join(bad_u1b) if bad_u1b else 'OK'})")
+
+    check(on_net("Z80_NMI_N") == {"U1B.17", "U10.7", "R72.2"} and on_net("CPU_NMIB") == {"U1A.6", "U2.23", "R3.2"}
+          and set(pad_net_map(pcb, "R72").values()) == {"Z80_NMI_N", "+3V3"},
+          "Console: the Z80 has its own NMI line, so it cannot catch an NMI meant for the 65C02")
 
     drills_ok = all(
         abs(pcbnew.ToMM(p.GetDrillSize().x) - 0.95) < 0.01
@@ -734,13 +885,14 @@ def verify_console():
 
 
 def verify_nes_dock():
-    print("\n=== 2. JES-DN72 NES 72-Pin Cart Dock Rev 0.2 ===")
+    print("\n=== 2. JES-DN72 NES 72-Pin Cart Dock Rev 0.3 ===")
     bdir = os.path.join(HW, "cart_dock_nes")
     fab_dir = os.path.join(bdir, "fab", "pcbway")
     pcb = pcbnew.LoadBoard(os.path.join(bdir, "jes_nes_cart_dock.kicad_pcb"))
     verify_bom_and_footprints(pcb, os.path.join(fab_dir, "jes_nes_cart_dock_pcbway_bom.csv"), "NES Dock")
     verify_common_rp2350b(pcb, "U4", "L1", "R19", "C24", "NES Dock")
-    verify_qspi_soic8(pcb, "U5", "QSPI_SS_N", "W25Q32JVSSIQ 4MB Flash", "NES Dock")
+    verify_rp2350b_supply(pcb, "U4", "L1", "NES Dock")
+    verify_qspi_soic8(pcb, "U5", "QSPI_SS_N", "W25Q128JVSIQ 16MB Flash", "NES Dock")
     verify_crystal_circuit(pcb, "Y1", "R7", "C13", "C14", "NES Dock")
     verify_ap2171(pcb, "U2", "+5V_CART", "CART_FAULT_N", "CART_PWR_EN", "+5V_VBUS", "NES Dock")
     verify_usblc6(pcb, "U3", "USB_DM_CONN", "USB_DP_CONN", "+5V_VBUS", "NES Dock")
@@ -791,7 +943,11 @@ def verify_nes_dock():
                       [f"NES_PRG_D{i}" for i in range(8)], "NES Dock")
     verify_8t245_full(pcb, "U13", "GND",
                       ["MCU_IRQ_N", "MCU_CIRAM_A10", "MCU_CIRAM_CE_N", "MCU_CIC_MB", "NC", "NC", "NC", "NC"],
-                      ["NES_IRQ_N", "NES_CIRAM_A10", "NES_CIRAM_CE_N", "NES_CIC_MB", "GND", "GND", "GND", "GND"], "NES Dock")
+                      ["NES_IRQ_N", "NES_CIRAM_A10", "NES_CIRAM_CE_N", "NES_CIC_MB_R", "GND", "GND", "GND", "GND"], "NES Dock")
+    check(set(pad_net_map(pcb, "R22").values()) == {"NES_CIC_MB", "NES_CIC_MB_R"} and pad_net_map(pcb, "R14") == {"1": "NES_CIC_MB", "2": "GND"},
+          "NES Dock R22 (1k) between the cartridge's lockout pin and U13")
+    check(set(pad_net_map(pcb, "R21").values()) == {"+5V_CART", "GND"} and pcb.FindFootprintByReference("R21").GetValue() == "1k",
+          "NES Dock R21 (1k) drains +5V_CART when U2 is off")
     verify_ahct574_full(pcb, "U8", "LCLK_CHR_L", [f"NES_CHR_A{i}" for i in range(8)], "NES Dock")
     verify_ahct574_full(pcb, "U9", "LCLK_CHR_H",
                         ["NES_CHR_A8", "NES_CHR_A9", "NES_CHR_A10", "NES_CHR_A11",
@@ -855,15 +1011,18 @@ def verify_nes_dock():
 
 
 def verify_sms_dock():
-    print("\n=== 3. JES-DS50 SMS 50-Pin Cart Dock Rev 0.3 ===")
+    print("\n=== 3. JES-DS50 SMS 50-Pin Cart Dock Rev 0.4 ===")
     bdir = os.path.join(HW, "cart_dock_sms")
     fab_dir = os.path.join(bdir, "fab", "pcbway")
     pcb = pcbnew.LoadBoard(os.path.join(bdir, "jes_sms_cart_dock.kicad_pcb"))
     verify_bom_and_footprints(pcb, os.path.join(fab_dir, "jes_sms_cart_dock_pcbway_bom.csv"), "SMS Dock")
     verify_common_rp2350b(pcb, "U4", "L1", "R20", "C23", "SMS Dock")
-    verify_qspi_soic8(pcb, "U5", "QSPI_SS_N", "W25Q32JVSSIQ 4MB Flash", "SMS Dock")
+    verify_rp2350b_supply(pcb, "U4", "L1", "SMS Dock")
+    verify_qspi_soic8(pcb, "U5", "QSPI_SS_N", "W25Q128JVSIQ 16MB Flash", "SMS Dock")
     verify_crystal_circuit(pcb, "Y1", "R7", "C13", "C14", "SMS Dock")
     verify_ap2171(pcb, "U2", "+5V_CART", "CART_FAULT_N", "CART_PWR_EN", "+5V_VBUS", "SMS Dock")
+    check(set(pad_net_map(pcb, "R22").values()) == {"+5V_CART", "GND"} and pcb.FindFootprintByReference("R22").GetValue() == "1k",
+          "SMS Dock R22 (1k) drains +5V_CART when U2 is off")
     verify_usblc6(pcb, "U3", "USB_DM_CONN", "USB_DP_CONN", "+5V_VBUS", "SMS Dock")
     verify_usbc_port(pcb, "J_USB", "+5V_VBUS", "USB_CC1", "USB_CC2", "USB_DP_CONN", "USB_DM_CONN",
                      "R1", "R2", "GND", "R3", "R4", "USB_DM", "USB_DP", 53.10, "SMS Dock")

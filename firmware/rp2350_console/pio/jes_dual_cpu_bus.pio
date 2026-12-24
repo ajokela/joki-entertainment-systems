@@ -1,5 +1,5 @@
 ; ============================================================================
-; JES Phase 0 Rev 0.4 — RP2350B Dual-CPU Shared Bus PIO Engines
+; JES Phase 0 Rev 0.7 — RP2350B Dual-CPU Shared Bus PIO Engines
 ; ============================================================================
 ; SM0 (jes_65c02_cycle): Drives W65C02S PHI2 (GPIO9) at 1.79 MHz or 3.58 MHz.
 ;   On PHI2 falling edge, samples [BUS_RW_N, CPU_SYNC, CPU_A0..A15], pushes

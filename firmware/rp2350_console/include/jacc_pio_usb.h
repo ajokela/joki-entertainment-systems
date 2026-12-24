@@ -10,7 +10,7 @@ extern "C" {
 #endif
 
 /*
- * JES Phase 0 Rev 0.5 — J_ACC Dedicated USB-C Host Bus (PIO-USB on GPIO20/21)
+ * JES Phase 0 Rev 0.7 — J_ACC Dedicated USB-C Host Bus (PIO-USB on GPIO20/21)
  *
  * Uses PIO1 + TinyUSB Host (RHPort 1) to support:
  *   1. JES NES (72-pin) & SMS (50-pin) Modular Cartridge Reader Docks (CDC ACM)

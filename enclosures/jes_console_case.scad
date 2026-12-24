@@ -1,5 +1,5 @@
 // ============================================================================
-// Joki Entertainment System (Model JES-01 Rev 0.6) — Mid-1980s Console Shell
+// Joki Entertainment System (Model JES-01 Rev 0.7) — Mid-1980s Console Shell
 // Inspired by 1985 NES-001 (Lance Barr stepped two-tone plinth + recessed
 // black vent trench + crimson pinstripe) & 1986 Sega Master System Mk1 bevels.
 //
@@ -336,7 +336,7 @@ module tir_light_pipe(lx, ly, lens_w = 4.4, lens_h = 2.1, z_lens = 16.65) {
 }
 
 module console_lightpipes(single_piece = true) {
-    // D3 (65C02 Amber @ 23.2, 3.2), D4 (Z80 Blue @ 49.8, 3.2), D2 (BT Blue @ 89.0, 5.8)
+    // D3 (65C02 Orange @ 23.2, 3.2), D4 (Z80 Blue @ 49.8, 3.2), D2 (BT Blue @ 89.0, 5.8)
     tir_light_pipe(23.2, 3.2);
     tir_light_pipe(49.8, 3.2);
     tir_light_pipe(89.0, 5.8);

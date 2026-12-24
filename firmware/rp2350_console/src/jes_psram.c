@@ -1,5 +1,5 @@
 /*
- * JES Phase 0 Rev 0.5 — AP Memory APS6404L-3SQR-SN (8 MB QSPI PSRAM) Driver
+ * JES Phase 0 Rev 0.7 — AP Memory APS6404L-3SQR-SN (8 MB QSPI PSRAM) Driver
  *
  * Uses RP2350B QMI CS1n (GPIO8) mapped to XIP M1 (0x11000000 cached / 0x15000000 uncached).
  * All QMI direct-mode transitions run from SRAM (__no_inline_not_in_flash_func) with

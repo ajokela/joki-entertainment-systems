@@ -1,4 +1,4 @@
-# JES-01 Rev 0.6 — ESP32-WROOM-32E-N8 (8 MB Flash, Dual-Core BT Classic + BLE)
+# JES-01 Rev 0.7 — ESP32-WROOM-32E-N8 (8 MB Flash, Dual-Core BT Classic + BLE)
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
 
 # Flash & Partition Layout (8 MB module: ESP32-WROOM-32E-N8)

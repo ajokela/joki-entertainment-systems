@@ -1,9 +1,9 @@
 /*
- * JES Phase 0 Rev 0.5 — J_ACC USB-C Host Driver (Pico-PIO-USB + TinyUSB Host)
+ * JES Phase 0 Rev 0.7 — J_ACC USB-C Host Driver (Pico-PIO-USB + TinyUSB Host)
  *
- * Hardware pins (Rev 0.5 PCB):
- *   GPIO20 = USB_HOST_DP (D+ with 15k pull-down R56)
- *   GPIO21 = USB_HOST_DM (D- with 15k pull-down R57)
+ * Hardware pins (Rev 0.7 PCB):
+ *   GPIO20 = USB_HOST_DP (D+ with 15k pull-down R57)
+ *   GPIO21 = USB_HOST_DM (D- with 15k pull-down R56)
  *   5V VBUS supplied via U11 AP2171WG-7 (1A current-limited, controlled by U10 MCP23S17 GPA3)
  */
 

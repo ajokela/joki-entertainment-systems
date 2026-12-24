@@ -6,7 +6,7 @@
 #include <stdint.h>
 
 /* ============================================================================
- * JES Phase 0 Rev 0.5 — Hardware Bring-Up & IC Soundness Self-Test Suite
+ * JES Phase 0 Rev 0.7 — Hardware Bring-Up & IC Soundness Self-Test Suite
  *
  * Verifies every critical IC on the console motherboard at bring-up:
  *   1. U10 MCP23S17-E/SS SPI register readback & POR-safe Hi-Z reset state

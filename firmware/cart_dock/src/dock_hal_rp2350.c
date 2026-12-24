@@ -18,6 +18,15 @@
 #error "Define JES_DOCK_TARGET_NES=1 or JES_DOCK_TARGET_SMS=1"
 #endif
 
+/*
+ * With U2 (AP2171WG-7) off, +5V_CART drains through one 1k resistor: R21 on the NES dock, R22 on the
+ * SMS dock. Worst case (44.6 uF + 20%, 1.01k) it takes 130 ms to fall from 5.5 V to 0.5 V; after
+ * 150 ms 0.34 V is left.
+ */
+#define CART_DRAIN_MS       150u
+/* U2 takes 4 to 15 ms to report an overload on ~FLG */
+#define CART_FAULT_WAIT_MS  20u
+
 static bool g_powered = false;
 
 static void delay_us_impl(uint32_t us) {
@@ -34,9 +43,9 @@ static uint8_t  g_prg_lo = 0xFF, g_prg_hi = 0xFF;
 static uint8_t  g_chr_lo = 0xFF, g_chr_hi = 0xFF;
 
 /*
- * SN74AHCT574PW does not include Ioff partial-power-down isolation.
- * Always park LBUS0..7 and LCLK0..3 at 0V whenever +5V_CART is powered off
- * so zero current can back-power +5V_CART through input ESD clamp diodes.
+ * The SN74AHCT574PW latches have no Ioff (partial power-down) rating, so nothing may feed them
+ * through their inputs while they have no supply. LBUS0..7 and LCLK0..3 are held low from before
+ * +5V_CART switches off until it is back up and checked.
  */
 static void nes_park_latches_low(void) {
     pio_sm_set_enabled(pio0, g_sm_latch, false);
@@ -64,6 +73,7 @@ static void nes_unpark_latches_pio(void) {
 static inline void nes_set_prg_data_dir(bool out) {
     if (out) {
         gpio_put(NES_PIN_PRG_DIR, 1); /* A->B (3.3V -> 5V) */
+        busy_wait_at_least_cycles(4u); /* SN74LXC8T245 lets go of the 3.3V side within 19ns */
         for (uint u = 0; u < 8; u++) gpio_set_dir(NES_PIN_PRG_D_BASE + u, GPIO_OUT);
     } else {
         for (uint u = 0; u < 8; u++) gpio_set_dir(NES_PIN_PRG_D_BASE + u, GPIO_IN);
@@ -74,6 +84,7 @@ static inline void nes_set_prg_data_dir(bool out) {
 static inline void nes_set_chr_data_dir(bool out) {
     if (out) {
         gpio_put(NES_PIN_CHR_DIR, 1);
+        busy_wait_at_least_cycles(4u);
         for (uint u = 0; u < 8; u++) gpio_set_dir(NES_PIN_CHR_D_BASE + u, GPIO_OUT);
     } else {
         for (uint u = 0; u < 8; u++) gpio_set_dir(NES_PIN_CHR_D_BASE + u, GPIO_IN);
@@ -139,7 +150,8 @@ static jes_dock_type_t nes_get_type(void) { return JES_DOCK_TYPE_NES_72PIN; }
 static void nes_init_hw(void) {
     /* Safe boot state: power OFF, all buffers Hi-Z */
     gpio_init(NES_PIN_CART_PWR_EN); gpio_set_dir(NES_PIN_CART_PWR_EN, GPIO_OUT); gpio_put(NES_PIN_CART_PWR_EN, 0);
-    gpio_init(NES_PIN_CART_OE_N);   gpio_set_dir(NES_PIN_CART_OE_N, GPIO_OUT);   gpio_put(NES_PIN_CART_OE_N, 1);
+    /* Level before direction: after a quick reset +5V_CART is still up, so the buffers must not switch on even briefly */
+    gpio_init(NES_PIN_CART_OE_N);   gpio_put(NES_PIN_CART_OE_N, 1);   gpio_set_dir(NES_PIN_CART_OE_N, GPIO_OUT);
     gpio_init(NES_PIN_CART_FAULT_N); gpio_set_dir(NES_PIN_CART_FAULT_N, GPIO_IN); gpio_pull_up(NES_PIN_CART_FAULT_N);
     gpio_init(NES_PIN_BTN_ACTION_N); gpio_set_dir(NES_PIN_BTN_ACTION_N, GPIO_IN); gpio_pull_up(NES_PIN_BTN_ACTION_N);
     gpio_init(NES_PIN_LED_ACT);     gpio_set_dir(NES_PIN_LED_ACT, GPIO_OUT);     gpio_put(NES_PIN_LED_ACT, 0);
@@ -193,56 +205,62 @@ static void nes_set_leds(bool act, bool err) {
     gpio_put(NES_PIN_LED_ERR, err ? 1 : 0);
 }
 
-static bool nes_power_set(bool enable) {
-    if (!enable) {
-        /* Glitch-free battery-save-safe power-down sequence */
-        nes_m2_pio_stop();
-        gpio_put(NES_PIN_PRG_CE_N, 1);
-        gpio_put(NES_PIN_PRG_RW, 1);
-        gpio_put(NES_PIN_M2, 0);
-        gpio_put(NES_PIN_CHR_RD_N, 1);
-        gpio_put(NES_PIN_CHR_WR_N, 1);
-        gpio_put(NES_PIN_LATCH_OE_N, 1);
-        busy_wait_us_32(10);
-        gpio_put(NES_PIN_CART_OE_N, 1); /* Ioff Hi-Z isolation */
-        nes_park_latches_low();       /* Zero back-powering into unpowered SN74AHCT574PW */
-        nes_set_prg_data_dir(false);
-        nes_set_chr_data_dir(false);
-        gpio_put(NES_PIN_CART_PWR_EN, 0);
-        g_powered = false;
-        g_prg_lo = g_prg_hi = g_chr_lo = g_chr_hi = 0xFF;
-        busy_wait_ms(20);
-        return true;
-    }
-
-    /* Safe power-up sequence */
+/* Everything at rest: enables high, M2 low, latches off with their inputs low, data pins as inputs */
+static void nes_bus_idle(void) {
     nes_m2_pio_stop();
-    nes_park_latches_low();
-    gpio_put(NES_PIN_CART_OE_N, 1);
-    gpio_put(NES_PIN_LATCH_OE_N, 1);
     gpio_put(NES_PIN_PRG_CE_N, 1);
     gpio_put(NES_PIN_PRG_RW, 1);
     gpio_put(NES_PIN_M2, 0);
     gpio_put(NES_PIN_CHR_RD_N, 1);
     gpio_put(NES_PIN_CHR_WR_N, 1);
-    gpio_put(NES_PIN_CART_PWR_EN, 1);
-    busy_wait_ms(12);
+    gpio_put(NES_PIN_LATCH_OE_N, 1);
+    busy_wait_us_32(10);
+    nes_park_latches_low();
+    g_prg_lo = g_prg_hi = g_chr_lo = g_chr_hi = 0xFF;
+    nes_set_prg_data_dir(false);
+    nes_set_chr_data_dir(false);
+}
 
-    if (nes_is_fault()) {
-        gpio_put(NES_PIN_CART_PWR_EN, 0);
-        nes_set_leds(false, true);
-        g_powered = false;
-        return false;
+/* The buffers keep driving the idle levels until +5V_CART has drained, so a cartridge with a save
+ * battery never sees its /CE, /WR or M2 lines float. */
+static void nes_power_off(void) {
+    nes_bus_idle();
+    gpio_put(NES_PIN_CART_PWR_EN, 0);
+    g_powered = false;
+    busy_wait_ms(CART_DRAIN_MS);
+    gpio_put(NES_PIN_CART_OE_N, 1);
+}
+
+static bool nes_power_fault(void) {
+    nes_set_leds(false, true);
+    nes_power_off();
+    return false;
+}
+
+static bool nes_power_set(bool enable) {
+    if (!enable) {
+        nes_power_off();
+        return true;
     }
 
+    /* Buffers on before the supply: the outputs of the SN74LXC8T245 stay off while its 5 V side has
+     * no supply and then rise with it. Its data sheet allows the two supplies in any order. */
+    nes_bus_idle();
     gpio_put(NES_PIN_CART_OE_N, 0);
+    gpio_put(NES_PIN_CART_PWR_EN, 1);
+    busy_wait_ms(CART_FAULT_WAIT_MS);
+    if (nes_is_fault()) return nes_power_fault();
+
     nes_unpark_latches_pio();
-    g_prg_lo = g_prg_hi = g_chr_lo = g_chr_hi = 0xFF;
     nes_set_prg_addr(0x8000u);
     nes_set_chr_addr(0x0000u);
     gpio_put(NES_PIN_LATCH_OE_N, 0);
     g_powered = true;
     nes_m2_pio_start();
+
+    /* Look again with the latches on and M2 running: an overload that starts now needs the same time */
+    busy_wait_ms(CART_FAULT_WAIT_MS);
+    if (nes_is_fault()) return nes_power_fault();
     return true;
 }
 
@@ -372,6 +390,7 @@ static const jes_dock_hal_t g_rp2350_hal = {
 static inline void sms_set_data_dir(bool out) {
     if (out) {
         gpio_put(SMS_PIN_DATA_DIR, 1);
+        busy_wait_at_least_cycles(4u); /* SN74LXC8T245 lets go of the 3.3V side within 19ns */
         for (uint u = 0; u < 8; u++) gpio_set_dir(SMS_PIN_D_BASE + u, GPIO_OUT);
     } else {
         for (uint u = 0; u < 8; u++) gpio_set_dir(SMS_PIN_D_BASE + u, GPIO_IN);
@@ -390,7 +409,8 @@ static jes_dock_type_t sms_get_type(void) { return JES_DOCK_TYPE_SMS_50PIN; }
 
 static void sms_init_hw(void) {
     gpio_init(SMS_PIN_CART_PWR_EN); gpio_set_dir(SMS_PIN_CART_PWR_EN, GPIO_OUT); gpio_put(SMS_PIN_CART_PWR_EN, 0);
-    gpio_init(SMS_PIN_CART_OE_N);   gpio_set_dir(SMS_PIN_CART_OE_N, GPIO_OUT);   gpio_put(SMS_PIN_CART_OE_N, 1);
+    /* Level before direction: after a quick reset +5V_CART is still up, so the buffers must not switch on even briefly */
+    gpio_init(SMS_PIN_CART_OE_N);   gpio_put(SMS_PIN_CART_OE_N, 1);   gpio_set_dir(SMS_PIN_CART_OE_N, GPIO_OUT);
     gpio_init(SMS_PIN_CART_FAULT_N); gpio_set_dir(SMS_PIN_CART_FAULT_N, GPIO_IN); gpio_pull_up(SMS_PIN_CART_FAULT_N);
     gpio_init(SMS_PIN_BTN_ACTION_N); gpio_set_dir(SMS_PIN_BTN_ACTION_N, GPIO_IN); gpio_pull_up(SMS_PIN_BTN_ACTION_N);
     gpio_init(SMS_PIN_LED_ACT);     gpio_set_dir(SMS_PIN_LED_ACT, GPIO_OUT);     gpio_put(SMS_PIN_LED_ACT, 0);
@@ -428,39 +448,57 @@ static void sms_set_leds(bool act, bool err) {
     gpio_put(SMS_PIN_LED_ERR, err ? 1 : 0);
 }
 
+/* Everything at rest: enables high, reset low, data pins as inputs. IORQ, M1 and RFSH stay high from
+ * init on, and SMS_CLK keeps running, as on a real Master System. */
+static void sms_bus_idle(void) {
+    gpio_put(SMS_PIN_WR_N, 1);
+    gpio_put(SMS_PIN_RD_N, 1);
+    gpio_put(SMS_PIN_MREQ_N, 1);
+    gpio_put(SMS_PIN_CE_N, 1);
+    gpio_put(SMS_PIN_M07_N, 1);
+    gpio_put(SMS_PIN_M8B_N, 1);
+    gpio_put(SMS_PIN_MCF_N, 1);
+    gpio_put(SMS_PIN_RST_N, 0);
+    busy_wait_us_32(10);
+    sms_set_data_dir(false);
+}
+
+/* The buffers keep driving the idle levels until +5V_CART has drained, so a cartridge with a save
+ * battery never sees its /CE, /WR or reset lines float. */
+static void sms_power_off(void) {
+    sms_bus_idle();
+    gpio_put(SMS_PIN_CART_PWR_EN, 0);
+    g_powered = false;
+    busy_wait_ms(CART_DRAIN_MS);
+    gpio_put(SMS_PIN_CART_OE_N, 1);
+}
+
+static bool sms_power_fault(void) {
+    sms_set_leds(false, true);
+    sms_power_off();
+    return false;
+}
+
 static bool sms_power_set(bool enable) {
     if (!enable) {
-        gpio_put(SMS_PIN_WR_N, 1);
-        gpio_put(SMS_PIN_RD_N, 1);
-        gpio_put(SMS_PIN_MREQ_N, 1);
-        gpio_put(SMS_PIN_CE_N, 1);
-        gpio_put(SMS_PIN_M07_N, 1);
-        gpio_put(SMS_PIN_M8B_N, 1);
-        gpio_put(SMS_PIN_MCF_N, 1);
-        gpio_put(SMS_PIN_RST_N, 0);
-        busy_wait_us_32(10);
-        gpio_put(SMS_PIN_CART_OE_N, 1); /* Full Ioff Hi-Z on all 6 SN74LVC8T245PW */
-        sms_set_data_dir(false);
-        gpio_put(SMS_PIN_CART_PWR_EN, 0);
-        g_powered = false;
-        busy_wait_ms(20);
+        sms_power_off();
         return true;
     }
 
-    gpio_put(SMS_PIN_CART_OE_N, 1);
-    gpio_put(SMS_PIN_RST_N, 0);
-    gpio_put(SMS_PIN_CART_PWR_EN, 1);
-    busy_wait_ms(12);
-    if (sms_is_fault()) {
-        gpio_put(SMS_PIN_CART_PWR_EN, 0);
-        sms_set_leds(false, true);
-        g_powered = false;
-        return false;
-    }
+    /* Buffers on before the supply: the outputs of the SN74LXC8T245 stay off while its 5 V side has
+     * no supply and then rise with it. Its data sheet allows the two supplies in any order. */
+    sms_bus_idle();
     gpio_put(SMS_PIN_CART_OE_N, 0);
-    busy_wait_ms(2);
+    gpio_put(SMS_PIN_CART_PWR_EN, 1);
+    busy_wait_ms(CART_FAULT_WAIT_MS);
+    if (sms_is_fault()) return sms_power_fault();
+
     gpio_put(SMS_PIN_RST_N, 1);
     g_powered = true;
+
+    /* Look again with the cartridge out of reset: an overload that starts now needs the same time */
+    busy_wait_ms(CART_FAULT_WAIT_MS);
+    if (sms_is_fault()) return sms_power_fault();
     return true;
 }
 

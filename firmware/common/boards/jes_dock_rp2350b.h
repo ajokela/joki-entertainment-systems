@@ -1,9 +1,9 @@
 /*
- * JES Modular USB-C Cartridge Reader Docks (NES Rev 0.1 / SMS Rev 0.2)
+ * JES Modular USB-C Cartridge Reader Docks (NES Rev 0.3 / SMS Rev 0.4)
  * Custom RP2350B Board Header
  *
  * Silicon: Raspberry Pi RP2350B (QFN-80, 48 GPIOs: GPIO0..GPIO47)
- * Flash:   Winbond W25Q32JVSSIQ (4 MB QSPI Flash on QMI CS0n)
+ * Flash:   Winbond W25Q128JVSIQ (16 MB QSPI Flash on QMI CS0n)
  * Crystal: Abracon ABM8-272-T3 (12.000 MHz, 10 pF)
  */
 
@@ -17,9 +17,11 @@
 #define PICO_RP2350A 0
 #endif
 
-/* 4 MB QSPI Flash (W25Q32JVSSIQ) */
+/* 16 MB QSPI Flash (W25Q128JVSIQ). The SDK sizes the linker's flash region from the next line,
+ * not from the define. */
+// pico_cmake_set_default PICO_FLASH_SIZE_BYTES = (16 * 1024 * 1024)
 #ifndef PICO_FLASH_SIZE_BYTES
-#define PICO_FLASH_SIZE_BYTES (4 * 1024 * 1024)
+#define PICO_FLASH_SIZE_BYTES (16 * 1024 * 1024)
 #endif
 
 #ifndef PICO_BOOT_STAGE2_CHOOSE_W25Q080

@@ -1,5 +1,5 @@
 // ============================================================================
-// JES-DN72 Rev 0.2 — NES 72-Pin USB-C Cartridge Reader Dock (1985 NES-001 Shell)
+// JES-DN72 Rev 0.3 — NES 72-Pin USB-C Cartridge Reader Dock (1985 NES-001 Shell)
 // Stepped dark charcoal plinth + warm retro-gray chamfered upper deck +
 // full-depth 122.2 x 21.4 mm symmetric recessed NES-001 cartridge chute well (down to Z=12.1mm,
 // Z_underside=10.8mm clearing all SMD components cleanly) + low-profile KSC221J SW2 pocket &

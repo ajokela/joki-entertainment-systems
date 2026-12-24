@@ -1,5 +1,5 @@
 /*
- * JES-01 Rev 0.6 — RP2350B Dual-Core Console Main Firmware
+ * JES-01 Rev 0.7 — RP2350B Dual-Core Console Main Firmware
  *
  * Dual-PLL Integer-Exact Clock Tree (from 12.000 MHz ABM8-272-T3 Y1):
  *   pll_sys = 240.000 MHz -> clk_sys = 120.000 MHz (PIO-USB exact 10x 12 Mbps, QMI PSRAM 60 MHz)
@@ -16,7 +16,7 @@
  *
  * Core 1 (HDMI Video+Audio / ESP32 Bluepad32 IPC / J_ACC PIO-USB Host):
  *   - Runs 640x480p60 HDMI + 48 kHz L-PCM Audio Data Islands via chained 2-channel HSTX DMA IRQ
- *   - Polls U3 (ESP32-WROOM-32E) over spinlock-guarded SPI1 (Mode 3) for 4x BT gamepads + keyboard
+ *   - Polls U3 (ESP32-WROOM-32E) over mutex-guarded SPI1 (Mode 3) for 4x BT gamepads + keyboard
  *   - Runs serialized TinyUSB Host (PIO-USB GPIO20/21); Core 0 exclusively owns U10 MCP23S17!
  */
 
@@ -36,7 +36,7 @@
 
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
-#include "pico/critical_section.h"
+#include "pico/mutex.h"
 #include "hardware/gpio.h"
 #include "hardware/spi.h"
 #include "hardware/pio.h"
@@ -60,7 +60,7 @@ static jes_mcp23s17_t     g_mcp;
 static esp_ipc_client_t   g_esp;
 static jacc_cart_client_t g_jacc;
 static jes_osd_state_t    g_osd;
-static critical_section_t g_spi1_lock;
+static mutex_t            g_spi1_lock;
 static bool               g_psram_ok = false;
 
 /* Diagnostic SRAM fallback arenas if U5 QSPI PSRAM fails bring-up self-test (prevents BusFault) */
@@ -92,7 +92,6 @@ static bool     g_sd_was_present    = false;
 static uint32_t g_next_sd_retry_ms  = 0u;
 static uint8_t  g_reset_hold_frames = 0u;
 static uint8_t  g_65c02_nmi_hold    = 0u;
-static uint8_t  g_z80_nmi_hold      = 0u;
 static jes_z80_bus_state_t g_z80_bus = {
     .prev_mreq_n    = true,
     .prev_iorq_n    = true,
@@ -185,24 +184,28 @@ static inline uint8_t read_data_bus(void) {
 }
 
 /* ============================================================================
- * Spinlock-Guarded Shared SPI1 Transport (Mode 3: U10 MCP23S17 + U3 ESP32 IPC)
+ * Mutex-Guarded Shared SPI1 Transport (Mode 3: U10 MCP23S17 + U3 ESP32 IPC)
+ *
+ * A mutex and not a critical_section, because interrupts must stay on during a transfer: one 32-byte ESP32
+ * packet takes 34 us at 7.5 MHz and Core 1 has to serve the HDMI interrupt every 31.75 us.
+ * No interrupt handler may use SPI1.
  * ============================================================================ */
 static void spi1_mcp_xfer(const uint8_t *tx, uint8_t *rx, size_t len, void *ctx) {
     (void)ctx;
-    critical_section_enter_blocking(&g_spi1_lock);
+    mutex_enter_blocking(&g_spi1_lock);
     gpio_put(JES_PIN_EXP_CS_N, 0);
     spi_write_read_blocking(spi1, tx, rx, len);
     gpio_put(JES_PIN_EXP_CS_N, 1);
-    critical_section_exit(&g_spi1_lock);
+    mutex_exit(&g_spi1_lock);
 }
 
 static void spi1_esp_xfer(const uint8_t *tx, uint8_t *rx, size_t len, void *ctx) {
     (void)ctx;
-    critical_section_enter_blocking(&g_spi1_lock);
+    mutex_enter_blocking(&g_spi1_lock);
     gpio_put(JES_PIN_ESP_CS_N, 0);
     spi_write_read_blocking(spi1, tx, rx, len);
     gpio_put(JES_PIN_ESP_CS_N, 1);
-    critical_section_exit(&g_spi1_lock);
+    mutex_exit(&g_spi1_lock);
 }
 
 static void bus_delay_us(uint32_t us, void *ctx) {
@@ -308,16 +311,17 @@ static void __no_inline_not_in_flash_func(run_physical_65c02_cycles)(uint32_t cy
     jes_audio_tick_cpu_cycles(&g_sys, cycles, turbo);
 }
 
+/* Drop a 65C02 NMI that is still going out and let CPU_NMIB go high again. Once the count is 0 the bus loop leaves the
+ * line alone. If it stayed low, the next program's first NMI could have no falling edge. */
+static void clear_65c02_nmi(void) {
+    g_65c02_nmi_hold = 0u;
+    sio_hw->gpio_set = 1u << JES_PIN_CPU_NMIB;
+}
+
 /* Execute one full bus-servicing Z84C00 T-state from SRAM (shared by normal execution & ~BUSREQ drain).
  * Returns true when check_low_idle is requested and the M-cycle is completely finished (mreq_n && iorq_n). */
 static bool __not_in_flash_func(hw_step_z80_bus_tstate)(bool check_low_idle) {
-    if (__builtin_expect((g_z80_nmi_hold | (uint8_t)g_sys.z80_nmi_pending) != 0u, 0)) {
-        if (jes_hw_z80_step_nmi(&g_sys, &g_z80_nmi_hold)) {
-            sio_hw->gpio_clr = 1u << JES_PIN_CPU_NMIB;
-        } else {
-            sio_hw->gpio_set = 1u << JES_PIN_CPU_NMIB;
-        }
-    }
+    jes_hw_z80_send_pending_nmi(&g_mcp, &g_sys);
 
     if (jes_hw_z80_irq_low(&g_sys)) sio_hw->gpio_clr = 1u << JES_PIN_CPU_IRQB;
     else                            sio_hw->gpio_set = 1u << JES_PIN_CPU_IRQB;
@@ -381,7 +385,6 @@ static void __not_in_flash_func(hw_z80_drain_service_cb)(void *ctx) {
 static void __no_inline_not_in_flash_func(run_physical_z80_tstates)(uint32_t tstates) {
     if (g_sys.z80_reset_req) {
         g_sys.z80_reset_req = false;
-        g_z80_nmi_hold = 0u;
         jes_z80_bus_state_reset(&g_z80_bus);
         set_data_bus_in();
         /* Independent Z84C00 reset on U10 GPB0 — never resets W65C02S! */
@@ -409,9 +412,6 @@ static void __no_inline_not_in_flash_func(run_physical_z80_tstates)(uint32_t tst
 
     if (!g_z80_bus.driving_data) {
         set_data_bus_in();
-    }
-    if (g_z80_nmi_hold == 0u) {
-        sio_hw->gpio_set = 1u << JES_PIN_CPU_NMIB;
     }
     g_sys.z80_bus_active = false;
 }
@@ -453,7 +453,6 @@ static void selftest_hw_z80_step(uint8_t (*mem_read)(uint16_t, void *),
                                  void (*io_write)(uint8_t, uint8_t, void *),
                                  void *mctx, void *ctx) {
     (void)ctx;
-    gpio_put(JES_PIN_CPU_NMIB, 1);
     gpio_put(JES_PIN_CPU_IRQB, 1);
     gpio_put(JES_PIN_Z80_CLK, 1);
     busy_wait_at_least_cycles(24u); /* >= 200 ns @ 120 MHz */
@@ -542,8 +541,7 @@ static void boot_to_bios_menu_hw(void) {
     save_active_wram_hw();
     g_active_rom_idx = -1;
     g_osd.active_rom_idx = -1;
-    g_65c02_nmi_hold = 0u;
-    g_z80_nmi_hold   = 0u;
+    clear_65c02_nmi();
     jes_z80_bus_state_reset(&g_z80_bus);
     set_data_bus_in();
 
@@ -578,8 +576,7 @@ static void launch_sdcard_rom_hw(uint8_t rom_idx) {
 
     g_active_rom_idx = (int)rom_idx;
     g_osd.active_rom_idx = (int)rom_idx;
-    g_65c02_nmi_hold = 0u;
-    g_z80_nmi_hold   = 0u;
+    clear_65c02_nmi();
     g_sys.z80_reset_req = false;
     jes_z80_bus_state_reset(&g_z80_bus);
     set_data_bus_in();
@@ -605,8 +602,7 @@ static void launch_jacc_cartridge_hw(void) {
     if (loaded) {
         g_active_rom_idx = -2;
         g_osd.active_rom_idx = -2;
-        g_65c02_nmi_hold = 0u;
-        g_z80_nmi_hold   = 0u;
+        clear_65c02_nmi();
         g_sys.z80_reset_req = false;
         jes_z80_bus_state_reset(&g_z80_bus);
         set_data_bus_in();
@@ -700,11 +696,13 @@ int main(void) {
     gpio_init(JES_PIN_Z80_MREQ_QUAL_N); gpio_set_dir(JES_PIN_Z80_MREQ_QUAL_N, GPIO_IN);
     gpio_init(JES_PIN_Z80_IORQ_N);      gpio_set_dir(JES_PIN_Z80_IORQ_N, GPIO_IN);
 
-    /* 4. Configure shared SPI1 in SPI Mode 3 (CPOL=1, CPHA=1) @ 10 MHz for U10 MCP23S17 + U3 ESP32 */
-    critical_section_init(&g_spi1_lock);
+    /* 4. Configure shared SPI1 in SPI Mode 3 (CPOL=1, CPHA=1) @ 7.5 MHz for U10 MCP23S17 + U3 ESP32.
+     * Asking for 8 MHz gives 7.5 MHz from the 120 MHz clock. Not faster: the ESP32 puts out its data up to
+     * 44 ns after the clock edge (native pins), U16 adds 5 ns, and half a clock is 67 ns (50 ns at 10 MHz). */
+    mutex_init(&g_spi1_lock);
     gpio_init(JES_PIN_EXP_CS_N); gpio_set_dir(JES_PIN_EXP_CS_N, GPIO_OUT); gpio_put(JES_PIN_EXP_CS_N, 1);
     gpio_init(JES_PIN_ESP_CS_N); gpio_set_dir(JES_PIN_ESP_CS_N, GPIO_OUT); gpio_put(JES_PIN_ESP_CS_N, 1);
-    spi_init(spi1, 10000000);
+    spi_init(spi1, 8000000);
     spi_set_format(spi1, 8, SPI_CPOL_1, SPI_CPHA_1, SPI_MSB_FIRST);
     gpio_set_function(JES_PIN_SPI1_SCK,  GPIO_FUNC_SPI);
     gpio_set_function(JES_PIN_SPI1_MOSI, GPIO_FUNC_SPI);
@@ -791,7 +789,7 @@ int main(void) {
                     g_esp_was_online = true;
                     g_sd_was_present = sd_now_present;
                     if (g_active_rom_idx == -1) {
-                        g_65c02_nmi_hold = 0u;
+                        clear_65c02_nmi();
                         jes_load_bios(&g_sys, k_jes_bios_rom, sizeof(k_jes_bios_rom));
                         jes_mcp_set_bus_owner(&g_mcp, JES_BUS_OWNER_65C02);
                         jes_mcp_pulse_w65c02_reset(&g_mcp, 2000u);
@@ -883,8 +881,7 @@ int main(void) {
                 launch_jacc_cartridge_hw();
                 g_osd.open = false;
             } else if (act == JES_OSD_ACT_SOFT_RESET) {
-                g_65c02_nmi_hold = 0u;
-                g_z80_nmi_hold   = 0u;
+                clear_65c02_nmi();
                 jes_z80_bus_state_reset(&g_z80_bus);
                 set_data_bus_in();
                 jes_reset(&g_sys, false);

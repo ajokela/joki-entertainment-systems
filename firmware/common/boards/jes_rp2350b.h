@@ -1,5 +1,5 @@
 /*
- * JES Phase 0 Rev 0.5 Console Motherboard — Custom RP2350B Board Header
+ * JES Phase 0 Rev 0.7 Console Motherboard — Custom RP2350B Board Header
  *
  * Silicon: Raspberry Pi RP2350B (QFN-80, 48 GPIOs: GPIO0..GPIO47)
  * Flash:   Winbond W25Q128JVSIQ (16 MB QSPI Flash on QMI CS0n)
@@ -17,7 +17,9 @@
 #define PICO_RP2350A 0
 #endif
 
-/* 16 MB QSPI Flash (W25Q128JVSIQ) */
+/* 16 MB QSPI Flash (W25Q128JVSIQ). The SDK sizes the linker's flash region from the next line,
+ * not from the define. */
+// pico_cmake_set_default PICO_FLASH_SIZE_BYTES = (16 * 1024 * 1024)
 #ifndef PICO_FLASH_SIZE_BYTES
 #define PICO_FLASH_SIZE_BYTES (16 * 1024 * 1024)
 #endif

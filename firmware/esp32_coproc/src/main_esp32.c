@@ -1,5 +1,5 @@
 /*
- * JES-01 Rev 0.6 — ESP32-WROOM-32E Wireless Controller & microSD Co-Processor
+ * JES-01 Rev 0.7 — ESP32-WROOM-32E Wireless Controller & microSD Co-Processor
  *
  * Verified ESP32-WROOM-32E Pinout (checked by hardware/verify_all_ics.py):
  *   microSD (SPI2_HOST HSPI): MISO=GPIO32, CD_N=GPIO33, CS=GPIO25, SCK=GPIO26, MOSI=GPIO27

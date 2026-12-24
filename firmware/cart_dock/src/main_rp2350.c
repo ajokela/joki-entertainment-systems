@@ -61,6 +61,7 @@ int main(void) {
     tusb_init();
 
     bool prev_btn = false;
+    uint32_t btn_time = time_us_32();
     while (true) {
         tud_task();
 
@@ -70,8 +71,11 @@ int main(void) {
             hal->set_leds(false, true);
         }
 
-        /* Front READ/EJECT button safely powers down cartridge for hot-swap removal */
+        /* Front READ/EJECT button safely powers down cartridge for hot-swap removal. Changes within
+         * 30 ms of the last one are contact bounce, not a second press. */
         bool btn = hal->button_pressed();
+        if (btn != prev_btn && time_us_32() - btn_time < 30000u) btn = prev_btn;
+        bool btn_change = btn != prev_btn;
         if (btn && !prev_btn) {
             if (hal->is_powered()) {
                 hal->power_set(false);
@@ -82,6 +86,7 @@ int main(void) {
             }
         }
         prev_btn = btn;
+        if (btn_change) btn_time = time_us_32();
 
         /* Stream incoming framed JECD packets from JES J_ACC or Mac/PC */
         if (tud_cdc_available()) {

@@ -12,7 +12,7 @@ extern "C" {
 #endif
 
 /*
- * JES Phase 0 Rev 0.5 — ESP32 SPI2 Slave IPC Protocol Engine
+ * JES Phase 0 Rev 0.7 — ESP32 SPI2 Slave IPC Protocol Engine
  *
  * Designed so the core framing/dispatch engine (jes_esp_slave_t) is 100% portable
  * C11 and unit-tested directly against firmware/rp2350_console/src/esp32_ipc_client.c

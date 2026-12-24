@@ -1,5 +1,5 @@
 /*
- * JES-01 Rev 0.6 — Hardware Bring-Up & IC Soundness Self-Test Suite
+ * JES-01 Rev 0.7 — Hardware Bring-Up & IC Soundness Self-Test Suite
  */
 
 #include "jes_selftest.h"

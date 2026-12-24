@@ -9,7 +9,7 @@
 #endif
 
 /*
- * Contention-Proof MCP23S17-E/SS Driver for JES-01 Rev 0.6
+ * Contention-Proof MCP23S17-E/SS Driver for JES-01 Rev 0.7
  * Guarantees:
  *   1. Break-before-make switching between U1A (W65C02S) and U1B (Z84C00):
  *      BE_6502 and Z80_BUSRQ_N are NEVER asserted simultaneously on the wire.
@@ -19,6 +19,8 @@
  *      BE_6502 is ever asserted.
  *   3. Independent W65C02S (GPA0), Z84C00 (GPB0), and open-drain ESP32 (GPB3) resets.
  *   4. USB-C J_ACC cold-socket CC1/CC2 Rd sink attach gating + instant ~FLG cutoff.
+ *   5. Z84C00 ~NMI (GPB6) idles at 1. Its latch bit is 1 before the pin becomes an output and in
+ *      every later OLATB write. Only jes_mcp_pulse_z80_nmi() takes it low.
  */
 
 static void __not_in_flash_func(mcp_write_reg)(jes_mcp23s17_t *m, uint8_t reg, uint8_t val) {
@@ -43,15 +45,17 @@ void jes_mcp_init(jes_mcp23s17_t *m,
     m->delay_us = delay_us;
     m->ctx = ctx;
     m->olata = 0x00u; /* All Port A outputs LOW: CPU_RESB=0, BE=0, BUSRQ_N=0, VBUS_EN=0, LEDs=0 */
-    m->olatb = 0x00u; /* GPB0 Z80_RESB=0 (reset), GPB3 ESP_RST_N=0 (open-drain latch ready) */
-    m->iodirb = MCP_IODIRB_DEFAULT; /* GPB0 OUT, GPB1..7 IN (GPB3 Hi-Z!) */
+    /* GPB0 Z80_RESB=0 (reset), GPB3 ESP_RST_N=0 (open-drain latch ready), GPB6 Z80_NMI_N=1 (idle) */
+    m->olatb = MCP_BITB_Z80_NMI_N;
+    m->iodirb = MCP_IODIRB_DEFAULT; /* GPB0 & GPB6 OUT, the rest IN (GPB3 Hi-Z!) */
     m->owner = JES_BUS_OWNER_NONE;
     m->reset_released = false;
     m->z80_reset_released = false;
     m->z80_busack_confirmed = false;
     m->acc_vbus_en = false;
 
-    /* Pre-load OLATA/OLATB = 0x00 BEFORE switching output pins from Hi-Z input to output! */
+    /* Pre-load OLATA/OLATB BEFORE switching output pins from Hi-Z input to output! After power-on OLATB is 0,
+     * so the other order would pull Z80_NMI_N low for a moment. */
     mcp_write_reg(m, MCP23S17_REG_IOCON, 0x00u);
     mcp_write_reg(m, MCP23S17_REG_OLATA, m->olata);
     mcp_write_reg(m, MCP23S17_REG_OLATB, m->olatb);
@@ -59,7 +63,7 @@ void jes_mcp_init(jes_mcp23s17_t *m,
     /* Pull-ups on Z80_BUSAK_N & Z80_M1_N only; NEVER enable internal PU on CC1/CC2 (36k Rp) or ESP_RST_N! */
     mcp_write_reg(m, MCP23S17_REG_GPPUB, (uint8_t)(MCP_BITB_Z80_BUSAK_N | MCP_BITB_Z80_M1_N));
     mcp_write_reg(m, MCP23S17_REG_IODIRA, MCP_BIT_ACC_FAULT_N); /* GPA0..6 OUT, GPA7 IN */
-    mcp_write_reg(m, MCP23S17_REG_IODIRB, m->iodirb);           /* GPB0 OUT, GPB1..7 IN */
+    mcp_write_reg(m, MCP23S17_REG_IODIRB, m->iodirb);           /* GPB0 & GPB6 OUT, the rest IN */
 }
 
 void jes_mcp_set_z80_clock_cb(jes_mcp23s17_t *m,
@@ -261,6 +265,18 @@ void jes_mcp_pulse_z80_reset(jes_mcp23s17_t *m, uint32_t hold_us) {
     if (prev_owner != JES_BUS_OWNER_NONE) {
         jes_mcp_set_bus_owner(m, prev_owner);
     }
+}
+
+/*
+ * One Z84C00 ~NMI. The Z80 reacts to the falling edge and needs only about 80 ns low. The two SPI writes are
+ * microseconds apart, so no Z80 clocks have to be counted. The Z80 remembers the edge while its clock is stopped
+ * or the bus is taken away, so this works at any point of a bus cycle and during a ~BUSREQ drain.
+ */
+void __not_in_flash_func(jes_mcp_pulse_z80_nmi)(jes_mcp23s17_t *m) {
+    m->olatb &= (uint8_t)~MCP_BITB_Z80_NMI_N;
+    mcp_write_reg(m, MCP23S17_REG_OLATB, m->olatb);
+    m->olatb |= MCP_BITB_Z80_NMI_N;
+    mcp_write_reg(m, MCP23S17_REG_OLATB, m->olatb);
 }
 
 void jes_mcp_pulse_esp_reset(jes_mcp23s17_t *m, uint32_t hold_us) {

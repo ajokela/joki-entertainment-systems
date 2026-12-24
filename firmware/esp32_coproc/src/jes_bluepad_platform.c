@@ -1,5 +1,5 @@
 /*
- * JES Phase 0 Rev 0.5 — Bluepad32 Custom Platform for ESP32-WROOM-32E
+ * JES Phase 0 Rev 0.7 — Bluepad32 Custom Platform for ESP32-WROOM-32E
  *
  * Supports up to 4 simultaneous Bluetooth Classic (BR/EDR) and BLE controllers
  * (8BitDo SN30 Pro, 8BitDo M30, DualSense, DualShock 4, Switch Pro, Xbox Series).

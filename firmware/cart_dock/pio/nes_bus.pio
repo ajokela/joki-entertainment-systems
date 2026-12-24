@@ -3,7 +3,7 @@
 ; ============================================================================
 ; Drives the shared 8-bit LBUS0..7 (GPIO8..15) into the 4x SN74AHCT574PW
 ; 5V address latches (U8 CHR_LO, U9 CHR_HI, U10 PRG_LO, U11 PRG_HI) via
-; LCLK pins GPIO24..27 in 20ns per byte, and provides an optional rock-steady
+; LCLK pins GPIO24..27 in under 200ns per byte, and provides an optional rock-steady
 ; 1.789773 MHz M2 duty-cycle clock for MMC1 / MMC3 / MMC5 mappers.
 ; ============================================================================
 
@@ -12,7 +12,7 @@
 
 ; TX FIFO word format (32-bit):
 ;   bits [7:0]   = 8-bit address/control byte placed on LBUS0..7
-;   bits [11:8]  = one-hot latch clock mask (0x1=CHR_L, 0x2=CHR_H, 0x4=PRG_L, 0x8=PRG_H)
+;   bits [11:8]  = latch number (0=CHR_L, 1=CHR_H, 2=PRG_L, 3=PRG_H)
 ; Executed via two quick cycles: put data on LBUS, pulse selected LCLK high, return low.
 .wrap_target
     pull block          side 0x0

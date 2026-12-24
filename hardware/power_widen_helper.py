@@ -41,6 +41,12 @@ def widen_power_tracks(board: pcbnew.BOARD, power_nets, min_clear_mm: float = 0.
 
     for fp in board.GetFootprints():
         for p in fp.Pads():
+            if p.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH:
+                # Locating-peg hole: the board rule is 0.18 mm to its edge, a little more than copper clearance
+                hx, hy = pcbnew.ToMM(p.GetPosition().x), pcbnew.ToMM(p.GetPosition().y)
+                for lyr in (pcbnew.F_Cu, pcbnew.B_Cu):
+                    obs[lyr].append(("seg", "", hx, hy, hx, hy, pcbnew.ToMM(p.GetDrillSizeX()) * 0.5 + 0.03, None))
+                continue
             if not p.IsOnCopperLayer():
                 continue
             n = p.GetNetname()

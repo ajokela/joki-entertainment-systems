@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.13)
 
-# Build JES Phase 0 Rev 0.5 RP2350B Console Firmware (.uf2):
+# Build JES Phase 0 Rev 0.7 RP2350B Console Firmware (.uf2):
 #   PICO_SDK_PATH=/path/to/pico-sdk PICO_PIO_USB_DIR=/path/to/Pico-PIO-USB \
 #     cmake -B build -G Ninja && cmake --build build
 set(PICO_PLATFORM rp2350-arm-s)

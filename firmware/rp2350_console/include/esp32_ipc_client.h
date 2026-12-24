@@ -15,8 +15,7 @@ extern "C" {
  * Portable RP2350B SPI1 Master Client for U3 (ESP32-WROOM-32E Slave)
  *
  * Transport-abstracted so the exact same code runs on RP2350B SPI1 (protected
- * by a critical_section_t) and inside host C unit tests against a simulated
- * ESP32 SPI slave.
+ * by a mutex_t) and inside host C unit tests against a simulated ESP32 SPI slave.
  */
 
 typedef struct {
