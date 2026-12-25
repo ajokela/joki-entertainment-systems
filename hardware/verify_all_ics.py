@@ -133,7 +133,7 @@ VERIFIED_MPN_FOOTPRINT = {
     "SN74CB3T3245PWR":          "TSSOP-20_4.4x6.5mm_P0.65mm",
     "MCP23S17-E/SS":            "SSOP-28_5.3x10.2mm_P0.65mm",
     "SN74LXC8T245PWR":          "TSSOP-24_4.4x7.8mm_P0.65mm",
-    "SN74AHCT574PWR":           "TSSOP-20_4.4x6.5mm_P0.65mm",
+    "SN74LV8T574PWR":           "TSSOP-20_4.4x6.5mm_P0.65mm",
     "W65C02S6TPG-14":           "DIP-40_W15.24mm_Socket",
     "Z84C0010PEG":              "DIP-40_W15.24mm_Socket",
 }
@@ -570,14 +570,14 @@ def verify_8t245_full(board, ref: str, dir_net: str, a_nets: list, b_nets: list,
     check(not bad, f"{board_name} {ref} (SN74LXC8T245PW) all 24 pins A1..A8<->B1..B8 ({'; '.join(bad) if bad else 'OK'})")
 
 
-def verify_ahct574_full(board, ref: str, clk_net: str, q_nets: list, board_name: str):
+def verify_lv8t574_full(board, ref: str, clk_net: str, q_nets: list, board_name: str):
     pm = pad_net_map(board, ref)
     expected = {"1": "LATCH_OE_N", "10": "GND", "11": clk_net, "20": "+5V_CART"}
     for i in range(8):
         expected[str(2 + i)] = f"LBUS{i}"
         expected[str(19 - i)] = q_nets[i]
     bad = [f"pin {k}: {pm.get(k)} != {v}" for k, v in expected.items() if pm.get(k) != v]
-    check(not bad, f"{board_name} {ref} (SN74AHCT574PW) all 20 pins D0..D7->Q0..Q7 ({'; '.join(bad) if bad else 'OK'})")
+    check(not bad, f"{board_name} {ref} (SN74LV8T574PW) all 20 pins D0..D7->Q0..Q7 ({'; '.join(bad) if bad else 'OK'})")
 
 
 def verify_rp2350_gpio_parity(board, mcu_ref: str, gpio_to_expected_net: dict, label: str):
@@ -825,6 +825,13 @@ def verify_console():
             bad_jh.append(f"{eref}={em} != {exp_e}")
     if set(pad_net_map(pcb, "R22").values()) != {"HDMI_SCL", "+5V_HDMI"} or set(pad_net_map(pcb, "R23").values()) != {"HDMI_SDA", "+5V_HDMI"}:
         bad_jh.append("R22/R23 1.8k DDC pull-ups miswired")
+    # A TV holds each wire at 3.3 V -5% through 50 ohm. A pin may lose 0.5 V at its rated current (RP2350 data sheet, table 1683).
+    hstx_src = open(os.path.join(FW, "rp2350_console", "src", "hstx_hdmi.c")).read()
+    m = re.search(r"^\s*gpio_set_drive_strength\(pin, GPIO_DRIVE_STRENGTH_(\d+)MA\);", hstx_src, re.M)
+    drive_ma = int(m.group(1)) if m else 4
+    series = max(float(pcb.FindFootprintByReference(f"R{n}").GetValue().rstrip("R")) for n in range(12, 20))
+    swing_mv = 3135.0 * 50.0 / (50.0 + series * 1.01 + 500.0 / drive_ma)
+    check(swing_mv >= 400.0, f"Console HDMI pins at {drive_ma} mA give a TV at least {swing_mv:.0f} mV per wire (HDMI asks for 400)")
     check(not bad_jh, f"Console J_HDMI + 8x 270R + U14/U15 TPD4E05U06DQAR ESD + U13 AP2331SA-7 + 1.8k DDC ({'; '.join(bad_jh) if bad_jh else 'OK'})")
 
     # J_SD + pull-ups
@@ -1088,12 +1095,12 @@ def verify_nes_dock():
           "NES Dock R22 (1k) between the cartridge's lockout pin and U13")
     check(set(pad_net_map(pcb, "R21").values()) == {"+5V_CART", "GND"} and pcb.FindFootprintByReference("R21").GetValue() == "1k",
           "NES Dock R21 (1k) drains +5V_CART when U2 is off")
-    verify_ahct574_full(pcb, "U8", "LCLK_CHR_L", [f"NES_CHR_A{i}_R" for i in range(8)], "NES Dock")
-    verify_ahct574_full(pcb, "U9", "LCLK_CHR_H",
+    verify_lv8t574_full(pcb, "U8", "LCLK_CHR_L", [f"NES_CHR_A{i}_R" for i in range(8)], "NES Dock")
+    verify_lv8t574_full(pcb, "U9", "LCLK_CHR_H",
                         ["NES_CHR_A8_R", "NES_CHR_A9_R", "NES_CHR_A10_R", "NES_CHR_A11_R",
                          "NES_CHR_A12_R", "NES_CHR_A13_R", "NES_CHR_NA13_R", "NES_CIC_RST_R"], "NES Dock")
-    verify_ahct574_full(pcb, "U10", "LCLK_PRG_L", [f"NES_PRG_A{i}_R" for i in range(8)], "NES Dock")
-    verify_ahct574_full(pcb, "U11", "LCLK_PRG_H",
+    verify_lv8t574_full(pcb, "U10", "LCLK_PRG_L", [f"NES_PRG_A{i}_R" for i in range(8)], "NES Dock")
+    verify_lv8t574_full(pcb, "U11", "LCLK_PRG_H",
                         ["NES_PRG_A8_R", "NES_PRG_A9_R", "NES_PRG_A10_R", "NES_PRG_A11_R",
                          "NES_PRG_A12_R", "NES_PRG_A13_R", "NES_PRG_A14_R", "NES_CIC_PAK_R"], "NES Dock")
     verify_slot_resistors(pcb, "J_NES", ["U6", "U7", "U8", "U9", "U10", "U11", "U12"],

@@ -153,10 +153,10 @@
       (place U7 52000 -86200 front -90 (PN SN74LXC8T245PW))
     )
     (component "TSSOP-20_4.4x6.5mm_P0.65mm"
-      (place U11 134000 -86200 front -90 (PN SN74AHCT574PW))
-      (place U10 121000 -86200 front -90 (PN SN74AHCT574PW))
-      (place U9 78500 -86200 front -90 (PN SN74AHCT574PW))
-      (place U8 65500 -86200 front -90 (PN SN74AHCT574PW))
+      (place U11 134000 -86200 front -90 (PN SN74LV8T574PW))
+      (place U10 121000 -86200 front -90 (PN SN74LV8T574PW))
+      (place U9 78500 -86200 front -90 (PN SN74LV8T574PW))
+      (place U8 65500 -86200 front -90 (PN SN74LV8T574PW))
     )
     (component PinHeader_1x03_P2.54mm_Vertical
       (place J_SWD 114500 -61460 front 0 (PN SWD_1x03))

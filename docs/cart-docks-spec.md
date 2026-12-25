@@ -43,7 +43,7 @@ Vintage 5 V NMOS/CMOS ROMs, mapper ASICs (MMC1, MMC3, MMC5, VRC, Sega 315-5235),
 
 ### 3.2 Independent PRG + CHR Bus Architecture (Zero Mapper Contention)
 To guarantee 100% compatibility with **MMC2, MMC3 (scanline `CHR_A12` IRQ), MMC5, Sunsoft, Konami VRC, and Namco 163** cartridges without ever shorting `PRG_A` and `CHR_A` together:
-- **4 × `SN74AHCT574PW` (TSSOP-20, 5 V octal edge-triggered latches with 3.3 V-compatible `VIH = 2.0 V` TTL inputs):** TI specifies them from 4.5 V. Behind a console whose own supply has sagged to 4.75 V they can get as little as 4.36 V, so use a supply and a cable that hold 5 V.
+- **4 × `SN74LV8T574PW` (TSSOP-20, 5 V octal edge-triggered latches with 3.3 V-compatible `VIH = 2.0 V` TTL inputs):** TI specifies them from 1.65 V to 5.5 V. Behind a console whose own supply has sagged to 4.75 V they can get as little as 4.36 V. That is fine for them, but it was too low for the `SN74AHCT574PW` used before, which has the same pins and needs 4.5 V. The old chips inside a cartridge were made for about 5 V too, so a supply and a cable that hold 5 V are still the better choice.
   - `U8`: `CHR_A0..A7` (`LCLK_CHR_L`)
   - `U9`: `CHR_A8..A13`, `CHR_/A13` (Pin 58), `CIC_RST` (Pin 70) (`LCLK_CHR_H`)
   - `U10`: `PRG_A0..A7` (`LCLK_PRG_L`)
@@ -59,7 +59,7 @@ To guarantee 100% compatibility with **MMC2, MMC3 (scanline `CHR_A12` IRQ), MMC5
 | GPIOs | Bus / Signal | Direction | Connected IC |
 | :--- | :--- | :--- | :--- |
 | `GPIO0..7` | `CHR_D0..7` | Bidir (PIO byte) | `U7` (`SN74LXC8T245PW`) |
-| `GPIO8..15` | `LBUS0..7` | Out (PIO byte) | `U8..U11` (`SN74AHCT574PW` D0..7) |
+| `GPIO8..15` | `LBUS0..7` | Out (PIO byte) | `U8..U11` (`SN74LV8T574PW` D0..7) |
 | `GPIO16..23` | `CHR_RD_N, CHR_WR_N, CIC_CLK, LATCH_OE_N_3V, PRG_CE_N, PRG_RW, M2, NES_CLK` | Out (PIO byte) | `U6` (`SN74LXC8T245PW`) |
 | `GPIO24..27` | `LCLK_CHR_L, LCLK_CHR_H, LCLK_PRG_L, LCLK_PRG_H` | Out | `U8..U11` `CLK` |
 | `GPIO28..29` | `CHR_DIR, PRG_DIR` | Out | `U7`, `U12` `DIR` |

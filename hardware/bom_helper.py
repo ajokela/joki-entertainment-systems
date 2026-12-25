@@ -11,7 +11,6 @@ ALTERNATES = {
     "AP63200WU-7": "AP63201WU-7. NEVER AP63203 or AP63205: in this circuit they put 5 V on the 3.3 V rail",
     "GRM21BR61C226ME44L": "Samsung CL21A226MOQNNNE or CL21A226MOYNNNE",
     "SN74LVC1G125DBVR": "Nexperia 74LVC1G125GV,125",
-    "SN74AHCT574PWR": "Toshiba 74VHCT574AFT or Nexperia 74AHCT574PW,118. Only AHCT or VHCT types, never AHC or VHC",
     "W25Q128JVSIQ": "W25Q64JVSSIQ. Never a type that ends in SNIQ: its body is too narrow for these pads",
     "WSL1206R2000FEA": "WSL1206R2000FEA18 or Vishay RCWE1206R200FKEA (both 0.2 ohm, 1%, 0.5 W). Never a 0 ohm link",
     "YC164-JR-0768RL": "Bourns CAY16-680J4LF. Never CAY16-681J4LF: that is 680 ohm",
@@ -24,6 +23,7 @@ ALTERNATES = {
 # Parts nobody may replace, and why
 NOTES = {
     "GRM31CR61A476KE15L": " - No +/-20% substitutes: it has to keep at least 16 uF at 5 V",
+    "SN74LV8T574PWR": " - No substitutes without asking: AHCT, VHCT and HCT types need 4.5 V, and these chips can get 4.36 V",
 }
 
 

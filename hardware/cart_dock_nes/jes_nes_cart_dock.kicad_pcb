@@ -2372,7 +2372,7 @@
 				)
 			)
 		)
-		(property "Value" "SN74AHCT574PW"
+		(property "Value" "SN74LV8T574PW"
 			(at 0 4.2 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -4087,7 +4087,7 @@
 				)
 			)
 		)
-		(property "Value" "SN74AHCT574PW"
+		(property "Value" "SN74LV8T574PW"
 			(at 0 4.2 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -9780,7 +9780,7 @@
 				)
 			)
 		)
-		(property "Value" "SN74AHCT574PW"
+		(property "Value" "SN74LV8T574PW"
 			(at 0 4.2 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -23392,7 +23392,7 @@
 				)
 			)
 		)
-		(property "Value" "SN74AHCT574PW"
+		(property "Value" "SN74LV8T574PW"
 			(at 0 4.2 270)
 			(layer "F.Fab")
 			(hide yes)

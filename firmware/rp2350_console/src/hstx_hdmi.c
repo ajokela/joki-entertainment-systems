@@ -321,6 +321,9 @@ void jes_hstx_hdmi_init(void) {
 
     for (uint pin = JES_PIN_HSTX_BASE; pin < JES_PIN_HSTX_BASE + 8u; pin++) {
         gpio_set_function(pin, GPIO_FUNC_HSTX);
+        /* Behind the 270 ohm resistors, the 4 mA that pins start with can leave a TV only 0.36 V
+         * per wire. HDMI asks for at least 0.40 V, and 12 mA gives at least 0.43 V. */
+        gpio_set_drive_strength(pin, GPIO_DRIVE_STRENGTH_12MA);
     }
 
     /* Pre-fill BOTH ping-pong buffers (scanline 0 and scanline 1) BEFORE starting DMA! */

@@ -34,7 +34,7 @@ Item #,Designator,Quantity,Manufacturer,Mfg Part #,Description / Value,Package/F
 33,U4,1,Raspberry Pi,SC1510-A4,RP2350B Dual Cortex-M33 / Hazard3 48-GPIO MCU QFN-80,QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm,Populate SMT (Top Side) - Approved alternate: SC1510(13)-A4 (the same chip)
 34,U5,1,Winbond,W25Q128JVSIQ,128Mbit (16MB) 3.3V Quad-SPI NOR Flash SOIC-8 208mil,SOIC-8_5.3x5.3mm_P1.27mm,Populate SMT (Top Side) - Approved alternate: W25Q64JVSSIQ. Never a type that ends in SNIQ: its body is too narrow for these pads
 35,"U6, U7, U12, U13",4,Texas Instruments,SN74LXC8T245PWR,8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24,TSSOP-24_4.4x7.8mm_P0.65mm,Populate SMT (Top Side)
-36,"U8, U9, U10, U11",4,Texas Instruments,SN74AHCT574PWR,Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20,TSSOP-20_4.4x6.5mm_P0.65mm,"Populate SMT (Top Side) - Approved alternate: Toshiba 74VHCT574AFT or Nexperia 74AHCT574PW,118. Only AHCT or VHCT types, never AHC or VHC"
+36,"U8, U9, U10, U11",4,Texas Instruments,SN74LV8T574PWR,Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20,TSSOP-20_4.4x6.5mm_P0.65mm,"Populate SMT (Top Side) - No substitutes without asking: AHCT, VHCT and HCT types need 4.5 V, and these chips can get 4.36 V"
 37,Y1,1,Abracon,ABM8-272-T3,XTAL 12.000MHZ 10PF SMD 3225 (RP2350 Certified),Crystal_SMD_3225-4Pin_3.2x2.5mm,Populate SMT (Top Side)
 38,J_NES,1,Xunbeifang,GNI06700,"72-Pin 2.50mm Pitch 5.00mm-Row Vertical NES Cartridge Slot, NOT 2.54mm (USER SOLDER)",NES_72Pin_Slot_P2.50mm_Vertical,DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)
 39,J_SWD,1,Harwin,M20-9990346,Optional 1x3 2.54mm RP2350B SWD Debug Header (USER SOLDER / DNP),PinHeader_1x03_P2.54mm_Vertical,DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)

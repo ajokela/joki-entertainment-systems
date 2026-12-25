@@ -76,8 +76,6 @@ Paths are inside `firmware/` in the repo. Build everything with `make fw-all` be
 - `rp2350_console/src/main_console.c`, `pause_core1_ipc()`: when core 0 lets core 1 go on, also wait until `g_core1_ipc_paused` is false again. Otherwise a second pause right after the first can take the old answer while core 1 starts one more controller poll. The gap is a few instructions long and never showed in the simulation.
 - `rp2350_console/src/esp32_ipc_client.c`, `esp_ipc_cmd()`: round the transfer lengths up to a multiple of 4 and make the two buffers fit, as Espressif asks. Today only padding can get lost.
 - `esp32_coproc/sdkconfig.defaults.esp32`: replace `CONFIG_XTAL_FREQ_AUTO=y` with `CONFIG_XTAL_FREQ_40=y`. The module always has a 40 MHz crystal, so there is no need to guess it at every start.
-
-- `rp2350_console/src/hstx_hdmi.c`, `jes_hstx_hdmi_init()`: set the eight HDMI pins to 12 mA (`gpio_set_drive_strength()`). At the 4 mA they start with, a weak chip gives 0.36 V where HDMI asks for at least 0.40 V. At 12 mA it is at least 0.44 V.
 - `cart_dock/src/dock_hal_rp2350.c`: wait 75 cycles (500 ns) instead of 55 before each read. The pull-ups on the data lines need up to about 110 ns to finish a weak "1" (5.5 V supply, 60 pF on the line), and a 250 ns ROM leaves 107 ns of today's 367.
 - `cart_dock/src/dock_protocol.c`, `id.hw_rev`: it still reports NES Rev 0.3 and SMS Rev 0.4. The boards are now Rev 0.5 and Rev 0.6. Nothing depends on it.
 - `rp2350_console/include/jes_board_rev04.h` still says Rev 0.7 and a pure 3.3 V bus. Only the comments are out of date.

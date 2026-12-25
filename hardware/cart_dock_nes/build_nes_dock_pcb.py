@@ -683,7 +683,7 @@ class NESCartDockBuilder:
             "22": "CART_OE_N", "23": "+5V_CART", "24": "+5V_CART",
         })
 
-        self.place_fp("U8", "SN74AHCT574PW", "Package_SO", "TSSOP-20_4.4x6.5mm_P0.65mm", 65.5, 86.2, -90.0, mfg="Texas Instruments", mpn="SN74AHCT574PWR", desc="Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20 (CHR_A_LO)", ref_offset=(0, -4.6))
+        self.place_fp("U8", "SN74LV8T574PW", "Package_SO", "TSSOP-20_4.4x6.5mm_P0.65mm", 65.5, 86.2, -90.0, mfg="Texas Instruments", mpn="SN74LV8T574PWR", desc="Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20 (CHR_A_LO)", ref_offset=(0, -4.6))
         self.bind("U8", {
             "1": "LATCH_OE_N",
             "2": "LBUS0", "3": "LBUS1", "4": "LBUS2", "5": "LBUS3",
@@ -694,7 +694,7 @@ class NESCartDockBuilder:
             "20": "+5V_CART",
         })
 
-        self.place_fp("U9", "SN74AHCT574PW", "Package_SO", "TSSOP-20_4.4x6.5mm_P0.65mm", 78.5, 86.2, -90.0, mfg="Texas Instruments", mpn="SN74AHCT574PWR", desc="Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20 (CHR_A_HI)", ref_offset=(0, -4.6))
+        self.place_fp("U9", "SN74LV8T574PW", "Package_SO", "TSSOP-20_4.4x6.5mm_P0.65mm", 78.5, 86.2, -90.0, mfg="Texas Instruments", mpn="SN74LV8T574PWR", desc="Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20 (CHR_A_HI)", ref_offset=(0, -4.6))
         self.bind("U9", {
             "1": "LATCH_OE_N",
             "2": "LBUS0", "3": "LBUS1", "4": "LBUS2", "5": "LBUS3",
@@ -727,7 +727,7 @@ class NESCartDockBuilder:
             "22": "CART_OE_N", "23": "+5V_CART", "24": "+5V_CART",
         })
 
-        self.place_fp("U10", "SN74AHCT574PW", "Package_SO", "TSSOP-20_4.4x6.5mm_P0.65mm", 121.0, 86.2, -90.0, mfg="Texas Instruments", mpn="SN74AHCT574PWR", desc="Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20 (PRG_A_LO)", ref_offset=(0, -4.6))
+        self.place_fp("U10", "SN74LV8T574PW", "Package_SO", "TSSOP-20_4.4x6.5mm_P0.65mm", 121.0, 86.2, -90.0, mfg="Texas Instruments", mpn="SN74LV8T574PWR", desc="Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20 (PRG_A_LO)", ref_offset=(0, -4.6))
         self.bind("U10", {
             "1": "LATCH_OE_N",
             "2": "LBUS0", "3": "LBUS1", "4": "LBUS2", "5": "LBUS3",
@@ -738,7 +738,7 @@ class NESCartDockBuilder:
             "20": "+5V_CART",
         })
 
-        self.place_fp("U11", "SN74AHCT574PW", "Package_SO", "TSSOP-20_4.4x6.5mm_P0.65mm", 134.0, 86.2, -90.0, mfg="Texas Instruments", mpn="SN74AHCT574PWR", desc="Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20 (PRG_A_HI)", ref_offset=(0, -4.6))
+        self.place_fp("U11", "SN74LV8T574PW", "Package_SO", "TSSOP-20_4.4x6.5mm_P0.65mm", 134.0, 86.2, -90.0, mfg="Texas Instruments", mpn="SN74LV8T574PWR", desc="Octal D-Type 3-State Flip-Flop 5V TTL-In TSSOP-20 (PRG_A_HI)", ref_offset=(0, -4.6))
         self.bind("U11", {
             "1": "LATCH_OE_N",
             "2": "LBUS0", "3": "LBUS1", "4": "LBUS2", "5": "LBUS3",

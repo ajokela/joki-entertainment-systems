@@ -43,7 +43,7 @@ static uint8_t  g_prg_lo = 0xFF, g_prg_hi = 0xFF;
 static uint8_t  g_chr_lo = 0xFF, g_chr_hi = 0xFF;
 
 /*
- * The SN74AHCT574PW latches have no Ioff (partial power-down) rating, so nothing may feed them
+ * The SN74LV8T574PW data sheet has no Ioff (partial power-down) rating, so nothing may feed them
  * through their inputs while they have no supply. LBUS0..7 and LCLK0..3 are held low from before
  * +5V_CART switches off until it is back up and checked.
  */
@@ -175,7 +175,7 @@ static void nes_init_hw(void) {
         gpio_init(u); gpio_set_dir(u, GPIO_IN);
     }
 
-    /* Configure PIO0 SM0 for ultra-fast 74AHCT574 latch writes, then park LOW while +5V_CART=0V */
+    /* Configure PIO0 SM0 for ultra-fast 74LV8T574 latch writes, then park LOW while +5V_CART=0V */
     uint off = pio_add_program(pio0, &nes_latch_write_program);
     g_sm_latch = pio_claim_unused_sm(pio0, true);
     pio_sm_config c = nes_latch_write_program_get_default_config(off);

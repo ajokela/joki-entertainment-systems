@@ -16,7 +16,7 @@ extern "C" {
 
 /* --- NES 72-Pin Dock (hardware/cart_dock_nes/build_nes_dock_pcb.py) --- */
 #define NES_PIN_CHR_D_BASE      0u  /* GPIO0..7   (U7  SN74LXC8T245PW bidir) */
-#define NES_PIN_LBUS_BASE       8u  /* GPIO8..15  (U8..U11 SN74AHCT574PW D0..7) */
+#define NES_PIN_LBUS_BASE       8u  /* GPIO8..15  (U8..U11 SN74LV8T574PW D0..7) */
 #define NES_PIN_CTRL_BASE       16u /* GPIO16..23 (U6  SN74LXC8T245PW A->B) */
 #define NES_PIN_CHR_RD_N        16u
 #define NES_PIN_CHR_WR_N        17u

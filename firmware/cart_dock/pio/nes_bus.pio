@@ -1,7 +1,7 @@
 ; ============================================================================
 ; JES NES 72-Pin USB-C Dock — RP2350B PIO Latch Strobe & M2 Clock Engine
 ; ============================================================================
-; Drives the shared 8-bit LBUS0..7 (GPIO8..15) into the 4x SN74AHCT574PW
+; Drives the shared 8-bit LBUS0..7 (GPIO8..15) into the 4x SN74LV8T574PW
 ; 5V address latches (U8 CHR_LO, U9 CHR_HI, U10 PRG_LO, U11 PRG_HI) via
 ; LCLK pins GPIO24..27 in under 200ns per byte, and provides an optional rock-steady
 ; 1.789773 MHz M2 duty-cycle clock for MMC1 / MMC3 / MMC5 mappers.
