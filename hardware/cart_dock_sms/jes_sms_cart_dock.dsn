@@ -69,7 +69,7 @@
       (place FID1 54620 -55120 front 0 (PN Fiducial_1mm_Mask2mm))
     )
     (component R_0603_1608Metric
-      (place R18 130500 -110200 front 0 (PN 10k))
+      (place R18 130500 -110200 front 0 (PN 1k))
       (place R17 72000 -107400 front 0 (PN 1k))
       (place R21 52400 -101200 front 0 (PN 100k))
       (place R16 65000 -107400 front 0 (PN 1k))
@@ -127,15 +127,17 @@
       (place C19 94600 -80400 front 180 (PN 100nF))
     )
     (component R_Array_Convex_4x0603
-      (place RN9 142200 -91400 front -90 (PN 4x47R))
-      (place RN8 138500 -91400 front -90 (PN 4x47R))
-      (place RN7 125800 -91400 front -90 (PN 4x47R))
-      (place RN6 122100 -91400 front -90 (PN 4x47R))
-      (place RN5 109400 -91400 front -90 (PN 4x47R))
-      (place RN4 105700 -91400 front -90 (PN 4x47R))
-      (place RN3 93000 -91400 front -90 (PN 4x47R))
-      (place RN2 89300 -91400 front -90 (PN 4x47R))
-      (place RN1 76050 -91400 front -90 (PN 4x47R))
+      (place RN11 113200 -91700 front -90 (PN 4x4.7k))
+      (place RN10 101900 -91400 front -90 (PN 4x4.7k))
+      (place RN9 142200 -91400 front -90 (PN 4x68R))
+      (place RN8 138500 -91400 front -90 (PN 4x68R))
+      (place RN7 125800 -91400 front -90 (PN 4x68R))
+      (place RN6 122100 -91400 front -90 (PN 4x68R))
+      (place RN5 109400 -91400 front -90 (PN 4x68R))
+      (place RN4 105700 -91400 front -90 (PN 4x68R))
+      (place RN3 93000 -91400 front -90 (PN 4x68R))
+      (place RN2 89300 -91400 front -90 (PN 4x68R))
+      (place RN1 76050 -91400 front -90 (PN 4x68R))
     )
     (component "TSSOP-24_4.4x7.8mm_P0.65mm"
       (place U11 141000 -85200 front -90 (PN SN74LXC8T245PW))
@@ -200,6 +202,7 @@
       (place C10 80500 -65200 front 0 (PN 100nF))
       (place C3 77000 -60500 front 0 (PN 100nF))
       (place C1 83000 -60200 front 0 (PN 4.7uF))
+      (place C39 104000 -59050 front 0 (PN 100nF))
     )
     (component "SOIC-8_5.3x5.3mm_P1.27mm"
       (place U5 80500 -70500 front 0 (PN W25Q128JVSIQ))
@@ -1064,9 +1067,9 @@
         U7-9 U7-10 U7-11 U7-12 U7-13 U6-2 U6-11 U6-12 U6-13 U6-14 U6-15 U6-16 U6-17
         J_SWD-2 C14-2 C13-2 Y1-2 Y1-4 C32-2 C31-2 C30-2 C29-2 C28-2 C12-2 C27-2 C26-2
         C25-2 C24-2 C11-2 C9-2 C23-2 C8-2 C7-2 U4-62 C10-2 U5-4 SW1-2 SW1-2@1
-        R5-2 R22-2 C6-2 C5-2 C33-2 C4-2 U2-2 C3-2 C2-2 C1-2 U1-2 U3-2 R2-2 R1-1 J_USB-A1
-        J_USB-A12 J_USB-B1 J_USB-B12 J_USB-SH J_USB-SH@1 J_USB-SH@2 J_USB-SH@3 H4-1
-        H3-1 H2-1 H1-1)
+        R5-2 R22-2 C6-2 C5-2 C33-2 C4-2 U2-2 C3-2 C2-2 C1-2 U1-2 C39-2 U3-2 R2-2 R1-1
+        J_USB-A1 J_USB-A12 J_USB-B1 J_USB-B12 J_USB-SH J_USB-SH@1 J_USB-SH@2 J_USB-SH@3
+        H4-1 H3-1 H2-1 H1-1)
     )
     (net +3V3
       (pins R18-2 R15-2 C37-1 C35-1 C22-1 C19-1 C17-1 C15-1 U11-1 U11-2 U10-1 U10-2
@@ -1075,12 +1078,14 @@
         U4-64 U4-68 U4-69 U4-76 R10-2 C10-1 U5-8 R6-2 C3-1 C2-1 U1-5)
     )
     (net +5V_VBUS
-      (pins R16-2 R23-1 C4-1 U2-5 C1-1 U1-1 U1-3 U3-5 J_USB-A4 J_USB-A9 J_USB-B4 J_USB-B9)
+      (pins R16-2 R23-1 C4-1 U2-5 C1-1 U1-1 U1-3 C39-1 U3-5 J_USB-A4 J_USB-A9 J_USB-B4
+        J_USB-B9)
     )
     (net +5V_CART
       (pins J_SMS-35 J_SMS-1 C20-1 R19-2 R14-2 R13-2 R12-2 C38-1 C36-1 C34-1 C21-1
-        C18-1 C16-1 U11-23 U11-24 U10-23 U10-24 U9-23 U9-24 U8-23 U8-24 U7-23 U7-24
-        U6-23 U6-24 R22-1 C6-1 C5-1 U2-1)
+        C18-1 C16-1 RN11-1 RN11-2 RN11-3 RN11-4 RN10-1 RN10-2 RN10-3 RN10-4 U11-23
+        U11-24 U10-23 U10-24 U9-23 U9-24 U8-23 U8-24 U7-23 U7-24 U6-23 U6-24 R22-1
+        C6-1 C5-1 U2-1)
     )
     (net +1V1
       (pins C29-1 C27-1 C11-1 C7-1 L1-1 U4-10 U4-32 U4-51 U4-65)
@@ -1350,28 +1355,28 @@
       (pins J_SMS-36 RN6-5)
     )
     (net SMS_D0
-      (pins J_SMS-24 RN5-8)
+      (pins J_SMS-24 RN11-5 RN5-8)
     )
     (net SMS_D1
-      (pins J_SMS-23 RN5-7)
+      (pins J_SMS-23 RN11-6 RN5-7)
     )
     (net SMS_D2
-      (pins J_SMS-22 RN5-6)
+      (pins J_SMS-22 RN11-7 RN5-6)
     )
     (net SMS_D3
-      (pins J_SMS-18 RN5-5)
+      (pins J_SMS-18 RN11-8 RN5-5)
     )
     (net SMS_D4
-      (pins J_SMS-17 RN4-8)
+      (pins J_SMS-17 RN10-5 RN4-8)
     )
     (net SMS_D5
-      (pins J_SMS-16 RN4-7)
+      (pins J_SMS-16 RN10-6 RN4-7)
     )
     (net SMS_D6
-      (pins J_SMS-15 RN4-6)
+      (pins J_SMS-15 RN10-7 RN4-6)
     )
     (net SMS_D7
-      (pins J_SMS-14 RN4-5)
+      (pins J_SMS-14 RN10-8 RN4-5)
     )
     (net SMS_WR_N
       (pins J_SMS-2 RN9-8)
@@ -1582,6 +1587,12 @@
     (wire (path B.Cu 600  98350 -58900  101600 -58900)(net +5V_VBUS)(type fix))
     (wire (path B.Cu 600  97600 -58150  98350 -58900)(net +5V_VBUS)(type fix))
     (wire (path B.Cu 600  97600 -57850  97600 -58150)(net +5V_VBUS)(type fix))
+    (wire (path F.Cu 500  113400 -89775  113600 -90800)(net +5V_CART)(type fix))
+    (wire (path F.Cu 300  112000 -90800  114400 -90800)(net +5V_CART)(type fix))
+    (wire (path F.Cu 300  100700 -90500  100700 -91100)(net +5V_CART)(type fix))
+    (wire (path F.Cu 300  100700 -90500  103100 -90500)(net +5V_CART)(type fix))
+    (wire (path F.Cu 500  104775 -59050  105850 -59050)(net GND)(type fix))
+    (wire (path F.Cu 600  103225 -59050  103225 -60500)(net +5V_VBUS)(type fix))
     (wire (path F.Cu 600  110475 -53000  111775 -53300)(net GND)(type fix))
     (wire (path F.Cu 600  110475 -52550  111775 -52550)(net GND)(type fix))
     (wire (path F.Cu 600  110475 -52100  111775 -51800)(net GND)(type fix))
@@ -1897,6 +1908,7 @@
     (via "Via[0-3]_600:300_um"  81300 -57620 (net +5V_VBUS)(type fix))
     (via "Via[0-3]_600:300_um"  103200 -60500 (net +5V_VBUS)(type fix))
     (via "Via[0-3]_600:300_um"  97600 -57850 (net +5V_VBUS)(type fix))
+    (via "Via[0-3]_600:300_um"  105850 -59050 (net GND)(type fix))
     (via "Via[0-3]_600:300_um"  111775 -53300 (net GND)(type fix))
     (via "Via[0-3]_600:300_um"  111775 -52550 (net GND)(type fix))
     (via "Via[0-3]_600:300_um"  111775 -51800 (net GND)(type fix))

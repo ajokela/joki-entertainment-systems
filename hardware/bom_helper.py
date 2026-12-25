@@ -5,22 +5,31 @@ import re
 from collections import defaultdict
 
 
-# Same pins, pads and ratings, checked against the makers' data sheets on 2026-12-24. The buyer may take these without asking.
+# Same pins, pads and ratings, checked against the makers' data sheets on 2026-12-24 and 25. The buyer may take these without asking.
 ALTERNATES = {
     "SC1510-A4": "SC1510(13)-A4 (the same chip)",
     "AP63200WU-7": "AP63201WU-7. NEVER AP63203 or AP63205: in this circuit they put 5 V on the 3.3 V rail",
     "GRM21BR61C226ME44L": "Samsung CL21A226MOQNNNE or CL21A226MOYNNNE",
     "SN74LVC1G125DBVR": "Nexperia 74LVC1G125GV,125",
     "SN74AHCT574PWR": "Toshiba 74VHCT574AFT or Nexperia 74AHCT574PW,118. Only AHCT or VHCT types, never AHC or VHC",
-    "GRM31CR61A476KE15L": "Samsung CL31A476MPHNNNE or Murata GRM31CR61A476ME15L. Same size only: it has to keep about 18 uF at 5 V",
-    "WSL1206R2000FEA": "WSL1206R2000FEA18, Stackpole CSR1206FKR200 or Vishay RCWE1206R200FKEA (all 0.2 ohm, 1%, 0.5 W). Never a 0 ohm link",
-    "YC164-JR-0747RL": "Bourns CAY16-470J4LF",
+    "W25Q128JVSIQ": "W25Q64JVSSIQ. Never a type that ends in SNIQ: its body is too narrow for these pads",
+    "WSL1206R2000FEA": "WSL1206R2000FEA18 or Vishay RCWE1206R200FKEA (both 0.2 ohm, 1%, 0.5 W). Never a 0 ohm link",
+    "YC164-JR-0768RL": "Bourns CAY16-680J4LF. Never CAY16-681J4LF: that is 680 ohm",
+    "YC164-JR-074K7L": "Bourns CAY16-472J4LF",
     "SN74CB3T3245PWR": "SN74CB3T3245PWRG4 (the same chip). NEVER CBT, CBTLV or CB3Q types: they do not limit 5 V to 3.3 V",
     "SN74AHCT1G125DBVR": "Any AHCT1G125 in SOT-23-5 with this pin order. Never AHC, HC or LVC: their inputs do not accept 3.3 V levels at 5 V",
 }
 
 
+# Parts nobody may replace, and why
+NOTES = {
+    "GRM31CR61A476KE15L": " - No +/-20% substitutes: it has to keep at least 16 uF at 5 V",
+}
+
+
 def alternates(mpn: str) -> str:
+    if mpn in NOTES:
+        return NOTES[mpn]
     return f" - Approved alternate: {ALTERNATES[mpn]}" if mpn in ALTERNATES else ""
 
 

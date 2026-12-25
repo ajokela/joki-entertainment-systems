@@ -69,7 +69,7 @@
       (place FID1 49620 -55120 front 0 (PN Fiducial_1mm_Mask2mm))
     )
     (component R_0603_1608Metric
-      (place R18 139000 -112200 front 0 (PN 10k))
+      (place R18 139000 -112200 front 0 (PN 1k))
       (place R17 71500 -109600 front 0 (PN 1k))
       (place R20 48000 -104200 front 0 (PN 100k))
       (place R16 64000 -109600 front 0 (PN 1k))
@@ -78,6 +78,8 @@
       (place R14 141000 -79300 front 0 (PN 47k))
       (place R13 134000 -79300 front 0 (PN 4.7k))
       (place R12 127000 -79300 front 0 (PN 10k))
+      (place R25 95600 -94400 front 0 (PN 4.7k))
+      (place R24 95600 -92600 front 0 (PN 4.7k))
       (place R9 120500 -79300 front 0 (PN 10k))
       (place R8 114400 -79300 front 0 (PN 10k))
       (place R11 70500 -56800 front 0 (PN 1k))
@@ -125,20 +127,24 @@
       (place C15 57200 -83550 front -90 (PN 100nF))
     )
     (component R_Array_Convex_4x0603
-      (place RN17 149700 -92600 front -90 (PN 4x47R))
-      (place RN16 146000 -92600 front -90 (PN 4x47R))
-      (place RN15 135850 -92600 front -90 (PN 4x47R))
-      (place RN14 132150 -92600 front -90 (PN 4x47R))
-      (place RN13 122850 -92600 front -90 (PN 4x47R))
-      (place RN12 119150 -92600 front -90 (PN 4x47R))
-      (place RN11 110400 -92600 front -90 (PN 4x47R))
-      (place RN10 106700 -92600 front -90 (PN 4x47R))
-      (place RN9 80350 -92600 front -90 (PN 4x47R))
-      (place RN8 76650 -92600 front -90 (PN 4x47R))
-      (place RN7 67350 -92600 front -90 (PN 4x47R))
-      (place RN6 63650 -92600 front -90 (PN 4x47R))
-      (place RN5 53200 -92600 front -90 (PN 4x47R))
-      (place RN4 49500 -92600 front -90 (PN 4x47R))
+      (place RN21 153400 -92600 front -90 (PN 4x4.7k))
+      (place RN20 142300 -92600 front -90 (PN 4x4.7k))
+      (place RN19 59900 -92600 front -90 (PN 4x4.7k))
+      (place RN18 56200 -92600 front -90 (PN 4x4.7k))
+      (place RN17 149700 -92600 front -90 (PN 4x68R))
+      (place RN16 146000 -92600 front -90 (PN 4x68R))
+      (place RN15 135850 -92600 front -90 (PN 4x68R))
+      (place RN14 132150 -92600 front -90 (PN 4x68R))
+      (place RN13 122850 -92600 front -90 (PN 4x68R))
+      (place RN12 119150 -92600 front -90 (PN 4x68R))
+      (place RN11 110400 -92600 front -90 (PN 4x68R))
+      (place RN10 106700 -92600 front -90 (PN 4x68R))
+      (place RN9 80350 -92600 front -90 (PN 4x68R))
+      (place RN8 76650 -92600 front -90 (PN 4x68R))
+      (place RN7 67350 -92600 front -90 (PN 4x68R))
+      (place RN6 63650 -92600 front -90 (PN 4x68R))
+      (place RN5 52450 -92600 front -90 (PN 4x68R))
+      (place RN4 48750 -92600 front -90 (PN 4x68R))
     )
     (component "TSSOP-24_4.4x7.8mm_P0.65mm"
       (place U12 148500 -86200 front -90 (PN SN74LXC8T245PW))
@@ -214,6 +220,7 @@
       (place C10 76800 -64000 front 0 (PN 100nF))
       (place C3 79000 -60500 front 0 (PN 100nF))
       (place C1 85000 -60200 front 0 (PN 4.7uF))
+      (place C39 106000 -59550 front 0 (PN 100nF))
     )
     (component "SOIC-8_5.3x5.3mm_P1.27mm"
       (place U5 76800 -69500 front 0 (PN W25Q128JVSIQ))
@@ -1153,8 +1160,8 @@
         U13-16 U13-17 U9-10 U8-10 U7-11 U7-12 U7-13 J_SWD-2 C14-2 C13-2 Y1-2 Y1-4
         C33-2 C32-2 C31-2 C30-2 C29-2 C12-2 C28-2 C27-2 C26-2 C25-2 C11-2 C9-2 C24-2
         C8-2 C7-2 U4-62 C10-2 U5-4 SW1-2 SW1-2@1 R5-2 R21-2 C6-2 C5-2 C34-2
-        C4-2 U2-2 C3-2 C2-2 C1-2 U1-2 U3-2 R2-2 R1-1 J_USB-A1 J_USB-A12 J_USB-B1 J_USB-B12
-        J_USB-SH J_USB-SH@1 J_USB-SH@2 J_USB-SH@3 H4-1 H3-1 H2-1 H1-1)
+        C4-2 U2-2 C3-2 C2-2 C1-2 U1-2 C39-2 U3-2 R2-2 R1-1 J_USB-A1 J_USB-A12 J_USB-B1
+        J_USB-B12 J_USB-SH J_USB-SH@1 J_USB-SH@2 J_USB-SH@3 H4-1 H3-1 H2-1 H1-1)
     )
     (net +3V3
       (pins R18-2 R15-2 C37-1 C22-1 C19-1 C15-1 U12-1 U6-1 U6-2 U13-1 U7-1 R9-2 R8-2
@@ -1163,12 +1170,14 @@
         R6-2 C3-1 C2-1 U1-5)
     )
     (net +5V_VBUS
-      (pins R16-2 R23-1 C4-1 U2-5 C1-1 U1-1 U1-3 U3-5 J_USB-A4 J_USB-A9 J_USB-B4 J_USB-B9)
+      (pins R16-2 R23-1 C4-1 U2-5 C1-1 U1-1 U1-3 C39-1 U3-5 J_USB-A4 J_USB-A9 J_USB-B4
+        J_USB-B9)
     )
     (net +5V_CART
       (pins J_NES-36 R13-2 R12-2 C20-1 C36-1 C35-1 C18-1 C17-1 C38-1 C23-1 C21-1 C16-1
-        U12-23 U12-24 U11-20 U10-20 U6-23 U6-24 U13-23 U13-24 U9-20 U8-20 U7-23 U7-24
-        R21-1 C6-1 C5-1 U2-1)
+        R25-1 R24-1 RN21-1 RN21-2 RN21-3 RN21-4 RN20-1 RN20-2 RN20-3 RN20-4 RN19-1
+        RN19-2 RN19-3 RN19-4 RN18-1 RN18-2 RN18-3 RN18-4 U12-23 U12-24 U11-20 U10-20
+        U6-23 U6-24 U13-23 U13-24 U9-20 U8-20 U7-23 U7-24 R21-1 C6-1 C5-1 U2-1)
     )
     (net +1V1
       (pins C30-1 C28-1 C11-1 C7-1 L1-1 U4-10 U4-32 U4-51 U4-65)
@@ -1477,28 +1486,28 @@
       (pins J_NES-41 RN14-6)
     )
     (net NES_PRG_D0
-      (pins J_NES-49 RN17-8)
+      (pins J_NES-49 RN21-5 RN17-8)
     )
     (net NES_PRG_D1
-      (pins J_NES-48 RN17-7)
+      (pins J_NES-48 RN21-6 RN17-7)
     )
     (net NES_PRG_D2
-      (pins J_NES-47 RN17-6)
+      (pins J_NES-47 RN21-7 RN17-6)
     )
     (net NES_PRG_D3
-      (pins J_NES-46 RN17-5)
+      (pins J_NES-46 RN21-8 RN17-5)
     )
     (net NES_PRG_D4
-      (pins J_NES-45 RN16-8)
+      (pins J_NES-45 RN20-5 RN16-8)
     )
     (net NES_PRG_D5
-      (pins J_NES-44 RN16-7)
+      (pins J_NES-44 RN20-6 RN16-7)
     )
     (net NES_PRG_D6
-      (pins J_NES-43 RN16-6)
+      (pins J_NES-43 RN20-7 RN16-6)
     )
     (net NES_PRG_D7
-      (pins J_NES-42 RN16-5)
+      (pins J_NES-42 RN20-8 RN16-5)
     )
     (net NES_CHR_A0
       (pins J_NES-29 RN7-8)
@@ -1543,28 +1552,28 @@
       (pins J_NES-65 RN8-7)
     )
     (net NES_CHR_D0
-      (pins J_NES-30 RN5-8)
+      (pins J_NES-30 RN18-5 RN5-8)
     )
     (net NES_CHR_D1
-      (pins J_NES-31 RN5-7)
+      (pins J_NES-31 RN18-6 RN5-7)
     )
     (net NES_CHR_D2
-      (pins J_NES-32 RN5-6)
+      (pins J_NES-32 RN18-7 RN5-6)
     )
     (net NES_CHR_D3
-      (pins J_NES-33 RN5-5)
+      (pins J_NES-33 RN18-8 RN5-5)
     )
     (net NES_CHR_D4
-      (pins J_NES-69 RN4-8)
+      (pins J_NES-69 RN19-5 RN4-8)
     )
     (net NES_CHR_D5
-      (pins J_NES-68 RN4-7)
+      (pins J_NES-68 RN19-6 RN4-7)
     )
     (net NES_CHR_D6
-      (pins J_NES-67 RN4-6)
+      (pins J_NES-67 RN19-7 RN4-6)
     )
     (net NES_CHR_D7
-      (pins J_NES-66 RN4-5)
+      (pins J_NES-66 RN19-8 RN4-5)
     )
     (net NES_CHR_NA13
       (pins J_NES-58 RN8-6)
@@ -1576,10 +1585,10 @@
       (pins J_NES-56 RN11-7)
     )
     (net NES_CIRAM_A10
-      (pins J_NES-22 U13-20)
+      (pins J_NES-22 R24-2 U13-20)
     )
     (net NES_CIRAM_CE_N
-      (pins J_NES-57 U13-19)
+      (pins J_NES-57 R25-2 U13-19)
     )
     (net NES_PRG_CE_N
       (pins J_NES-50 RN10-8)
@@ -1835,6 +1844,22 @@
     (wire (path B.Cu 600  100350 -58900  103100 -58900)(net +5V_VBUS)(type fix))
     (wire (path B.Cu 600  99600 -58150  100350 -58900)(net +5V_VBUS)(type fix))
     (wire (path B.Cu 600  99600 -57850  99600 -58150)(net +5V_VBUS)(type fix))
+    (wire (path F.Cu 160  96425 -94875  96425 -94400)(net NES_CIRAM_CE_N)(type fix))
+    (wire (path F.Cu 160  96050 -95250  96425 -94875)(net NES_CIRAM_CE_N)(type fix))
+    (wire (path F.Cu 160  92825 -95250  96050 -95250)(net NES_CIRAM_CE_N)(type fix))
+    (wire (path F.Cu 160  96425 -93500  96425 -92600)(net NES_CIRAM_A10)(type fix))
+    (wire (path B.Cu 160  94318 -93500  96425 -93500)(net NES_CIRAM_A10)(type fix))
+    (wire (path F.Cu 400  94775 -92600  94775 -94400)(net +5V_CART)(type fix))
+    (wire (path F.Cu 500  93570 -93500  94775 -93500)(net +5V_CART)(type fix))
+    (wire (path F.Cu 500  153700 -90775  153800 -91700)(net +5V_CART)(type fix))
+    (wire (path F.Cu 300  152200 -91700  154600 -91700)(net +5V_CART)(type fix))
+    (wire (path F.Cu 300  141100 -91700  141100 -92350)(net +5V_CART)(type fix))
+    (wire (path F.Cu 300  141100 -91700  143500 -91700)(net +5V_CART)(type fix))
+    (wire (path F.Cu 300  57400 -91700  61100 -91700)(net +5V_CART)(type fix))
+    (wire (path F.Cu 500  57200 -90775  57400 -91700)(net +5V_CART)(type fix))
+    (wire (path F.Cu 300  55000 -91700  57400 -91700)(net +5V_CART)(type fix))
+    (wire (path F.Cu 500  106775 -59550  107850 -59550)(net GND)(type fix))
+    (wire (path F.Cu 600  105225 -59550  105225 -61000)(net +5V_VBUS)(type fix))
     (wire (path F.Cu 600  112475 -53000  113775 -53300)(net GND)(type fix))
     (wire (path F.Cu 600  112475 -52550  113775 -52550)(net GND)(type fix))
     (wire (path F.Cu 600  112475 -52100  113775 -51800)(net GND)(type fix))
@@ -2029,29 +2054,29 @@
     (wire (path F.Cu 200  64850 -91100  64850 -91700)(net NES_CHR_A4_R)(type fix))
     (wire (path F.Cu 200  65175 -90012.5  64850 -91100)(net NES_CHR_A4_R)(type fix))
     (wire (path F.Cu 200  65175 -89062.5  65175 -90012.5)(net NES_CHR_A4_R)(type fix))
-    (wire (path F.Cu 200  52000 -91100  52000 -91700)(net NES_CHR_D3_R)(type fix))
-    (wire (path F.Cu 200  51675 -90012.5  52000 -91100)(net NES_CHR_D3_R)(type fix))
+    (wire (path F.Cu 200  51250 -91100  51250 -91700)(net NES_CHR_D3_R)(type fix))
+    (wire (path F.Cu 200  51675 -90012.5  51250 -91100)(net NES_CHR_D3_R)(type fix))
     (wire (path F.Cu 200  51675 -89062.5  51675 -90012.5)(net NES_CHR_D3_R)(type fix))
-    (wire (path F.Cu 200  52800 -91100  52800 -91700)(net NES_CHR_D2_R)(type fix))
-    (wire (path F.Cu 200  52325 -90012.5  52800 -91100)(net NES_CHR_D2_R)(type fix))
+    (wire (path F.Cu 200  52050 -91100  52050 -91700)(net NES_CHR_D2_R)(type fix))
+    (wire (path F.Cu 200  52325 -90012.5  52050 -91100)(net NES_CHR_D2_R)(type fix))
     (wire (path F.Cu 200  52325 -89062.5  52325 -90012.5)(net NES_CHR_D2_R)(type fix))
-    (wire (path F.Cu 200  53600 -91100  53600 -91700)(net NES_CHR_D1_R)(type fix))
-    (wire (path F.Cu 200  52975 -90012.5  53600 -91100)(net NES_CHR_D1_R)(type fix))
+    (wire (path F.Cu 200  52850 -91100  52850 -91700)(net NES_CHR_D1_R)(type fix))
+    (wire (path F.Cu 200  52975 -90012.5  52850 -91100)(net NES_CHR_D1_R)(type fix))
     (wire (path F.Cu 200  52975 -89062.5  52975 -90012.5)(net NES_CHR_D1_R)(type fix))
-    (wire (path F.Cu 200  54400 -91100  54400 -91700)(net NES_CHR_D0_R)(type fix))
-    (wire (path F.Cu 200  53625 -90012.5  54400 -91100)(net NES_CHR_D0_R)(type fix))
+    (wire (path F.Cu 200  53650 -91100  53650 -91700)(net NES_CHR_D0_R)(type fix))
+    (wire (path F.Cu 200  53625 -90012.5  53650 -91100)(net NES_CHR_D0_R)(type fix))
     (wire (path F.Cu 200  53625 -89062.5  53625 -90012.5)(net NES_CHR_D0_R)(type fix))
-    (wire (path F.Cu 200  48300 -91100  48300 -91700)(net NES_CHR_D7_R)(type fix))
-    (wire (path F.Cu 200  49075 -90012.5  48300 -91100)(net NES_CHR_D7_R)(type fix))
+    (wire (path F.Cu 200  47550 -91100  47550 -91700)(net NES_CHR_D7_R)(type fix))
+    (wire (path F.Cu 200  49075 -90012.5  47550 -91100)(net NES_CHR_D7_R)(type fix))
     (wire (path F.Cu 200  49075 -89062.5  49075 -90012.5)(net NES_CHR_D7_R)(type fix))
-    (wire (path F.Cu 200  49100 -91100  49100 -91700)(net NES_CHR_D6_R)(type fix))
-    (wire (path F.Cu 200  49725 -90012.5  49100 -91100)(net NES_CHR_D6_R)(type fix))
+    (wire (path F.Cu 200  48350 -91100  48350 -91700)(net NES_CHR_D6_R)(type fix))
+    (wire (path F.Cu 200  49725 -90012.5  48350 -91100)(net NES_CHR_D6_R)(type fix))
     (wire (path F.Cu 200  49725 -89062.5  49725 -90012.5)(net NES_CHR_D6_R)(type fix))
-    (wire (path F.Cu 200  49900 -91100  49900 -91700)(net NES_CHR_D5_R)(type fix))
-    (wire (path F.Cu 200  50375 -90012.5  49900 -91100)(net NES_CHR_D5_R)(type fix))
+    (wire (path F.Cu 200  49150 -91100  49150 -91700)(net NES_CHR_D5_R)(type fix))
+    (wire (path F.Cu 200  50375 -90012.5  49150 -91100)(net NES_CHR_D5_R)(type fix))
     (wire (path F.Cu 200  50375 -89062.5  50375 -90012.5)(net NES_CHR_D5_R)(type fix))
-    (wire (path F.Cu 200  50700 -91100  50700 -91700)(net NES_CHR_D4_R)(type fix))
-    (wire (path F.Cu 200  51025 -90012.5  50700 -91100)(net NES_CHR_D4_R)(type fix))
+    (wire (path F.Cu 200  49950 -91100  49950 -91700)(net NES_CHR_D4_R)(type fix))
+    (wire (path F.Cu 200  51025 -90012.5  49950 -91100)(net NES_CHR_D4_R)(type fix))
     (wire (path F.Cu 200  51025 -89062.5  51025 -90012.5)(net NES_CHR_D4_R)(type fix))
     (wire (path B.Cu 600  103500 -66300  103500 -70450)(net +1V1)(type fix))
     (wire (path B.Cu 600  103500 -65700  103500 -66300)(net +1V1)(type fix))
@@ -2208,6 +2233,9 @@
     (via "Via[0-3]_600:300_um"  83470 -59970 (net +5V_VBUS)(type fix))
     (via "Via[0-3]_600:300_um"  105200 -61000 (net +5V_VBUS)(type fix))
     (via "Via[0-3]_600:300_um"  99600 -57850 (net +5V_VBUS)(type fix))
+    (via "Via[0-3]_500:250_um"  96425 -93500 (net NES_CIRAM_A10)(type fix))
+    (via "Via[0-3]_600:300_um"  93570 -93500 (net +5V_CART)(type fix))
+    (via "Via[0-3]_600:300_um"  107850 -59550 (net GND)(type fix))
     (via "Via[0-3]_600:300_um"  113775 -53300 (net GND)(type fix))
     (via "Via[0-3]_600:300_um"  113775 -52550 (net GND)(type fix))
     (via "Via[0-3]_600:300_um"  113775 -51800 (net GND)(type fix))

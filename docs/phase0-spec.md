@@ -1,6 +1,6 @@
 # Joki Entertainment Systems (JES) — Phase 0 Dual-CPU Specification
 
-**Status:** Rev 0.8 (`W65C02S` + `Z84C00` at 5 V behind `SN74CB3T3245` bus switches + `J_ACC` Host + `MCP23S17` Port B `Z80_RESB`/`~BUSACK`/`~M1`/`~NMI`/`CC` cold-socket sense + `SN74LVC1G125` ESP32 data buffer + `AP2331SA-7` HDMI switch + `TPD4E05U06` ESD), revised on 2026-12-23 after a check against the makers' documents and on 2026-12-24 after the finished board was simulated. No JES hardware has been made or powered on yet.  
+**Status:** Rev 0.9 (`W65C02S` + `Z84C00` at 5 V behind `SN74CB3T3245` bus switches with pull-ups on its data lines + `J_ACC` Host + `MCP23S17` Port B `Z80_RESB`/`~BUSACK`/`~M1`/`~NMI`/`CC` cold-socket sense + `SN74LVC1G125` ESP32 data buffer + `AP2331SA-7` HDMI switch + `TPD4E05U06` ESD), revised on 2026-12-23 after a check against the makers' documents and on 2026-12-24 after the finished board was simulated and every part was checked a second time. No JES hardware has been made or powered on yet.  
 **Authoritative sources:** where this document and the generated board disagree, `hardware/build_jes_phase0_pcb.py`, the PCBWay BOM, and `firmware/rp2350_console/include/jes_board_rev04.h` win; `make test` runs `hardware/verify_all_ics.py` to cross-check all three.  
 **Target Hardware:** JES Phase 0 Single-Board Development Console (`136 × 86 mm`, 4-Layer)  
 **Assembly Model:** PCBWay Turnkey SMT Pick-and-Place (all SMD ICs, memory, logic, power, USB-C Host & HDMI connectors) + User Hand-Soldered Twin Through-Hole CPUs (`U1A: W65C02S` & `U1B: Z84C00`, DIP-40) and `1×4` ESP32 Programming Header (`J_ESP`)
@@ -58,15 +58,16 @@ The **Joki Entertainment System (JES)** is a dual-processor 8-bit video game con
 ## 2. Electrical Domains, Shared-Bus Arbitration & Clock Plan
 
 ### 2.1 Voltage Rails
-* **`+5V_VBUS`:** Supplied via USB-C receptacle (`J_USB`, 5.1 kΩ `CC1`/`CC2` Rd resistors for USB-C 5 V @ up to 1.5–3 A) through `F1` (2.5 A PTC). Feeds the 3.3 V synchronous buck converter (`U6`, `AP63200WU-7`, 2 A, output set to 3.33 V by `R73` 196 kΩ and `R74` 62 kΩ, with `C40` 100 pF across `R73`) and provides `+5V_HDMI` to HDMI Pin 18 through `U13` (`AP2331SA-7`, 0.2 A current-limited switch, `C39` 100 nF at its input, `C28` 1 µF at its output). It also powers the `Z84C00` (`VCC`) and its clock driver `U21`. Right behind `F1` sits a surge filter: `R75` 0.2 Ω (`WSL1206R2000FEA`) in series with `C41` 47 µF (`GRM31CR61A476KE15L`). Without it, plugging in a cable that is already live can push this rail to 9.4 V; with it the simulated worst case is 6.0 V (the chips stand 6.5 V). `R76` 1 kΩ drains the accessory port's `+5V_ACC` after `U11` switches off.
+* **`+5V_VBUS`:** Supplied via USB-C receptacle (`J_USB`, 5.1 kΩ `CC1`/`CC2` Rd resistors for USB-C 5 V @ up to 1.5–3 A) through `F1` (2.5 A PTC). Feeds the 3.3 V synchronous buck converter (`U6`, `AP63200WU-7`, 2 A, output set to 3.33 V by `R73` 196 kΩ and `R74` 62 kΩ, with `C40` 100 pF across `R73`) and provides `+5V_HDMI` to HDMI Pin 18 through `U13` (`AP2331SA-7`, 0.2 A current-limited switch, `C39` 100 nF at its input, `C28` 1 µF at its output). It also powers the `Z84C00` (`VCC`) and its clock driver `U21`. Right behind `F1` sits a surge filter: `R75` 0.2 Ω (`WSL1206R2000FEA`) in series with `C41` 47 µF (`GRM31CR61A476KE15L`). Without it, plugging in a cable that is already live can push this rail to 9.4 V; with it the simulated peak is at most 6.3 V with ordinary cables (the chips stand 6.5 V). An unusually long and thick USB-A cable could still go past that. `R76` 1 kΩ drains the accessory port's `+5V_ACC` after `U11` switches off.
 * **`+3V3` (Main Logic Rail):** Powers `W65C02S` (`VDD`), the bus switches `U17`..`U20`, `SN74LVC1G08`/`1G32` refresh-qualifier gates, `SN74LVC1G125` ESP32 data buffer, `MCP23S17` expander, `RP2350B` (`IOVDD`, `QSPI_IOVDD`, `ADC_AVDD`, `USB_OTP_VDD`, `VREG_VIN`, `VREG_AVDD`), `W25Q128JV` Flash, `APS6404L-3SQR` 3.3 V PSRAM, `ESP32-WROOM-32E`, and microSD card. **All inter-chip digital signals operate natively at 3.3 V CMOS, except the Z80's side of `U17`..`U20` and its clock.**
 * **The Z80 at 5 V:** the `Z84C00` is rated for 4.5 to 5.5 V. What it drives (`A0..A15`, `D0..D7`, `~MREQ`, `~IORQ`, `~RD`, `~WR`, `~BUSACK`, `~M1`) reaches the 3.3 V bus through `U17`..`U20` (`SN74CB3T3245PWR`, 5 V-tolerant bus switches that pass no more than about 3.3 V, always on, no direction pin). Its nets on the 5 V side are named `Z5_*`. Its inputs `~INT`, `~NMI`, `~RESET`, `~BUSREQ` and `~WAIT` take 3.3 V signals directly, because they only need 2.2 V. Its clock must come within 0.6 V of its supply, so `U21` (`SN74AHCT1G125DBVR`) drives it at 5 V.
+* **Pull-ups on the Z80's data lines:** a bus switch at 3.3 V passes a "1" towards the Z80 only up to about 1.9 to 2.2 V, and the `Z84C00` is guaranteed to read a "1" from 2.2 V. TI therefore asks for pull-up resistors in this direction (`SCDA008C`, section 4.11). `R77`..`R84` (`3.3 kΩ` to `+3V3`) lift `Z5_D0`..`Z5_D7` past 2.2 V within 50 ns and to more than 3 V after that. They stand in the open window of the `U1B` socket. Rev 0.8 does not have them.
 * **`+1V1` (`RP2350B` Core `DVDD`):** Generated by `RP2350B`'s internal switched-mode regulator (`VREG_LX` Pin 63 → `L1` 3.3 µH shielded inductor → `DVDD` Pins 10, 32, 51 & `VREG_FB` Pin 65). `L1` has a direction: pad 1 (the end with the white dot) is `+1V1`, pad 2 is `VREG_LX`. Every `RP2350B` supply pin has its own capacitor close by (Pins 59/60 and 68/69 share one each, and the one for Pin 15 stands 5 mm away, between two HDMI pairs). `hardware/rp2350_core.py` lays out the regulator as in Raspberry Pi's RP2350 minimal design.
 
 ### 2.2 Contention-Free Hardware Bus Arbitration & Z80 Refresh Qualification
 * **Safe Power-On Tri-State Defaults:**
   * `BE_6502` (`U1A` Pin 36) has a **`10 kΩ` pull-down to `GND`**, keeping `W65C02S` `A0..A15`, `D0..D7`, and `RWB` (Pin 34) tri-stated at power-on until `RP2350B` asserts `BE_6502 = 1`.
-  * `Z80_BUSRQ_N` (`U1B` Pin 25 `~BUSREQ`) has a **`10 kΩ` pull-down to `GND`**. During boot reset, `RP2350B` pulses `CLK_Z80` while `Z80_BUSRQ_N = 0`, causing `Z84C00` to tri-state `A0..A15`, `D0..D7`, `~MREQ`, `~IORQ`, `~RD`, and `~WR`.
+  * `Z80_BUSRQ_N` (`U1B` Pin 25 `~BUSREQ`) has a **`10 kΩ` pull-down to `GND`**. After `Z80_RESB` goes high, `RP2350B` pulses `CLK_Z80` while `Z80_BUSRQ_N = 0` until `~BUSACK` is low. Only then has the `Z84C00` let go of `A0..A15`, `D0..D7`, `~MREQ`, `~IORQ`, `~RD` and `~WR`. While it is still in reset only its address and data lines float: it drives `~WR` high, so `BE_6502` has to stay 0 until `~BUSACK` is low.
 * **Unified `BUS_RW_N` Polarity (`GPIO10`):**
   * Connects `W65C02S` Pin 34 (`RWB`) and, through `U20`, `Z84C00` Pin 22 (`~WR`) with a **`10 kΩ` pull-up to `+3V3`**. Both pins hardware-tri-state when their respective CPU yields the bus, and both share identical semantics: **`1` = Read / Idle, `0` = Write**.
 * **Hardware Z80 DRAM-Refresh Filter (`U8: SN74LVC1G08` + `U9: SN74LVC1G32`):**
@@ -130,15 +131,15 @@ All physical pin numbers below are cross-checked against WDC's pinout for the `W
 | :---: | :--- | :---: | :--- | :--- |
 | **1..5** | `A11..A15` | Tri-Out | `Z5_A11..A15` | `U17` → shared bus `CPU_A11..A15` → `U1A` (`65C02`) & `RP2350B` `GPIO43..47` |
 | **6** | `CLK` | In | `Z80_CLK` | `R40` `33 Ω` from the 5 V clock driver `U21`, fed by `RP2350B` `GPIO24` (Pin 25) |
-| **7** | `D4` | Bidir | `Z5_D4` | `U19` → shared bus `CPU_D4` → `RP2350B` `GPIO4` |
-| **8** | `D3` | Bidir | `Z5_D3` | `U19` → shared bus `CPU_D3` → `RP2350B` `GPIO3` |
-| **9** | `D5` | Bidir | `Z5_D5` | `U19` → shared bus `CPU_D5` → `RP2350B` `GPIO5` |
-| **10** | `D6` | Bidir | `Z5_D6` | `U19` → shared bus `CPU_D6` → `RP2350B` `GPIO6` |
+| **7** | `D4` | Bidir | `Z5_D4` | `R81` `3.3 kΩ` pull-up to `+3V3`; `U19` → shared bus `CPU_D4` → `RP2350B` `GPIO4` |
+| **8** | `D3` | Bidir | `Z5_D3` | `R80` `3.3 kΩ` pull-up to `+3V3`; `U19` → shared bus `CPU_D3` → `RP2350B` `GPIO3` |
+| **9** | `D5` | Bidir | `Z5_D5` | `R82` `3.3 kΩ` pull-up to `+3V3`; `U19` → shared bus `CPU_D5` → `RP2350B` `GPIO5` |
+| **10** | `D6` | Bidir | `Z5_D6` | `R83` `3.3 kΩ` pull-up to `+3V3`; `U19` → shared bus `CPU_D6` → `RP2350B` `GPIO6` |
 | **11** | `VCC` | Power | `+5V_VBUS` | `+5V_VBUS` rail + `100 nF` & `1 µF` local X7R decoupling |
-| **12** | `D2` | Bidir | `Z5_D2` | `U19` → shared bus `CPU_D2` → `RP2350B` `GPIO2` |
-| **13** | `D7` | Bidir | `Z5_D7` | `U19` → shared bus `CPU_D7` → `RP2350B` `GPIO7` |
-| **14** | `D0` | Bidir | `Z5_D0` | `U19` → shared bus `CPU_D0` → `RP2350B` `GPIO0` |
-| **15** | `D1` | Bidir | `Z5_D1` | `U19` → shared bus `CPU_D1` → `RP2350B` `GPIO1` |
+| **12** | `D2` | Bidir | `Z5_D2` | `R79` `3.3 kΩ` pull-up to `+3V3`; `U19` → shared bus `CPU_D2` → `RP2350B` `GPIO2` |
+| **13** | `D7` | Bidir | `Z5_D7` | `R84` `3.3 kΩ` pull-up to `+3V3`; `U19` → shared bus `CPU_D7` → `RP2350B` `GPIO7` |
+| **14** | `D0` | Bidir | `Z5_D0` | `R77` `3.3 kΩ` pull-up to `+3V3`; `U19` → shared bus `CPU_D0` → `RP2350B` `GPIO0` |
+| **15** | `D1` | Bidir | `Z5_D1` | `R78` `3.3 kΩ` pull-up to `+3V3`; `U19` → shared bus `CPU_D1` → `RP2350B` `GPIO1` |
 | **16** | `~INT` | In | `CPU_IRQB` | Shared with `65C02 IRQB`, driven by `RP2350B` `GPIO22` + `3.3 kΩ` pull-up |
 | **17** | `~NMI` | In | `Z80_NMI_N` | `U10` `MCP23S17` `GPB6` (Pin 7) + `10 kΩ` pull-up to `+3V3` (`Z80` only) |
 | **18, 28** | `~HALT, ~RFSH` | Out | `NC` | Unconnected (refresh filtered in hardware by `U8`/`U9`) |
@@ -162,7 +163,7 @@ All physical pin numbers below are cross-checked against WDC's pinout for the `W
 | :--- | :---: | :--- | :--- | :--- |
 | `GPIO0..GPIO3` | `77..80` | `SIO`/`PIO0` | `CPU_D0..D3` | Shared `65C02 + Z80` Data Bus `[3:0]` |
 | `GPIO4..GPIO7` | `1..4` | `SIO`/`PIO0` | `CPU_D4..D7` | Shared `65C02 + Z80` Data Bus `[7:4]` |
-| `GPIO8` | `6` | `F9: QMI_CS1n` | `PSRAM_CS_N` | Chip Select for `U5` 8 MB QSPI PSRAM (`3.3 kΩ` pull-up `R11`) |
+| `GPIO8` | `6` | `F9: QMI_CS1n` | `PSRAM_CS_N` | Chip Select for `U5` 8 MB QSPI PSRAM (`1.8 kΩ` pull-up `R11`) |
 | `GPIO9` | `7` | `PIO0` | `CPU_PHI2_SRC` | `W65C02S` `PHI2` Clock Driver (`33 Ω` series to `U1A` Pin 37) |
 | `GPIO10` | `8` | `SIO`/`PIO0` | `BUS_RW_N` | Shared Read (`1`) / Write (`0`) (`65C02 RWB` + `Z80 ~WR`) |
 | `GPIO11` | `9` | `SIO`/`PIO0` | `CPU_SYNC` | `W65C02S` `SYNC` Opcode Fetch indicator |
@@ -183,7 +184,7 @@ All physical pin numbers below are cross-checked against WDC's pinout for the `W
 * **`U10` (`MCP23S17-E/SS`, `SSOP-28`, Hardware POR Hi-Z Safety):** Shares `SPI1` (`SCK, MOSI, MISO`) with `~CS = EXP_CS_N (GPIO25)` and `~RESET = RP_RUN` (`A0=A1=A2=GND`, address `0x40`). Guarantees all outputs start Hi-Z on power-on/reset so external `10 kΩ` pull-downs lock `CPU_RESB=0`, `Z80_RESB=0`, `BE_6502=0`, `Z80_BUSRQ_N=0`, and `ACC_VBUS_EN=0` until `RP2350B` firmware arbitrates:
   * `GPA0` (Pin 21): `CPU_RESB` (`10 kΩ` pull-down → `W65C02S` held safely in reset at power-on)
   * `GPA1` (Pin 22): `BE_6502` (`10 kΩ` pull-down → `W65C02S` bus tri-stated at power-on)
-  * `GPA2` (Pin 23): `Z80_BUSRQ_N` (`10 kΩ` pull-down → `Z84C00` bus tri-stated at power-on)
+  * `GPA2` (Pin 23): `Z80_BUSRQ_N` (`10 kΩ` pull-down → the bus is requested from power-on; the `Z84C00` lets go once it is out of reset and clocked)
   * `GPA3` (Pin 24): `ACC_VBUS_EN` (`10 kΩ` pull-down → `U11 AP2171` 5 V Host VBUS off until enabled)
   * `GPA4` (Pin 25): `LED_6502_DRV` → `1 kΩ` → `D3` Orange `65C02` Active LED
   * `GPA5` (Pin 26): `LED_Z80_DRV` → `Q2` (`BSS138`) → `D4` Blue `Z80` Active LED (fed from `+5V_VBUS` through `1 kΩ`)
@@ -328,6 +329,15 @@ Both native formats share the exact same 16-byte header structure:
 | `R69, R70, R71, R72` | Yageo `RC0603FR-0710KL` (10 kΩ) | `0603` SMD | Fab SMT (Top) | Pull-ups: microSD `DAT1` & `DAT2`, `ESP_SPI_MISO`, `Z80_NMI_N` |
 | `R73, R74` | Yageo `RC0603FR-07196KL` (196 kΩ) & `RC0603FR-0762KL` (62 kΩ) | `0603` SMD | Fab SMT (Top) | Output divider of `U6`: 0.8 V × (1 + 196/62) = 3.33 V |
 | `C40` | Samsung `CL10C101JB8NNNC` (100 pF C0G) | `0603` SMD | Fab SMT (Top) | Feed-forward capacitor across `R73` |
+| `U17, U18, U19, U20` | TI `SN74CB3T3245PWR` (×4) | `TSSOP-20` | Fab SMT (Top) | Bus switches between the 5 V Z80 and the 3.3 V bus. Never `CBT`, `CBTLV` or `CB3Q` types |
+| `U21` | TI `SN74AHCT1G125DBVR` | `SOT-23-5` | Fab SMT (Top) | Drives the Z80's clock at 5 V |
+| `C42, C43, C44, C45, C46` | Samsung `CL10B104KB8NNNC` (100 nF) | `0603` SMD | Fab SMT (Top) | Supply capacitors for `U17` to `U21` |
+| `R75` & `C41` | Vishay `WSL1206R2000FEA` (0.2 Ω) & Murata `GRM31CR61A476KE15L` (47 µF, ±10 %) | `1206` SMD | Fab SMT (Top) | Surge filter behind `J_USB`. A ±20 % capacitor could let the surge past 6.5 V |
+| `R76` | Yageo `RC0603FR-071KL` (1 kΩ) | `0603` SMD | Fab SMT (Top) | Drains `+5V_ACC` after `U11` switches off |
+| `C47` | Samsung `CL10B105KO8NNNC` (1 µF) | `0603` SMD | Fab SMT (Top) | Second supply capacitor for `U5` |
+| `R77`..`R84` | Yageo `RC0603FR-073K3L` (3.3 kΩ) | `0603` SMD | Fab SMT (Top) | Pull-ups on the Z80's data lines `Z5_D0`..`Z5_D7`, inside the socket of `U1B` |
+| `R9, R36, R11` | Yageo `RC0603FR-071K8L` (1.8 kΩ) | `0603` SMD | Fab SMT (Top) | Pull-ups of `SW1` and `SW2` (1.8 mA through the buttons, C&K asks for at least 1 mA) and of the PSRAM chip select |
+| `C48` | Samsung `CL10B104KB8NNNC` (100 nF) | `0603` SMD | Fab SMT (Top) | Supply capacitor of the ESD chip `U7`, as ST recommends |
 | `J_HDMI, J_USB, J_ACC, J_SD` | HDMI Type-A (Molex `208658-1001`), 2× USB-C 16P (GCT `USB4105-GF-A`), microSD Push-Push (Hirose `DM3AT-SF-PEJM5`) | SMD Top-Mount | Fab SMT (Top) | All fine-pitch connectors fab-soldered |
 | `D3, D4, D5` | Orange (`65C02`), Blue (`Z80`), Green (`USB-H`) LEDs | `0603` SMD | Fab SMT (Top) | Live CPU & accessory host activity indicators |
 | **`J_ESP`** | Harwin `M20-9990446` `1×4` ESP32 UART Header | THT `2.54 mm` | **User (`DNP`)** | **Required:** the only way to program the ESP32 |

@@ -1,12 +1,12 @@
 Item #,Designator,Quantity,Manufacturer,Mfg Part #,Description / Value,Package/Footprint,Your Instructions / Notes
 1,"C1, C4",2,Murata,GRM188R61C475KE11D,CAP CER 4.7UF 16V X5R 0603 VBUS,C_0603_1608Metric,Populate SMT (Top Side)
 2,C2,1,Samsung,CL21A106KAYNNNE,CAP CER 10UF 25V X5R 0805,C_0805_2012Metric,Populate SMT (Top Side)
-3,"C3, C6, C10, C15, C16, C17, C18, C19, C21, C22, C34, C35, C36, C37, C38",15,Samsung,CL10B104KB8NNNC,CAP CER 100NF 50V X7R 0603,C_0603_1608Metric,Populate SMT (Top Side)
+3,"C3, C6, C10, C15, C16, C17, C18, C19, C21, C22, C34, C35, C36, C37, C38, C39",16,Samsung,CL10B104KB8NNNC,CAP CER 100NF 50V X7R 0603,C_0603_1608Metric,Populate SMT (Top Side)
 4,"C5, C20",2,Murata,GRM21BR61C226ME44L,CAP CER 22UF 16V X5R 0805,C_0805_2012Metric,Populate SMT (Top Side) - Approved alternate: Samsung CL21A226MOQNNNE or CL21A226MOYNNNE
 5,"C7, C8, C23, C27",4,Murata,GRM155R60J475ME47D,CAP CER 4.7UF 6.3V X5R 0402,C_0402_1005Metric_RP2350_Wide,Populate SMT (Top Side)
 6,"C9, C11, C12, C24, C25, C26, C28, C29, C30, C31, C32",11,Murata,GRM155R71E104KE14D,CAP CER 100NF 25V X7R 0402,C_0402_1005Metric,Populate SMT (Top Side)
 7,"C13, C14",2,Murata,GRM1555C1H150JA01D,CAP CER 15PF 50V C0G 0402,C_0402_1005Metric,Populate SMT (Top Side)
-8,C33,1,Murata,GRM31CR61A476KE15L,CAP CER 47UF 10V X5R 1206 USB SURGE,C_1206_3216Metric,Populate SMT (Top Side) - Approved alternate: Samsung CL31A476MPHNNNE or Murata GRM31CR61A476ME15L. Same size only: it has to keep about 18 uF at 5 V
+8,C33,1,Murata,GRM31CR61A476KE15L,CAP CER 47UF 10V X5R 1206 USB SURGE,C_1206_3216Metric,Populate SMT (Top Side) - No +/-20% substitutes: it has to keep at least 16 uF at 5 V
 9,D1,1,Lite-On,LTST-C191KGKT,LED GREEN 0603 USB POWER,LED_0603_1608Metric,Populate SMT (Top Side)
 10,D2,1,Lite-On,LTST-C191TBKT,LED BLUE 0603 CART ACTIVE (5V MOSFET DRIVEN),LED_0603_1608Metric,Populate SMT (Top Side)
 11,D3,1,Lite-On,LTST-C191KRKT,LED RED 0603 OVERCURRENT FAULT,LED_0603_1608Metric,Populate SMT (Top Side)
@@ -15,21 +15,22 @@ Item #,Designator,Quantity,Manufacturer,Mfg Part #,Description / Value,Package/F
 14,Q1,1,onsemi,BSS138,MOSFET N-CH 50V 220MA SOT-23 BLUE LED DRIVER,SOT-23,Populate SMT (Top Side)
 15,"R1, R2",2,Yageo,RC0603FR-075K1L,RES 5.1K 1% 0603 USB-C,R_0603_1608Metric,Populate SMT (Top Side)
 16,"R3, R4",2,Yageo,RC0402FR-0727RL,RES 27R 1% 0402,R_0402_1005Metric,Populate SMT (Top Side)
-17,"R5, R6, R8, R9, R10, R12, R13, R14, R18, R19",10,Yageo,RC0603FR-0710KL,RES 10K 1% 0603,R_0603_1608Metric,Populate SMT (Top Side)
+17,"R5, R6, R8, R9, R10, R12, R13, R14, R19",9,Yageo,RC0603FR-0710KL,RES 10K 1% 0603,R_0603_1608Metric,Populate SMT (Top Side)
 18,R7,1,Yageo,RC0402FR-071KL,RES 1K 1% 0402,R_0402_1005Metric,Populate SMT (Top Side)
-19,"R11, R15, R16, R17, R22",5,Yageo,RC0603FR-071KL,RES 1K 1% 0603,R_0603_1608Metric,Populate SMT (Top Side)
+19,"R11, R15, R16, R17, R18, R22",6,Yageo,RC0603FR-071KL,RES 1K 1% 0603,R_0603_1608Metric,Populate SMT (Top Side)
 20,R20,1,Yageo,RC0402FR-0733RL,RES 33R 1% 0402,R_0402_1005Metric,Populate SMT (Top Side)
 21,R21,1,Yageo,RC0603FR-07100KL,RES 100K 1% 0603 Q1 GATE PD,R_0603_1608Metric,Populate SMT (Top Side)
-22,R23,1,Vishay Dale,WSL1206R2000FEA,"RES 0.2R 1% 0.25W 1206 METAL STRIP, USB SURGE",R_1206_3216Metric,"Populate SMT (Top Side) - Approved alternate: WSL1206R2000FEA18, Stackpole CSR1206FKR200 or Vishay RCWE1206R200FKEA (all 0.2 ohm, 1%, 0.5 W). Never a 0 ohm link"
-23,"RN1, RN2, RN3, RN4, RN5, RN6, RN7, RN8, RN9",9,Yageo,YC164-JR-0747RL,"RES ARRAY 4X47R 5% 1206 CONVEX, SLOT SERIES",R_Array_Convex_4x0603,Populate SMT (Top Side) - Approved alternate: Bourns CAY16-470J4LF
-24,SW1,1,C&K,KSC621J LFS,Tactile Switch SPST-NO SMD 6.2x6.2mm BOOTSEL,SW_Push_1P1T_NO_CK_KSC6xxJ,Populate SMT (Top Side)
-25,SW2,1,C&K,KSC221J LFS,Tactile Switch SPST-NO Low-Profile 3.5mm SMD 6.2x6.2mm READ/EJECT,SW_Push_1P1T_NO_CK_KSC6xxJ,Populate SMT (Top Side)
-26,U1,1,Diodes Incorporated,AP2112K-3.3TRG1,3.3V 600mA Low-Dropout Regulator SOT-23-5,SOT-23-5,Populate SMT (Top Side)
-27,U2,1,Diodes Incorporated,AP2171WG-7,5V 1A Current-Limited Cartridge Power Switch SOT-23-5,SOT-23-5,Populate SMT (Top Side)
-28,U3,1,STMicroelectronics,USBLC6-2SC6,USB 2.0 Low-Cap ESD Protection SOT-23-6,SOT-23-6,Populate SMT (Top Side)
-29,U4,1,Raspberry Pi,SC1510-A4,RP2350B Dual Cortex-M33 / Hazard3 150MHz+ 48-GPIO MCU QFN-80,QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm,Populate SMT (Top Side) - Approved alternate: SC1510(13)-A4 (the same chip)
-30,U5,1,Winbond,W25Q128JVSIQ,128Mbit (16MB) 3.3V Quad-SPI NOR Flash SOIC-8 208mil,SOIC-8_5.3x5.3mm_P1.27mm,Populate SMT (Top Side)
-31,"U6, U7, U8, U9, U10, U11",6,Texas Instruments,SN74LXC8T245PWR,8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24,TSSOP-24_4.4x7.8mm_P0.65mm,Populate SMT (Top Side)
-32,Y1,1,Abracon,ABM8-272-T3,XTAL 12.000MHZ 10PF SMD 3225 (RP2350 Certified),Crystal_SMD_3225-4Pin_3.2x2.5mm,Populate SMT (Top Side)
-33,J_SMS,1,Sullins Connector Solutions,EBC25DCWN,"50-Pin (2x25) 2.54mm Pitch x 5.08mm Row Vertical Card-Edge Slot PC Dip-Solder 3.18mm Tail (Sega Master System, USER SOLDER)",SMS_50Pin_Slot_P2.54mm_Vertical,DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)
-34,J_SWD,1,Harwin,M20-9990346,Optional 1x3 2.54mm RP2350B SWD Debug Header (USER SOLDER / DNP),PinHeader_1x03_P2.54mm_Vertical,DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)
+22,R23,1,Vishay Dale,WSL1206R2000FEA,"RES 0.2R 1% 0.25W 1206 METAL STRIP, USB SURGE",R_1206_3216Metric,"Populate SMT (Top Side) - Approved alternate: WSL1206R2000FEA18 or Vishay RCWE1206R200FKEA (both 0.2 ohm, 1%, 0.5 W). Never a 0 ohm link"
+23,"RN1, RN2, RN3, RN4, RN5, RN6, RN7, RN8, RN9",9,Yageo,YC164-JR-0768RL,"RES ARRAY 4X68R 5% 1206 CONVEX, SLOT SERIES",R_Array_Convex_4x0603,Populate SMT (Top Side) - Approved alternate: Bourns CAY16-680J4LF. Never CAY16-681J4LF: that is 680 ohm
+24,"RN10, RN11",2,Yageo,YC164-JR-074K7L,"RES ARRAY 4X4.7K 5% 1206 CONVEX, SLOT PULL-UPS",R_Array_Convex_4x0603,Populate SMT (Top Side) - Approved alternate: Bourns CAY16-472J4LF
+25,SW1,1,C&K,KSC621J LFS,Tactile Switch SPST-NO SMD 6.2x6.2mm BOOTSEL,SW_Push_1P1T_NO_CK_KSC6xxJ,Populate SMT (Top Side)
+26,SW2,1,C&K,KSC221J LFS,Tactile Switch SPST-NO Low-Profile 3.5mm SMD 6.2x6.2mm READ/EJECT,SW_Push_1P1T_NO_CK_KSC6xxJ,Populate SMT (Top Side)
+27,U1,1,Diodes Incorporated,AP2112K-3.3TRG1,3.3V 600mA Low-Dropout Regulator SOT-23-5,SOT-23-5,Populate SMT (Top Side)
+28,U2,1,Diodes Incorporated,AP2171WG-7,5V 1A Current-Limited Cartridge Power Switch SOT-23-5,SOT-23-5,Populate SMT (Top Side)
+29,U3,1,STMicroelectronics,USBLC6-2SC6,USB 2.0 Low-Cap ESD Protection SOT-23-6,SOT-23-6,Populate SMT (Top Side)
+30,U4,1,Raspberry Pi,SC1510-A4,RP2350B Dual Cortex-M33 / Hazard3 48-GPIO MCU QFN-80,QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm,Populate SMT (Top Side) - Approved alternate: SC1510(13)-A4 (the same chip)
+31,U5,1,Winbond,W25Q128JVSIQ,128Mbit (16MB) 3.3V Quad-SPI NOR Flash SOIC-8 208mil,SOIC-8_5.3x5.3mm_P1.27mm,Populate SMT (Top Side) - Approved alternate: W25Q64JVSSIQ. Never a type that ends in SNIQ: its body is too narrow for these pads
+32,"U6, U7, U8, U9, U10, U11",6,Texas Instruments,SN74LXC8T245PWR,8-Bit Dual-Supply Bus Transceiver Ioff TSSOP-24,TSSOP-24_4.4x7.8mm_P0.65mm,Populate SMT (Top Side)
+33,Y1,1,Abracon,ABM8-272-T3,XTAL 12.000MHZ 10PF SMD 3225 (RP2350 Certified),Crystal_SMD_3225-4Pin_3.2x2.5mm,Populate SMT (Top Side)
+34,J_SMS,1,Sullins Connector Solutions,EBC25DCWN,"50-Pin (2x25) 2.54mm Pitch x 5.08mm Row Vertical Card-Edge Slot PC Dip-Solder 3.18mm Tail (Sega Master System, USER SOLDER)",SMS_50Pin_Slot_P2.54mm_Vertical,DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)
+35,J_SWD,1,Harwin,M20-9990346,Optional 1x3 2.54mm RP2350B SWD Debug Header (USER SOLDER / DNP),PinHeader_1x03_P2.54mm_Vertical,DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)

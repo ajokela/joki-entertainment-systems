@@ -1,5 +1,5 @@
 // ============================================================================
-// JES-DS50 Rev 0.5 — SMS 50-Pin USB-C Cartridge Reader Dock (1986 Master System Mk1)
+// JES-DS50 Rev 0.6 — SMS 50-Pin USB-C Cartridge Reader Dock (1986 Master System Mk1)
 // Iconic angular matte-black body + stepped graphite plinth + bold crimson
 // accent bars + full-depth 110.6 x 18.2 mm symmetric recessed SMS cartridge chute well
 // (down to Z=12.1mm, Z_underside=10.8mm clearing all SMD components cleanly) +

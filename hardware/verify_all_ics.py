@@ -2,9 +2,9 @@
 """
 Comprehensive Automated Hardware IC, Connector, BOM-MPN, Footprint, Copper/Plane/DFM,
 PCBWay Gerber-CPL Origin Parity, and Firmware-GPIO-to-PCB Audit for all 3 JES PCBs:
-  1. Model JES-01 Console Motherboard Rev 0.8 (hardware/jes_phase0.kicad_pcb)
-  2. JES-DN72 NES 72-Pin Cart Dock Rev 0.4    (hardware/cart_dock_nes/jes_nes_cart_dock.kicad_pcb)
-  3. JES-DS50 SMS 50-Pin Cart Dock Rev 0.5    (hardware/cart_dock_sms/jes_sms_cart_dock.kicad_pcb)
+  1. Model JES-01 Console Motherboard Rev 0.9 (hardware/jes_phase0.kicad_pcb)
+  2. JES-DN72 NES 72-Pin Cart Dock Rev 0.5    (hardware/cart_dock_nes/jes_nes_cart_dock.kicad_pcb)
+  3. JES-DS50 SMS 50-Pin Cart Dock Rev 0.6    (hardware/cart_dock_sms/jes_sms_cart_dock.kicad_pcb)
 
 Run with KiCad's Python:
   /Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3 \
@@ -89,7 +89,8 @@ VERIFIED_MPN_FOOTPRINT = {
     "RC0603FR-07196KL":         "R_0603_1608Metric",
     "RC0603FR-0762KL":          "R_0603_1608Metric",
     "YC164-JR-07470RL":         "R_Array_Convex_4x0603",
-    "YC164-JR-0747RL":          "R_Array_Convex_4x0603",
+    "YC164-JR-0768RL":          "R_Array_Convex_4x0603",
+    "YC164-JR-074K7L":          "R_Array_Convex_4x0603",
     "GRM31CR61A476KE15L":       "C_1206_3216Metric",
     "WSL1206R2000FEA":          "R_1206_3216Metric",
     # Qualified Power Inductors (exact vendor land-pattern match!)
@@ -493,14 +494,39 @@ def verify_chip_caps(board, pins: dict, limit_mm: float, board_name: str):
     check(not bad, f"{board_name} 100nF or more at {len(pins)} supply pins, farthest {worst:.1f} mm ({'; '.join(bad) if bad else 'OK'})")
 
 
+def verify_slot_pullups(board, lines: dict, board_name: str):
+    """
+    Every line the cartridge drives has one pull-up to +5V_CART. An old ROM promises only 2.4 V for a high, and the 5 V side
+    of the SN74LXC8T245 may ask for up to 3.3 V. The pull-ups lose their supply together with the cartridge.
+    lines: net name to pull-up value.
+    """
+    found = {}
+    for fp in board.GetFootprints():
+        ref = fp.GetReference()
+        pairs = (("1", "8"), ("2", "7"), ("3", "6"), ("4", "5")) if ref.startswith("RN") else (("1", "2"),) if ref.startswith("R") else ()
+        m = pad_net_map(board, ref) if pairs else {}
+        for a, b in pairs:
+            ends = {m[a], m[b]}
+            if "+5V_CART" in ends and len(ends) == 2:
+                found.setdefault((ends - {"+5V_CART"}).pop(), []).append((ref, fp.GetValue()))
+    bad = {n: found.get(n, "none") for n, want in lines.items() if [v for _, v in found.get(n, [])] != [want]}
+    check(not bad, f"{board_name} a pull-up to +5V_CART on each of the {len(lines)} lines the cartridge drives ({bad if bad else 'OK'})")
+
+
+def verify_button_current(board, board_name: str):
+    """C&K asks for at least 1 mA through the READ/EJECT button."""
+    m = pad_net_map(board, "R18")
+    check(set(m.values()) == {"+3V3", "BTN_ACTION_N"} and board.FindFootprintByReference("R18").GetValue() == "1k", f"{board_name} R18: 1k from READ/EJECT to +3V3 (3.3 mA through the button)")
+
+
 def verify_slot_resistors(board, slot: str, chips: list, driven: set, board_name: str):
     """
-    Every line that drives the cartridge passes a 47 ohm resistor. The chip side carries the net name plus _R and joins
+    Every line that drives the cartridge passes a 68 ohm resistor. The chip side carries the net name plus _R and joins
     one chip pin to one resistor pin; the slot side reaches the slot.
     """
     bad, seen = [], set()
     for fp in board.GetFootprints():
-        if fp.GetValue() != "4x47R":
+        if fp.GetValue() != "4x68R":
             continue
         rm = pad_net_map(board, fp.GetReference())
         for a, b in (("1", "8"), ("2", "7"), ("3", "6"), ("4", "5")):
@@ -516,7 +542,7 @@ def verify_slot_resistors(board, slot: str, chips: list, driven: set, board_name
     direct = {p.GetNetname() for p in board.FindFootprintByReference(slot).Pads()} & {n + "_R" for n in driven}
     if direct:
         bad.append(f"slot pins on the chip side: {sorted(direct)}")
-    check(not bad, f"{board_name} 47 ohm in each of the {len(driven)} lines that drive the cartridge ({'; '.join(bad[:4]) if bad else 'OK'})")
+    check(not bad, f"{board_name} 68 ohm in each of the {len(driven)} lines that drive the cartridge ({'; '.join(bad[:4]) if bad else 'OK'})")
 
 
 def verify_cb3t3245(board, ref: str, a_nets: list, b_nets: list, board_name: str):
@@ -705,7 +731,7 @@ def verify_copper_dfm_and_fab(board, mcu_ref: str, power_nets: set, dsn_path: st
 
 
 def verify_console():
-    print("\n=== 1. Model JES-01 Console Motherboard Rev 0.8 ===")
+    print("\n=== 1. Model JES-01 Console Motherboard Rev 0.9 ===")
     pcb = pcbnew.LoadBoard(os.path.join(HW, "jes_phase0.kicad_pcb"))
     fab_dir = os.path.join(HW, "fab", "pcbway")
     verify_bom_and_footprints(pcb, os.path.join(fab_dir, "jes_phase0_pcbway_bom.csv"), "Console")
@@ -826,8 +852,8 @@ def verify_console():
         "25": "LED_6502_DRV", "26": "LED_Z80_DRV", "27": "LED_ACC_DRV", "28": "ACC_FAULT_N",
     }
     bad_u10 = [f"pin {k}: {u10.get(k)} != {v}" for k, v in exp_u10.items() if u10.get(k) != v]
-    if set(pad_net_map(pcb, "R63").values()) != {"ESP_EN_DRV", "ESP_EN"}:
-        bad_u10.append("R63 100R not ESP_EN_DRV<->ESP_EN")
+    if set(pad_net_map(pcb, "R63").values()) != {"ESP_EN_DRV", "ESP_EN"} or pcb.FindFootprintByReference("R63").GetValue() != "470R":
+        bad_u10.append("R63 470R not ESP_EN_DRV<->ESP_EN")
     if set(pad_net_map(pcb, "R60").values()) != {"Z80_RESB", "GND"}:
         bad_u10.append("R60 10k PD missing on Z80_RESB")
     if set(pad_net_map(pcb, "R61").values()) != {"Z80_BUSAK_N", "+3V3"}:
@@ -915,8 +941,18 @@ def verify_console():
     verify_cb3t3245(pcb, "U20", ["NC", "NC", "Z80_RD_N", "Z80_IORQ_N", "BUS_RW_N", "Z80_MREQ_N", "Z80_BUSAK_N", "Z80_M1_N"],
                     ["NC", "NC", "Z5_RD_N", "Z5_IORQ_N", "Z5_WR_N", "Z5_MREQ_N", "Z5_BUSAK_N", "Z5_M1_N"], "Console")
     z5 = {p.GetNetname() for p in pcb.FindFootprintByReference("U1B").Pads() if p.GetNetname().startswith("Z5_")}
-    stray = {n: sorted(on_net(n)) for n in z5 if len(on_net(n)) != 2 or {x.split(".")[0] for x in on_net(n)} - {"U1B", "U17", "U18", "U19", "U20"}}
-    check(len(z5) == 30 and not stray, f"Console: the Z80's {len(z5)} output and data lines go to a bus switch and nowhere else ({stray if stray else 'OK'})")
+    data = {f"Z5_D{i}" for i in range(8)}
+    pullups = {n: sorted(x for x in on_net(n) if x.startswith("R")) for n in z5}
+    stray = {n: sorted(on_net(n)) for n in z5 if len(on_net(n)) != (3 if n in data else 2) or {x.split(".")[0] for x in on_net(n) - set(pullups[n])} - {"U1B", "U17", "U18", "U19", "U20"}}
+    check(len(z5) == 30 and not stray, f"Console: the Z80's {len(z5)} output and data lines go to a bus switch and nowhere else but their pull-ups ({stray if stray else 'OK'})")
+    # On its way up to the Z80 a high gets through U19 only to about 2 V, and Zilog asks for 2.2 V: each data line needs its own pull-up
+    weak = {}
+    for n in sorted(data):
+        refs = [x.split(".")[0] for x in pullups[n]]
+        if len(refs) != 1 or set(pad_net_map(pcb, refs[0]).values()) != {n, "+3V3"} or pcb.FindFootprintByReference(refs[0]).GetValue() != "3.3k":
+            weak[n] = refs
+    check(not weak, f"Console R77..R84: a 3.3 k pull-up to +3V3 on each of the Z80's eight data lines ({weak if weak else 'OK'})")
+    check(all(pcb.FindFootprintByReference(r).GetValue() == "1.8k" for r in ("R9", "R36", "R11")), "Console R9/R36/R11: 1.8 k (1.8 mA through the two push buttons, C&K asks for 1 mA; memory chip select close to its supply)")
     r40 = pad_net_map(pcb, "R40")
     check(pad_net_map(pcb, "U21") == {"1": "GND", "2": "Z80_CLK_SRC", "3": "GND", "4": "Z80_CLK_DRV", "5": "+5V_VBUS"}
           and set(r40.values()) == {"Z80_CLK_DRV", "Z80_CLK"} and on_net("Z80_CLK") == {"U1B.6", next(f"R40.{k}" for k, n in r40.items() if n == "Z80_CLK")},
@@ -986,7 +1022,7 @@ def verify_console():
 
 
 def verify_nes_dock():
-    print("\n=== 2. JES-DN72 NES 72-Pin Cart Dock Rev 0.4 ===")
+    print("\n=== 2. JES-DN72 NES 72-Pin Cart Dock Rev 0.5 ===")
     bdir = os.path.join(HW, "cart_dock_nes")
     fab_dir = os.path.join(bdir, "fab", "pcbway")
     pcb = pcbnew.LoadBoard(os.path.join(bdir, "jes_nes_cart_dock.kicad_pcb"))
@@ -1065,12 +1101,15 @@ def verify_nes_dock():
                           | {f"NES_{b}_D{i}" for b in ("CHR", "PRG") for i in range(8)}
                           | {"NES_CHR_NA13", "NES_CIC_RST", "NES_CIC_PAK", "NES_CIC_CLK", "NES_CHR_RD_N", "NES_CHR_WR_N",
                              "NES_PRG_CE_N", "NES_PRG_RW", "NES_M2", "NES_CLK", "LATCH_OE_N"}, "NES Dock")
+    verify_slot_pullups(pcb, {**{f"NES_{b}_D{i}": "4x4.7k" for b in ("CHR", "PRG") for i in range(8)},
+                              "NES_CIRAM_A10": "4.7k", "NES_CIRAM_CE_N": "4.7k", "NES_IRQ_N": "4.7k"}, "NES Dock")
+    verify_button_current(pcb, "NES Dock")
     check(all(pad_net_map(pcb, u)["1"] == "LATCH_OE_N" for u in ("U8", "U9", "U10", "U11"))
           and pins_on_net(pcb, "LATCH_OE_N") == {"U8.1", "U9.1", "U10.1", "U11.1", "R12.1", "RN11.5"}
           and set(pad_net_map(pcb, "R12").values()) == {"LATCH_OE_N", "+5V_CART"},
           "NES Dock latches stay off until the main chip turns them on (R12 to +5V_CART)")
     verify_chip_caps(pcb, {**{f"U{u}.1": "+3V3" for u in (6, 7, 12, 13)}, **{f"U{u}.{p}": "+5V_CART" for u in (6, 7, 12, 13) for p in (23, 24)},
-                           **{f"U{u}.20": "+5V_CART" for u in (8, 9, 10, 11)}}, 4.5, "NES Dock")
+                           **{f"U{u}.20": "+5V_CART" for u in (8, 9, 10, 11)}, "U3.5": "+5V_VBUS"}, 4.5, "NES Dock")
 
     dh = parse_c_defines(os.path.join(FW, "cart_dock", "include", "dock_hw.h"))
     nes_gpios = {}
@@ -1126,7 +1165,7 @@ def verify_nes_dock():
 
 
 def verify_sms_dock():
-    print("\n=== 3. JES-DS50 SMS 50-Pin Cart Dock Rev 0.5 ===")
+    print("\n=== 3. JES-DS50 SMS 50-Pin Cart Dock Rev 0.6 ===")
     bdir = os.path.join(HW, "cart_dock_sms")
     fab_dir = os.path.join(bdir, "fab", "pcbway")
     pcb = pcbnew.LoadBoard(os.path.join(bdir, "jes_sms_cart_dock.kicad_pcb"))
@@ -1191,7 +1230,10 @@ def verify_sms_dock():
                           {f"SMS_A{i}" for i in range(16)} | {f"SMS_D{i}" for i in range(8)}
                           | {"SMS_CLK", "SMS_IORQ_N", "SMS_M1_N", "SMS_RFSH_N", "SMS_WR_N", "SMS_RD_N", "SMS_MREQ_N",
                              "SMS_CE_N", "SMS_M07_N", "SMS_M8B_N", "SMS_MCF_N", "SMS_RST_N"}, "SMS Dock")
-    verify_chip_caps(pcb, {**{f"U{u}.1": "+3V3" for u in range(6, 12)}, **{f"U{u}.{p}": "+5V_CART" for u in range(6, 12) for p in (23, 24)}}, 4.5, "SMS Dock")
+    verify_slot_pullups(pcb, {**{f"SMS_D{i}": "4x4.7k" for i in range(8)},
+                              **{n: "10k" for n in ("SMS_CONT", "SMS_WAIT_N", "SMS_INT_N", "SMS_NMI_N")}}, "SMS Dock")
+    verify_button_current(pcb, "SMS Dock")
+    verify_chip_caps(pcb, {**{f"U{u}.1": "+3V3" for u in range(6, 12)}, **{f"U{u}.{p}": "+5V_CART" for u in range(6, 12) for p in (23, 24)}, "U3.5": "+5V_VBUS"}, 4.5, "SMS Dock")
 
     dh = parse_c_defines(os.path.join(FW, "cart_dock", "include", "dock_hw.h"))
     sms_gpios = {

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Programmatic KiCad 10 PCB Generator + Specctra DSN/SES Freerouting Pipeline
-for the Joki Entertainment System (`JES-01` Rev 0.8) Dual-CPU (W65C02S + Z84C00 Z80) Motherboard.
+for the Joki Entertainment System (`JES-01` Rev 0.9) Dual-CPU (W65C02S + Z84C00 Z80) Motherboard.
 
 Modes:
   --stage prepare   Build clean placed board + locked HSTX/ESD HDMI, SMPS, 12MHz crystal + sanitized .dsn
@@ -18,6 +18,17 @@ import pcbnew
 import wx
 
 from bom_helper import alternates, one_line_per_part
+
+# Handling notes on the parts list, from the makers' data sheets
+CONSOLE_NOTES = {
+    "W25Q128JVSIQ": " - Approved alternate: W25Q64JVSSIQ. Never a type that ends in SNIQ: its body is too narrow for these pads",
+    "T520B157M006ATE035": " - POLARIZED: the stripe on the part is plus (+) and goes to pad 1 (+5V_ACC), at the bar printed on the board",
+    "DM3AT-SF-PEJM5": " - Do not wash after soldering, 250 C peak at most",
+    "ESP32-WROOM-32E-N8": " - One reflow only, no washing, no ultrasonic bath",
+    "RC0603FR-073K3L": " - R77 to R84 stand inside the outline of U1B: FIT THEM",
+    "GRM31CR61A476KE15L": " - No +/-20% substitutes: it has to keep at least 16 uF at 5 V",
+    "WSL1206R2000FEA": " - Approved alternate: WSL1206R2000FEA18 or Vishay RCWE1206R200FKEA (both 0.2 ohm, 1%, 0.5 W). Never a 0 ohm link",
+}
 from rp2350_core import RP2350Core, L1_NOTE, pour as pour_rp2350_core, skip_centre_pad, trim_loose_ends
 
 wx.DisableAsserts()
@@ -96,7 +107,7 @@ class JESBoardBuilder:
         tb = b.GetTitleBlock()
         tb.SetTitle("Joki Entertainment System (JES-01) - Dual-CPU + USB-C Host Console")
         tb.SetCompany("Joki Entertainment Systems / https://tinycomputers.io/")
-        tb.SetRevision("v0.8")
+        tb.SetRevision("v0.9")
         tb.SetDate("2026-12-24")
         tb.SetComment(1, "STACKUP: 4 layers, one 2116 prepreg (0.11 mm) L1-L2 and L3-L4, 1.6 mm total. HDMI pairs come out near 100 ohm over In1.Cu GND")
 
@@ -263,6 +274,23 @@ class JESBoardBuilder:
         }
         return fp
 
+    def _open_socket_window(self, fp):
+        """
+        The Z80's socket is an open frame: its two side rails cover 2.9 mm from the pin rows inwards, and the middle is free.
+        An inner outline tells KiCad so, which lets it check the parts in there against the rails.
+        """
+        xs = [to_mm(pad.GetPosition().x) for pad in fp.Pads()]
+        ys = [to_mm(pad.GetPosition().y) for pad in fp.Pads()]
+        x0, x1, y0, y1 = min(xs) + 2.9, max(xs) - 2.9, min(ys) + 1.0, max(ys) - 1.0
+        for a, b in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
+            line = pcbnew.PCB_SHAPE(fp)
+            line.SetShape(pcbnew.SHAPE_T_SEGMENT)
+            line.SetLayer(pcbnew.F_CrtYd)
+            line.SetWidth(mm(0.05))
+            line.SetStart(pt(*a))
+            line.SetEnd(pt(*b))
+            fp.Add(line)
+
     def bind(self, ref: str, pad_map: dict):
         fp = self.footprints[ref]
         matched = set()
@@ -367,8 +395,11 @@ class JESBoardBuilder:
             ref_offset=(7.62, -2.5),
         )
         self._attach_seated_dip40_3d_and_widen_drills(u1b)
+        self._open_socket_window(u1b)
         # The Z80 runs at 5 V, as Zilog specifies. What it drives reaches the 3.3 V bus through U17..U20. Its other inputs
-        # (IRQ, NMI, WAIT, BUSRQ, RESET) count as high from 2.2 V, so 3.3 V drives them directly. Only the clock needs a 5 V swing.
+        # (IRQ, NMI, WAIT, BUSRQ, RESET) count as high from 2.2 V, so 3.3 V drives them directly. The clock needs a 5 V swing.
+        # The data lines also run towards the Z80, and there U19 lets a high through only up to about 2.0 to 2.2 V.
+        # R77..R84 pull it the rest of the way (TI SCDA008C, 4.11).
         self.bind("U1B", {
             "1": "Z5_A11", "2": "Z5_A12", "3": "Z5_A13", "4": "Z5_A14", "5": "Z5_A15",
             "6": "Z80_CLK",
@@ -383,6 +414,10 @@ class JESBoardBuilder:
             "34": "Z5_A4", "35": "Z5_A5", "36": "Z5_A6", "37": "Z5_A7",
             "38": "Z5_A8", "39": "Z5_A9", "40": "Z5_A10",
         })
+        for ref, pin, x, y in Z80_DATA_PULLUPS:
+            net = self.footprints["U1B"].FindPadByNumber(pin).GetNetname()
+            self.place_fp(ref, "3.3k", "Resistor_SMD", "R_0603_1608Metric", x, y, 0, mfg="Yageo", mpn="RC0603FR-073K3L", desc="RES 3.3K 1% 0603 (Z80 DATA PU)", ref_offset=(4.4, 0))
+            self.bind(ref, {"1": net, "2": "+3V3"})
 
         # Optional 1x8 Dual-CPU Logic Analyzer Header left of U1A (DNP)
         self.place_fp(
@@ -503,7 +538,7 @@ class JESBoardBuilder:
             "U2", "RP2350B", "Package_DFN_QFN", "QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm",
             115.5, 76.0, -90.0,
             mfg="Raspberry Pi", mpn="SC1510-A4",
-            desc="RP2350B Dual Cortex-M33 / Hazard3 150MHz+ 48-GPIO MCU QFN-80",
+            desc="RP2350B Dual Cortex-M33 / Hazard3 48-GPIO MCU QFN-80",
             ref_offset=(6.5, -6.0),
         )
         u2_fp.Models().clear()
@@ -571,7 +606,7 @@ class JESBoardBuilder:
             ref_offset=(0.0, -2.5),
         )
         self.bind("J_SWD", {"1": "SWCLK", "2": "GND", "3": "SWDIO"})
-        self.place_fp("R9", "10k", "Resistor_SMD", "R_0603_1608Metric", 107.2, 83.2, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 RP_RUN PU", ref_offset=(0, 1.4))
+        self.place_fp("R9", "1.8k", "Resistor_SMD", "R_0603_1608Metric", 107.2, 83.2, 0, mfg="Yageo", mpn="RC0603FR-071K8L", desc="RES 1.8K 1% 0603 (RP_RUN PU)", ref_offset=(0, 1.4))
         self.bind("R9", {"1": "RP_RUN", "2": "+3V3"})
 
         # 4. Pick-and-Placed QSPI Memory: U4 (16 MB Flash) & U5 (8 MB QSPI PSRAM)
@@ -606,7 +641,7 @@ class JESBoardBuilder:
         self.bind("C11", {"1": "GND", "2": "+3V3"})
         self.place_fp("C47", "1uF", "Capacitor_SMD", "C_0603_1608Metric", 136.2, 78.4, 90, mfg="Samsung", mpn="CL10B105KO8NNNC", desc="CAP CER 1UF 16V X7R 0603 (PSRAM)", ref_offset=(0, 2.1))
         self.bind("C47", {"1": "GND", "2": "+3V3"})
-        self.place_fp("R11", "3.3k", "Resistor_SMD", "R_0603_1608Metric", 121.4, 67.4, 0, mfg="Yageo", mpn="RC0603FR-073K3L", desc="RES 3.3K 1% 0603 (PSRAM_CS_N PU)", ref_offset=(0, -1.4))
+        self.place_fp("R11", "1.8k", "Resistor_SMD", "R_0603_1608Metric", 121.4, 67.4, 0, mfg="Yageo", mpn="RC0603FR-071K8L", desc="RES 1.8K 1% 0603 (PSRAM_CS_N PU)", ref_offset=(0, -1.4))
         self.bind("R11", {"1": "PSRAM_CS_N", "2": "+3V3"})
 
         # 5. HDMI Type-A Output + 8x 270R HSTX + 2x TPD4E05U06DQAR Flow-Through ESD + AP2331SA-7 Reverse-Blocking Switch!
@@ -742,6 +777,8 @@ class JESBoardBuilder:
             "1": "USB_DM_CONN", "2": "GND", "3": "USB_DP_CONN",
             "4": "USB_DP_CONN", "5": "VBUS_RAW", "6": "USB_DM_CONN",
         })
+        self.place_fp("C48", "100nF", "Capacitor_SMD", "C_0603_1608Metric", 58.1, 57.5, 270, mfg="Samsung", mpn="CL10B104KB8NNNC", desc="CAP CER 100NF 50V X7R 0603 (USB ESD)", hide_ref=True)
+        self.bind("C48", {"1": "VBUS_RAW", "2": "GND"})
         self.place_fp("R26", "27R", "Resistor_SMD", "R_0603_1608Metric", 52.5, 60.4, 90, mfg="Yageo", mpn="RC0603FR-0727RL", desc="RES 27R 1% 0603 USB DM", ref_offset=(-2.2, 0))
         self.bind("R26", {"1": "USB_DM_CONN", "2": "USB_DM"})
         self.place_fp("R27", "27R", "Resistor_SMD", "R_0603_1608Metric", 56.5, 60.4, 90, mfg="Yageo", mpn="RC0603FR-0727RL", desc="RES 27R 1% 0603 USB DP", ref_offset=(2.2, 0))
@@ -845,7 +882,7 @@ class JESBoardBuilder:
             "U10", "MCP23S17-E/SS", "Package_SO", "SSOP-28_5.3x10.2mm_P0.65mm",
             142.0, 88.5, 0.0,
             mfg="Microchip Technology", mpn="MCP23S17-E/SS",
-            desc="16-Bit 10MHz SPI GPIO Expander SSOP-28 (Rev 0.8 Dual-CPU Arbitration & CC Sense)",
+            desc="16-Bit 10MHz SPI GPIO Expander SSOP-28 (Rev 0.9 Dual-CPU Arbitration & CC Sense)",
             ref_offset=(0.0, -6.5),
         )
         self.bind("U10", {
@@ -922,7 +959,7 @@ class JESBoardBuilder:
         self.bind("R29", {"1": "+3V3", "2": "ESP_EN"})
         self.place_fp("C17", "1uF", "Capacitor_SMD", "C_0603_1608Metric", 136.8, 61.4, 0, mfg="Samsung", mpn="CL10B105KO8NNNC", desc="CAP CER 1UF 16V X7R 0603 ESP EN RC", ref_offset=(-2.6, 0))
         self.bind("C17", {"1": "GND", "2": "ESP_EN"})
-        self.place_fp("R63", "100R", "Resistor_SMD", "R_0603_1608Metric", 136.8, 64.2, 0, mfg="Yageo", mpn="RC0603FR-07100RL", desc="RES 100R 1% 0603 ESP_EN WARM RESET", ref_offset=(-2.6, 0))
+        self.place_fp("R63", "470R", "Resistor_SMD", "R_0603_1608Metric", 136.8, 64.2, 0, mfg="Yageo", mpn="RC0603FR-07470RL", desc="RES 470R 1% 0603 ESP_EN WARM RESET", ref_offset=(-2.6, 0))
         self.bind("R63", {"1": "ESP_EN_DRV", "2": "ESP_EN"})
         self.place_fp("R30", "10k", "Resistor_SMD", "R_0603_1608Metric", 145.0, 74.5, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 ESP IO0", ref_offset=(0, -1.4))
         self.bind("R30", {"1": "ESP_IO0", "2": "+3V3"})
@@ -973,7 +1010,7 @@ class JESBoardBuilder:
 
         self.place_fp("SW2", "BT_PAIR", "Button_Switch_SMD", "SW_Push_1P1T_NO_CK_KSC6xxJ", 114.0, 123.8, 0, mfg="C&K", mpn="KSC621J LFS", desc="Tactile Switch SPST-NO SMD 6.2x6.2mm BT PAIR", ref_offset=(0, -4.6))
         self.bind("SW2", {"1": "BT_PAIR_BTN_N", "2": "GND"})
-        self.place_fp("R36", "10k", "Resistor_SMD", "R_0603_1608Metric", 114.0, 116.5, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603", ref_offset=(0, -1.4))
+        self.place_fp("R36", "1.8k", "Resistor_SMD", "R_0603_1608Metric", 114.0, 116.5, 0, mfg="Yageo", mpn="RC0603FR-071K8L", desc="RES 1.8K 1% 0603 (BT PAIR PU)", ref_offset=(0, -1.4))
         self.bind("R36", {"1": "BT_PAIR_BTN_N", "2": "+3V3"})
 
         self.place_fp("D2", "BT_BLUE", "LED_SMD", "LED_0603_1608Metric", 121.0, 124.2, -90, mfg="Lite-On", mpn="LTST-C191TBKT", desc="LED BLUE 0603 BT STATUS (5V MOSFET DRIVEN)", ref_offset=(0, 2.2))
@@ -1019,7 +1056,7 @@ class JESBoardBuilder:
 
         add_text("JOKI ENTERTAINMENT SYSTEM", 121.0, 100.8, size=1.45, thick=0.23, bold=True)
         add_text("65C02 + Z80 + RP2350B + USB-C HOST", 121.0, 103.6, size=0.90, thick=0.15)
-        add_text("https://tinycomputers.io/  ·  REV 0.8", 121.0, 106.0, size=0.85, thick=0.15)
+        add_text("https://tinycomputers.io/  ·  REV 0.9", 121.0, 106.0, size=0.85, thick=0.15)
 
         # Stackup note on the F.Fab drawing
         add_text(
@@ -1140,6 +1177,17 @@ class JESBoardBuilder:
         self.add_via(c14_2x - 0.35, c14_2y - 1.15, "GND", size=0.50, drill=0.25, locked=True)
         self.add_via(c14_2x + 0.35, c14_2y - 1.15, "GND", size=0.50, drill=0.25, locked=True)
 
+        # 3A. +3V3 side of the Z80's data pull-ups, and the USB protection chip's capacitor
+        for net, layer, width, pts in Z80_DATA_COPPER:
+            self.add_chain(pts, layer, net, width=width, locked=True)
+        for net, x, y in Z80_DATA_VIAS:
+            self.add_via(x, y, net, locked=True)
+        x, y = self.pad_xy("C48", "1")
+        self.add_track(x, y, x, 56.35, pcbnew.F_Cu, "VBUS_RAW", width=0.50, locked=True)
+        x, y = self.pad_xy("C48", "2")
+        self.add_track(x, y, x, y + 1.05, pcbnew.F_Cu, "GND", width=0.50, locked=True)
+        self.add_via(x, y + 1.05, "GND", size=0.60, drill=0.30, locked=True)
+
         # 3B. USB 5 V: fuse F1 -> surge filter R75/C41, and on the bottom layer to U11, C12 and U6
         fx, fy = self.pad_xy("F1", "2")
         rx, ry = self.pad_xy("R75", "1")
@@ -1172,7 +1220,7 @@ class JESBoardBuilder:
             (pcbnew.F_Cu, 0.6, [(65.72, 81.97), (65.0375, 82.65)]),
             (pcbnew.F_Cu, 0.6, [(66.925, 81.95), (65.74, 81.95), (65.72, 81.97)]),
             (pcbnew.F_Cu, 0.6, [(67.66, 91.68), (68.275, 92.3)]),
-            (pcbnew.F_Cu, 0.5, [(68.275, 92.3), (69.0, 92.3), (70.29, 93.59), (71.5, 93.59), (72.3, 94.39), (72.3, 96.1), (71.0, 97.4)]),
+            (pcbnew.F_Cu, 0.5, [(68.275, 92.3), (69.0, 92.3), (70.29, 93.59), (71.5, 93.59), (73.3, 95.39), (73.3, 96.6), (72.5, 97.4), (71.0, 97.4)]),
             (pcbnew.B_Cu, 0.6, [(92.2, 56.9), (94.04, 58.74), (128.66, 58.74), (128.8, 58.6)]),
             (pcbnew.F_Cu, 0.6, [(128.8, 58.6), (130.4375, 58.6), (131.925, 58.6)]),
             (pcbnew.F_Cu, 0.5, [(76.825, 126.8), (78.34, 125.28), (97.87, 125.28), (99.85, 123.31), (117.83, 123.31), (119.14, 122.0), (119.14, 120.05), (120.61, 118.58), (121.0, 117.975)]),
@@ -1305,7 +1353,7 @@ class JESBoardBuilder:
                 "Your Instructions / Notes",
             ])
             for idx, (dnp, refs, mfg, mpn, desc, fp_str) in enumerate(rows, 1):
-                note = "DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)" if dnp else "Populate SMT (Top Side)" + alternates(mpn)
+                note = "DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)" if dnp else "Populate SMT (Top Side)" + CONSOLE_NOTES.get(mpn, alternates(mpn))
                 if "L1" in refs:
                     note += L1_NOTE
                 w.writerow([
@@ -1325,6 +1373,38 @@ class JESBoardBuilder:
                 rot = round(m["rot"] % 360.0, 1)
                 w.writerow([ref, m["value"], m["footprint"].split(":")[-1], mid_x, mid_y, rot, "Top"])
 
+
+# Pull-ups on the Z80's data lines: part, socket pin, position. D0 to D7, inside the open window of the socket
+Z80_DATA_PULLUPS = [
+    ("R77", "14", 75.39, 102.35), ("R78", "15", 75.39, 106.955), ("R79", "12", 75.39, 99.39), ("R80", "8", 75.39, 96.06),
+    ("R81", "7", 75.39, 94.58), ("R82", "9", 75.39, 93.10), ("R83", "10", 75.39, 97.54), ("R84", "13", 75.39, 100.87),
+]
+# Their tracks. Pins 7, 8 and 10 are fenced in by other tracks and get there by way of the bottom layer
+Z80_DATA_COPPER = [
+    ("Z5_D5", pcbnew.F_Cu, 0.16, [(71.0, 92.32), (71.32, 92.64), (74.105, 92.64), (74.565, 93.10)]),
+    ("Z5_D4", pcbnew.B_Cu, 0.16, [(71.0, 87.24), (72.92, 89.16), (72.92, 93.15)]),
+    ("Z5_D4", pcbnew.F_Cu, 0.16, [(72.92, 93.15), (74.35, 94.58), (74.565, 94.58)]),
+    ("Z5_D3", pcbnew.F_Cu, 0.16, [(72.07, 93.15), (73.86, 94.94), (73.86, 95.755), (74.165, 96.06), (74.565, 96.06)]),
+    ("Z5_D6", pcbnew.F_Cu, 0.16, [(71.0, 94.86), (72.14, 96.0), (72.55, 96.0)]),
+    ("Z5_D6", pcbnew.B_Cu, 0.16, [(72.55, 96.0), (72.55, 96.49), (73.60, 97.54)]),
+    ("Z5_D6", pcbnew.F_Cu, 0.16, [(73.60, 97.54), (74.565, 97.54)]),
+    ("Z5_D2", pcbnew.F_Cu, 0.16, [(71.0, 99.94), (71.55, 99.39), (74.565, 99.39)]),
+    ("Z5_D7", pcbnew.F_Cu, 0.16, [(71.0, 102.48), (72.20, 102.48), (73.81, 100.87), (74.565, 100.87)]),
+    ("Z5_D0", pcbnew.F_Cu, 0.16, [(71.0, 105.02), (71.895, 105.02), (74.565, 102.35)]),
+    ("Z5_D1", pcbnew.F_Cu, 0.16, [(71.0, 107.56), (71.605, 106.955), (74.565, 106.955)]),
+    ("+3V3", pcbnew.F_Cu, 0.40, [(76.215, 93.10), (76.215, 97.54)]),
+    ("+3V3", pcbnew.F_Cu, 0.40, [(76.215, 93.84), (77.30, 93.84)]),
+    ("+3V3", pcbnew.F_Cu, 0.40, [(76.215, 95.32), (77.30, 95.32)]),
+    ("+3V3", pcbnew.F_Cu, 0.40, [(76.215, 96.80), (77.30, 96.80)]),
+    ("+3V3", pcbnew.F_Cu, 0.40, [(76.215, 99.39), (76.215, 102.35)]),
+    ("+3V3", pcbnew.F_Cu, 0.40, [(76.215, 99.39), (77.20, 99.39)]),
+    ("+3V3", pcbnew.F_Cu, 0.40, [(76.215, 100.87), (77.20, 100.87)]),
+    ("+3V3", pcbnew.F_Cu, 0.40, [(76.215, 106.955), (77.26, 105.91)]),
+]
+Z80_DATA_VIAS = [
+    ("Z5_D4", 72.92, 93.15), ("Z5_D3", 72.07, 93.15), ("Z5_D6", 72.55, 96.0), ("Z5_D6", 73.60, 97.54),
+    ("+3V3", 77.30, 93.84), ("+3V3", 77.30, 95.32), ("+3V3", 77.30, 96.80), ("+3V3", 77.20, 99.39), ("+3V3", 77.20, 100.87), ("+3V3", 77.26, 105.91),
+]
 
 # The 65C02 takes these three as they are, with no filter: they keep a wider gap to every other track
 QUIET_NETS = ("CPU_NMIB", "CPU_RESB", "CPU_IRQB")
@@ -1451,7 +1531,7 @@ def main():
         pcbnew.SaveBoard(pcb_path, builder.board)
         ok = pcbnew.ExportSpecctraDSN(builder.board, args.dsn)
         sanitize_and_harden_dsn(args.dsn)
-        print(f"Prepared unrouted JES-01 Rev 0.8 PCB & sanitized DSN ({ok}): {args.dsn}")
+        print(f"Prepared unrouted JES-01 Rev 0.9 PCB & sanitized DSN ({ok}): {args.dsn}")
     elif args.stage == "finalize":
         board = pcbnew.LoadBoard(pcb_path)
         board.GetDesignSettings().SetAuxOrigin(pt(BX0, BY1))
@@ -1482,7 +1562,7 @@ def main():
             z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
         pcbnew.SaveBoard(pcb_path, board)
-        print(f"Saved finalized 4-layer routed JES-01 Rev 0.8 PCB: {pcb_path}")
+        print(f"Saved finalized 4-layer routed JES-01 Rev 0.9 PCB: {pcb_path}")
 
 
 if __name__ == "__main__":

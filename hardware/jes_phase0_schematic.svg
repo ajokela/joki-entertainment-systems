@@ -94,12 +94,12 @@
   <text x="4809.0" y="3127.0" font-family="Menlo, Courier New, monospace" font-size="17.5" font-weight="bold" text-anchor="start" fill="#194E8A" opacity="1.000">WDC W65C02S + ZILOG Z84C00 Z80 + RP2350B + ESP32-WROOM-32E + HSTX HDMI</text>
   <text x="4809.0" y="3201.0" font-family="Helvetica Neue, Arial, sans-serif" font-size="13.0" font-weight="bold" text-anchor="start" fill="#646E7C" opacity="1.000">PCB STACKUP &amp; FABRICATION</text>
   <text x="4809.0" y="3233.0" font-family="Menlo, Courier New, monospace" font-size="16.5" font-weight="bold" text-anchor="start" fill="#181C22" opacity="1.000">4-LAYER FR-4 (136 x 86 x 1.60 mm)  |  24K ENIG</text>
-  <text x="4809.0" y="3263.0" font-family="Menlo, Courier New, monospace" font-size="15.5" font-weight="bold" text-anchor="start" fill="#1C6B47" opacity="1.000">169 COMPONENTS  |  173 NETS  |  485 PLATED VIAS</text>
+  <text x="4809.0" y="3263.0" font-family="Menlo, Courier New, monospace" font-size="15.5" font-weight="bold" text-anchor="start" fill="#1C6B47" opacity="1.000">178 COMPONENTS  |  173 NETS  |  496 PLATED VIAS</text>
   <text x="5567.0" y="3201.0" font-family="Helvetica Neue, Arial, sans-serif" font-size="13.0" font-weight="bold" text-anchor="start" fill="#646E7C" opacity="1.000">DRAWN / CAD SOURCE</text>
   <text x="5567.0" y="3233.0" font-family="Menlo, Courier New, monospace" font-size="16.5" font-weight="bold" text-anchor="start" fill="#181C22" opacity="1.000">A. JOKELA  |  TINYCOMPUTERS.IO</text>
   <text x="5567.0" y="3263.0" font-family="Menlo, Courier New, monospace" font-size="14.5" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">SOURCE: hardware/jes_phase0.kicad_pcb</text>
   <text x="4805.0" y="3315.0" font-family="Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="bold" text-anchor="start" fill="#646E7C" opacity="1.000">DWG NO.</text>
-  <text x="4805.0" y="3363.0" font-family="Menlo, Courier New, monospace" font-size="24.0" font-weight="bold" text-anchor="start" fill="#181C22" opacity="1.000">JES-01-SCH-08</text>
+  <text x="4805.0" y="3363.0" font-family="Menlo, Courier New, monospace" font-size="24.0" font-weight="bold" text-anchor="start" fill="#181C22" opacity="1.000">JES-01-SCH-09</text>
   <text x="5295.0" y="3315.0" font-family="Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="bold" text-anchor="start" fill="#646E7C" opacity="1.000">SHEET SIZE</text>
   <text x="5295.0" y="3363.0" font-family="Menlo, Courier New, monospace" font-size="20.0" font-weight="bold" text-anchor="start" fill="#181C22" opacity="1.000">ANSI D</text>
   <text x="5565.0" y="3315.0" font-family="Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="bold" text-anchor="start" fill="#646E7C" opacity="1.000">SCALE</text>
@@ -107,7 +107,7 @@
   <text x="5845.0" y="3315.0" font-family="Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="bold" text-anchor="start" fill="#646E7C" opacity="1.000">DATE</text>
   <text x="5845.0" y="3363.0" font-family="Menlo, Courier New, monospace" font-size="20.0" font-weight="bold" text-anchor="start" fill="#181C22" opacity="1.000">2026-12-24</text>
   <text x="6060.0" y="3315.0" font-family="Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="bold" text-anchor="start" fill="#646E7C" opacity="1.000">REV</text>
-  <text x="6060.0" y="3363.0" font-family="Menlo, Courier New, monospace" font-size="24.0" font-weight="bold" text-anchor="start" fill="#A82424" opacity="1.000">0.8</text>
+  <text x="6060.0" y="3363.0" font-family="Menlo, Courier New, monospace" font-size="24.0" font-weight="bold" text-anchor="start" fill="#A82424" opacity="1.000">0.9</text>
   <rect x="225.0" y="1140.0" width="2295.0" height="1475.0" rx="0.0" fill="#FBF8F0" opacity="0.920"/>
   <path d="M225.0,1140.0 L2520.0,1140.0 L2520.0,2615.0 L225.0,2615.0 Z" fill="none" stroke="#B7B29F" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="12,6" opacity="0.920"/>
   <rect x="225.0" y="1140.0" width="606.6" height="34.0" rx="0.0" fill="#DFD4B8" opacity="1.000"/>
@@ -943,9 +943,70 @@
   <circle cx="2400.0" cy="2150.0" r="3.80" fill="#A82424" stroke="none" stroke-width="0.00" opacity="1.000"/>
   <circle cx="2400.0" cy="2212.0" r="3.80" fill="#242B35" stroke="none" stroke-width="0.00" opacity="1.000"/>
   <text x="2400.0" y="2141.0" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="bold" text-anchor="middle" fill="#3A424E" opacity="1.000">AT U21</text>
-  <text x="1936.0" y="2282.0" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">THE Z80 RUNS AT 5V (ZILOG: 4.5 TO 5.5V). U17..U20 ARE ALWAYS ON (/OE LOW) AND</text>
-  <text x="1936.0" y="2298.0" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">PASS SIGNALS BOTH WAYS, BUT NO MORE THAN ABOUT 3.3V REACHES THE 3.3V SIDE.</text>
-  <text x="1936.0" y="2314.0" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">ITS OTHER INPUTS TAKE 3.3V DIRECTLY. ONLY ITS CLOCK NEEDS A FULL 5V: U21.</text>
+  <text x="1936.0" y="2276.0" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">THE Z80 RUNS AT 5V (ZILOG: 4.5 TO 5.5V). U17..U20 ARE ALWAYS ON (/OE LOW) AND</text>
+  <text x="1936.0" y="2291.0" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">PASS SIGNALS BOTH WAYS, BUT NO MORE THAN ABOUT 3.3V REACHES THE 3.3V SIDE.</text>
+  <text x="1936.0" y="2306.0" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">ITS OTHER INPUTS TAKE 3.3V DIRECTLY. ONLY ITS CLOCK NEEDS A FULL 5V: U21.</text>
+  <text x="1936.0" y="2321.0" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">TOWARDS THE Z80 A SWITCH PASSES ONLY ABOUT 2V: R77..R84 LIFT ITS DATA LINES.</text>
+  <path d="M1956.0,2352.0 L2474.0,2352.0" fill="none" stroke="#A82424" stroke-width="2.40" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M2474.0,2352.0 L2474.0,2340.0" fill="none" stroke="#A82424" stroke-width="2.40" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M2461.0,2340.0 L2487.0,2340.0" fill="none" stroke="#A82424" stroke-width="3.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="2474.0" y="2333.0" font-family="Menlo, Courier New, monospace" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#A82424" opacity="1.000">+3V3</text>
+  <path d="M1956.0,2355.0 L1956.0,2364.5 L1963.5,2367.1 L1948.5,2372.2 L1963.5,2377.4 L1948.5,2382.6 L1963.5,2387.8 L1948.5,2392.9 L1956.0,2395.5 L1956.0,2405.0" fill="none" stroke="#181C22" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="1969.0" y="2378.0" font-family="Menlo, Courier New, monospace" font-size="13.0" font-weight="bold" text-anchor="start" fill="#181C22" opacity="1.000">R77</text>
+  <text x="1969.0" y="2393.0" font-family="Menlo, Courier New, monospace" font-size="12.0" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">3.3k</text>
+  <path d="M1956.0,2352.0 L1956.0,2355.0" fill="none" stroke="#A82424" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M1956.0,2405.0 L1956.0,2412.0" fill="none" stroke="#2A3B8F" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="1956.0" cy="2352.0" r="3.60" fill="#A82424" stroke="none" stroke-width="0.00" opacity="1.000"/>
+  <text x="1956.0" y="2426.0" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="bold" text-anchor="middle" fill="#2A3B8F" opacity="1.000">Z5_D0</text>
+  <path d="M2018.0,2355.0 L2018.0,2364.5 L2025.5,2367.1 L2010.5,2372.2 L2025.5,2377.4 L2010.5,2382.6 L2025.5,2387.8 L2010.5,2392.9 L2018.0,2395.5 L2018.0,2405.0" fill="none" stroke="#181C22" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="2031.0" y="2378.0" font-family="Menlo, Courier New, monospace" font-size="13.0" font-weight="bold" text-anchor="start" fill="#181C22" opacity="1.000">R78</text>
+  <text x="2031.0" y="2393.0" font-family="Menlo, Courier New, monospace" font-size="12.0" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">3.3k</text>
+  <path d="M2018.0,2352.0 L2018.0,2355.0" fill="none" stroke="#A82424" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M2018.0,2405.0 L2018.0,2412.0" fill="none" stroke="#2A3B8F" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="2018.0" cy="2352.0" r="3.60" fill="#A82424" stroke="none" stroke-width="0.00" opacity="1.000"/>
+  <text x="2018.0" y="2426.0" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="bold" text-anchor="middle" fill="#2A3B8F" opacity="1.000">Z5_D1</text>
+  <path d="M2080.0,2355.0 L2080.0,2364.5 L2087.5,2367.1 L2072.5,2372.2 L2087.5,2377.4 L2072.5,2382.6 L2087.5,2387.8 L2072.5,2392.9 L2080.0,2395.5 L2080.0,2405.0" fill="none" stroke="#181C22" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="2093.0" y="2378.0" font-family="Menlo, Courier New, monospace" font-size="13.0" font-weight="bold" text-anchor="start" fill="#181C22" opacity="1.000">R79</text>
+  <text x="2093.0" y="2393.0" font-family="Menlo, Courier New, monospace" font-size="12.0" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">3.3k</text>
+  <path d="M2080.0,2352.0 L2080.0,2355.0" fill="none" stroke="#A82424" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M2080.0,2405.0 L2080.0,2412.0" fill="none" stroke="#2A3B8F" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="2080.0" cy="2352.0" r="3.60" fill="#A82424" stroke="none" stroke-width="0.00" opacity="1.000"/>
+  <text x="2080.0" y="2426.0" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="bold" text-anchor="middle" fill="#2A3B8F" opacity="1.000">Z5_D2</text>
+  <path d="M2142.0,2355.0 L2142.0,2364.5 L2149.5,2367.1 L2134.5,2372.2 L2149.5,2377.4 L2134.5,2382.6 L2149.5,2387.8 L2134.5,2392.9 L2142.0,2395.5 L2142.0,2405.0" fill="none" stroke="#181C22" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="2155.0" y="2378.0" font-family="Menlo, Courier New, monospace" font-size="13.0" font-weight="bold" text-anchor="start" fill="#181C22" opacity="1.000">R80</text>
+  <text x="2155.0" y="2393.0" font-family="Menlo, Courier New, monospace" font-size="12.0" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">3.3k</text>
+  <path d="M2142.0,2352.0 L2142.0,2355.0" fill="none" stroke="#A82424" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M2142.0,2405.0 L2142.0,2412.0" fill="none" stroke="#2A3B8F" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="2142.0" cy="2352.0" r="3.60" fill="#A82424" stroke="none" stroke-width="0.00" opacity="1.000"/>
+  <text x="2142.0" y="2426.0" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="bold" text-anchor="middle" fill="#2A3B8F" opacity="1.000">Z5_D3</text>
+  <path d="M2204.0,2355.0 L2204.0,2364.5 L2211.5,2367.1 L2196.5,2372.2 L2211.5,2377.4 L2196.5,2382.6 L2211.5,2387.8 L2196.5,2392.9 L2204.0,2395.5 L2204.0,2405.0" fill="none" stroke="#181C22" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="2217.0" y="2378.0" font-family="Menlo, Courier New, monospace" font-size="13.0" font-weight="bold" text-anchor="start" fill="#181C22" opacity="1.000">R81</text>
+  <text x="2217.0" y="2393.0" font-family="Menlo, Courier New, monospace" font-size="12.0" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">3.3k</text>
+  <path d="M2204.0,2352.0 L2204.0,2355.0" fill="none" stroke="#A82424" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M2204.0,2405.0 L2204.0,2412.0" fill="none" stroke="#2A3B8F" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="2204.0" cy="2352.0" r="3.60" fill="#A82424" stroke="none" stroke-width="0.00" opacity="1.000"/>
+  <text x="2204.0" y="2426.0" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="bold" text-anchor="middle" fill="#2A3B8F" opacity="1.000">Z5_D4</text>
+  <path d="M2266.0,2355.0 L2266.0,2364.5 L2273.5,2367.1 L2258.5,2372.2 L2273.5,2377.4 L2258.5,2382.6 L2273.5,2387.8 L2258.5,2392.9 L2266.0,2395.5 L2266.0,2405.0" fill="none" stroke="#181C22" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="2279.0" y="2378.0" font-family="Menlo, Courier New, monospace" font-size="13.0" font-weight="bold" text-anchor="start" fill="#181C22" opacity="1.000">R82</text>
+  <text x="2279.0" y="2393.0" font-family="Menlo, Courier New, monospace" font-size="12.0" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">3.3k</text>
+  <path d="M2266.0,2352.0 L2266.0,2355.0" fill="none" stroke="#A82424" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M2266.0,2405.0 L2266.0,2412.0" fill="none" stroke="#2A3B8F" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="2266.0" cy="2352.0" r="3.60" fill="#A82424" stroke="none" stroke-width="0.00" opacity="1.000"/>
+  <text x="2266.0" y="2426.0" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="bold" text-anchor="middle" fill="#2A3B8F" opacity="1.000">Z5_D5</text>
+  <path d="M2328.0,2355.0 L2328.0,2364.5 L2335.5,2367.1 L2320.5,2372.2 L2335.5,2377.4 L2320.5,2382.6 L2335.5,2387.8 L2320.5,2392.9 L2328.0,2395.5 L2328.0,2405.0" fill="none" stroke="#181C22" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="2341.0" y="2378.0" font-family="Menlo, Courier New, monospace" font-size="13.0" font-weight="bold" text-anchor="start" fill="#181C22" opacity="1.000">R83</text>
+  <text x="2341.0" y="2393.0" font-family="Menlo, Courier New, monospace" font-size="12.0" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">3.3k</text>
+  <path d="M2328.0,2352.0 L2328.0,2355.0" fill="none" stroke="#A82424" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M2328.0,2405.0 L2328.0,2412.0" fill="none" stroke="#2A3B8F" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="2328.0" cy="2352.0" r="3.60" fill="#A82424" stroke="none" stroke-width="0.00" opacity="1.000"/>
+  <text x="2328.0" y="2426.0" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="bold" text-anchor="middle" fill="#2A3B8F" opacity="1.000">Z5_D6</text>
+  <path d="M2390.0,2355.0 L2390.0,2364.5 L2397.5,2367.1 L2382.5,2372.2 L2397.5,2377.4 L2382.5,2382.6 L2397.5,2387.8 L2382.5,2392.9 L2390.0,2395.5 L2390.0,2405.0" fill="none" stroke="#181C22" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="2403.0" y="2378.0" font-family="Menlo, Courier New, monospace" font-size="13.0" font-weight="bold" text-anchor="start" fill="#181C22" opacity="1.000">R84</text>
+  <text x="2403.0" y="2393.0" font-family="Menlo, Courier New, monospace" font-size="12.0" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">3.3k</text>
+  <path d="M2390.0,2352.0 L2390.0,2355.0" fill="none" stroke="#A82424" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M2390.0,2405.0 L2390.0,2412.0" fill="none" stroke="#2A3B8F" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="2390.0" cy="2352.0" r="3.60" fill="#A82424" stroke="none" stroke-width="0.00" opacity="1.000"/>
+  <text x="2390.0" y="2426.0" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="bold" text-anchor="middle" fill="#2A3B8F" opacity="1.000">Z5_D7</text>
   <rect x="225.0" y="2650.0" width="2295.0" height="740.0" rx="0.0" fill="#FBF8F0" opacity="0.920"/>
   <path d="M225.0,2650.0 L2520.0,2650.0 L2520.0,3390.0 L225.0,3390.0 Z" fill="none" stroke="#B7B29F" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="12,6" opacity="0.920"/>
   <rect x="225.0" y="2650.0" width="729.8" height="34.0" rx="0.0" fill="#DFD4B8" opacity="1.000"/>
@@ -1319,7 +1380,7 @@
   <path d="M3144.0,1043.0 L3019.0,1043.0" fill="none" stroke="#9A4A16" stroke-width="2.10" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="3012.0" y="1047.0" font-family="Menlo, Courier New, monospace" font-size="12.0" font-weight="bold" text-anchor="end" fill="#9A4A16" opacity="1.000">Z80_IORQ_N</text>
   <path d="M2962.0,1787.0 L2972.6,1787.0 L2975.5,1794.5 L2981.3,1779.5 L2987.1,1794.5 L2992.9,1779.5 L2998.7,1794.5 L3004.5,1779.5 L3007.4,1787.0 L3018.0,1787.0" fill="none" stroke="#181C22" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="2990.0" y="1774.0" font-family="Menlo, Courier New, monospace" font-size="13.0" font-weight="bold" text-anchor="middle" fill="#181C22" opacity="1.000">R9 10k</text>
+  <text x="2990.0" y="1774.0" font-family="Menlo, Courier New, monospace" font-size="13.0" font-weight="bold" text-anchor="middle" fill="#181C22" opacity="1.000">R9 1.8k</text>
   <path d="M3018.0,1787.0 L3144.0,1787.0" fill="none" stroke="#9A4A16" stroke-width="2.10" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M2938.0,1787.0 L2962.0,1787.0" fill="none" stroke="#A82424" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M2938.0,1787.0 L2938.0,1773.0" fill="none" stroke="#A82424" stroke-width="2.40" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1716,7 +1777,7 @@
   <text x="3589.0" y="2492.0" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="bold" text-anchor="end" fill="#1C6B47" opacity="1.000">PSRAM_CS_N</text>
   <path d="M3616.0,2416.0 L3616.0,2425.1 L3623.5,2427.6 L3608.5,2432.6 L3623.5,2437.5 L3608.5,2442.5 L3623.5,2447.4 L3608.5,2452.4 L3616.0,2454.9 L3616.0,2464.0" fill="none" stroke="#181C22" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="3603.0" y="2438.0" font-family="Menlo, Courier New, monospace" font-size="13.0" font-weight="bold" text-anchor="end" fill="#181C22" opacity="1.000">R11</text>
-  <text x="3603.0" y="2453.0" font-family="Menlo, Courier New, monospace" font-size="12.0" font-weight="normal" text-anchor="end" fill="#3A424E" opacity="1.000">3.3k</text>
+  <text x="3603.0" y="2453.0" font-family="Menlo, Courier New, monospace" font-size="12.0" font-weight="normal" text-anchor="end" fill="#3A424E" opacity="1.000">1.8k</text>
   <circle cx="3616.0" cy="2488.0" r="3.80" fill="#1C6B47" stroke="none" stroke-width="0.00" opacity="1.000"/>
   <path d="M3616.0,2464.0 L3616.0,2488.0" fill="none" stroke="#1C6B47" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M3616.0,2416.0 L3616.0,2404.0" fill="none" stroke="#A82424" stroke-width="2.40" stroke-linecap="round" stroke-linejoin="round"/>
@@ -2066,6 +2127,18 @@
   <path d="M906.0,613.0 L924.0,613.0" fill="none" stroke="#242B35" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M911.0,619.0 L919.0,619.0" fill="none" stroke="#242B35" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="933.0" y="611.0" font-family="Menlo, Courier New, monospace" font-size="10.5" font-weight="normal" text-anchor="start" fill="#646E7C" opacity="1.000">(2)</text>
+  <path d="M1122.0,616.0 L1141.0,616.0" fill="none" stroke="#181C22" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M1141.0,603.0 L1141.0,629.0" fill="none" stroke="#181C22" stroke-width="3.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M1151.0,603.0 L1151.0,629.0" fill="none" stroke="#181C22" stroke-width="3.00" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M1151.0,616.0 L1170.0,616.0" fill="none" stroke="#181C22" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="1146.0" y="599.0" font-family="Menlo, Courier New, monospace" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#181C22" opacity="1.000">C48 100nF</text>
+  <text x="1040.0" y="620.0" font-family="Menlo, Courier New, monospace" font-size="11.5" font-weight="bold" text-anchor="start" fill="#A82424" opacity="1.000">VBUS_RAW</text>
+  <path d="M1102.0,616.0 L1122.0,616.0" fill="none" stroke="#A82424" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M1170.0,616.0 L1184.0,616.0" fill="none" stroke="#242B35" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M1184.0,616.0 L1184.0,624.0" fill="none" stroke="#242B35" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M1170.0,624.0 L1198.0,624.0" fill="none" stroke="#242B35" stroke-width="2.40" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M1175.0,630.0 L1193.0,630.0" fill="none" stroke="#242B35" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M1180.0,636.0 L1188.0,636.0" fill="none" stroke="#242B35" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M554.0,436.0 L776.0,436.0 L776.0,512.0 L800.0,512.0" fill="none" stroke="#181C22" stroke-width="2.10" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M554.0,484.0 L752.0,484.0 L752.0,560.0 L800.0,560.0" fill="none" stroke="#181C22" stroke-width="2.10" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M1058.0,512.0 L1068.6,512.0 L1071.5,519.5 L1077.3,504.5 L1083.1,519.5 L1088.9,504.5 L1094.7,519.5 L1100.5,504.5 L1103.4,512.0 L1114.0,512.0" fill="none" stroke="#181C22" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
@@ -2562,7 +2635,7 @@
   <circle cx="4530.0" cy="1710.5" r="3.60" fill="#9A4A16" stroke="none" stroke-width="0.00" opacity="1.000"/>
   <path d="M4530.0,1732.5 L4530.0,1740.9 L4537.5,1743.1 L4522.5,1747.7 L4537.5,1752.2 L4522.5,1756.8 L4537.5,1761.3 L4522.5,1765.9 L4530.0,1768.1 L4530.0,1776.5" fill="none" stroke="#181C22" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="4543.0" y="1752.5" font-family="Menlo, Courier New, monospace" font-size="13.0" font-weight="bold" text-anchor="start" fill="#181C22" opacity="1.000">R63</text>
-  <text x="4543.0" y="1767.5" font-family="Menlo, Courier New, monospace" font-size="12.0" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">100R</text>
+  <text x="4543.0" y="1767.5" font-family="Menlo, Courier New, monospace" font-size="12.0" font-weight="normal" text-anchor="start" fill="#3A424E" opacity="1.000">470R</text>
   <path d="M4530.0,1710.5 L4530.0,1732.5" fill="none" stroke="#9A4A16" stroke-width="1.90" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M4530.0,1776.5 L4530.0,1788.5" fill="none" stroke="#9A4A16" stroke-width="1.90" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="4530.0" y="1801.5" font-family="Menlo, Courier New, monospace" font-size="11.0" font-weight="bold" text-anchor="middle" fill="#9A4A16" opacity="1.000">ESP_EN_DRV</text>
@@ -2896,7 +2969,7 @@
   <text x="5446.0" y="2559.0" font-family="Menlo, Courier New, monospace" font-size="11.5" font-weight="bold" text-anchor="end" fill="#9A4A16" opacity="1.000">BT_PAIR_BTN_N</text>
   <path d="M5474.0,2489.0 L5474.0,2497.4 L5481.5,2499.6 L5466.5,2504.2 L5481.5,2508.7 L5466.5,2513.3 L5481.5,2517.8 L5466.5,2522.4 L5474.0,2524.6 L5474.0,2533.0" fill="none" stroke="#181C22" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="5461.0" y="2509.0" font-family="Menlo, Courier New, monospace" font-size="13.0" font-weight="bold" text-anchor="end" fill="#181C22" opacity="1.000">R36</text>
-  <text x="5461.0" y="2524.0" font-family="Menlo, Courier New, monospace" font-size="12.0" font-weight="normal" text-anchor="end" fill="#3A424E" opacity="1.000">10k</text>
+  <text x="5461.0" y="2524.0" font-family="Menlo, Courier New, monospace" font-size="12.0" font-weight="normal" text-anchor="end" fill="#3A424E" opacity="1.000">1.8k</text>
   <circle cx="5474.0" cy="2555.0" r="3.60" fill="#9A4A16" stroke="none" stroke-width="0.00" opacity="1.000"/>
   <path d="M5474.0,2533.0 L5474.0,2555.0" fill="none" stroke="#9A4A16" stroke-width="1.90" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M5474.0,2489.0 L5474.0,2479.0" fill="none" stroke="#A82424" stroke-width="2.40" stroke-linecap="round" stroke-linejoin="round"/>
@@ -2974,5 +3047,5 @@
   <path d="M4433.0,3053.0 L4732.0,3053.0 L4732.0,3165.0 L4433.0,3165.0 Z" fill="none" stroke="#A62626" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round" opacity="0.880"/>
   <text x="4582.5" y="3089.0" font-family="Helvetica Neue, Arial, sans-serif" font-size="22.0" font-weight="bold" text-anchor="middle" fill="#A62626" opacity="1.000">MATCHES THE BOARD</text>
   <text x="4582.5" y="3121.0" font-family="Menlo, Courier New, monospace" font-size="15.0" font-weight="bold" text-anchor="middle" fill="#A62626" opacity="1.000">NETLIST CHECKED VS PCB FILE</text>
-  <text x="4582.5" y="3149.0" font-family="Menlo, Courier New, monospace" font-size="14.5" font-weight="bold" text-anchor="middle" fill="#A62626" opacity="1.000">169 PARTS  |  173 NETS</text>
+  <text x="4582.5" y="3149.0" font-family="Menlo, Courier New, monospace" font-size="14.5" font-weight="bold" text-anchor="middle" fill="#A62626" opacity="1.000">178 PARTS  |  173 NETS</text>
 </svg>

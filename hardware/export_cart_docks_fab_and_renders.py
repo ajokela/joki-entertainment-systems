@@ -2,7 +2,7 @@
 """
 Export PCBWay 4-layer Gerbers/Drill ZIP (0.000mm CPL origin parity, separate PTH/NPTH drills,
 F.Fab Gerber + Top Assembly PDF, job files that match the order form) and high-quality KiCad 10
-raytraced 3D renders for JES-01 Rev 0.8, JES-DN72 Rev 0.4, and JES-DS50 Rev 0.5.
+raytraced 3D renders for JES-01 Rev 0.9, JES-DN72 Rev 0.5, and JES-DS50 Rev 0.6.
 """
 
 import argparse
@@ -33,6 +33,10 @@ BOARDS = {
         "sync_unpacked_dir": True,
         "prepreg_2116": True,
         "dnp_populate_refs": ("U1A", "U1B"),
+        "assembly_notes": (
+            "R77 to R84 stand inside the outline of U1B. FIT THEM: only the socket itself is left out.",
+            "Do NOT wash this board, no ultrasonic bath (U3, J_SD). One reflow, 235 to 250 °C peak.",
+        ),
     },
     "nes": {
         "dir": os.path.join(HW_DIR, "cart_dock_nes"),
@@ -168,7 +172,7 @@ def assembly_pages(pcb_path: str, cfg: dict, workdir: str) -> list:
     chip = parts[cfg["chip"]].GetPosition()
     pages = [
         (
-            f"{name}: assembly, top side", "All parts go on the top side. Parts crossed out with an X are NOT fitted (DNP).", [marked, solder],
+            f"{name}: assembly, top side", "All parts go on the top side. Parts crossed out with an X are NOT fitted (DNP).", [marked, solder, *cfg.get("assembly_notes", ())],
             (left, top, right - left, bottom - top), [(*pad1(r), 1.3) for r in leds + tantalum + ["L1"]] + [(x, y, 2.4) for x, y in bare],
         ),
         (

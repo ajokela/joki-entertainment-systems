@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Programmatic KiCad 10 PCB Generator + Specctra DSN/SES Freerouting Pipeline
-for the JES SMS 50-Pin USB-C Cartridge Reader Dock (`JES-DS50` Rev 0.5).
+for the JES SMS 50-Pin USB-C Cartridge Reader Dock (`JES-DS50` Rev 0.6).
 
 Board: 110 mm x 66 mm, 4-layer (F.Cu / solid In1.Cu GND / solid In2.Cu +3V3 / B.Cu)
 Single-sided Top-Only SMD for PCBWay Turnkey PCBA + 1 Hand-Soldered 50-Pin 2.54mm Vertical SMS Slot
@@ -102,8 +102,8 @@ class SMSCartDockBuilder:
         tb = b.GetTitleBlock()
         tb.SetTitle("JES SMS 50-Pin USB-C Cartridge Reader Dock (JES-DS50)")
         tb.SetCompany("Joki Entertainment Systems / https://tinycomputers.io/")
-        tb.SetRevision("v0.5")
-        tb.SetDate("2026-12-24")
+        tb.SetRevision("v0.6")
+        tb.SetDate("2026-12-25")
 
         all_nets = [
             "GND", "+3V3", "+5V_VBUS", "+5V_CART", "+1V1", "VREG_LX", "VREG_AVDD",
@@ -128,7 +128,7 @@ class SMSCartDockBuilder:
             "SMS_M07_N", "SMS_M8B_N", "SMS_MCF_N", "SMS_RST_N",
             "SMS_CLK", "SMS_IORQ_N", "SMS_M1_N", "SMS_RFSH_N",
             "SMS_CONT", "SMS_WAIT_N", "SMS_INT_N", "SMS_NMI_N",
-            # Chip side of the 47 ohm series resistors
+            # Chip side of the 68 ohm series resistors
             *[f"SMS_A{i}_R" for i in range(16)],
             *[f"SMS_D{i}_R" for i in range(8)],
             *[f"SMS_{n}_R" for n in ("WR_N", "RD_N", "MREQ_N", "CE_N", "M07_N", "M8B_N", "MCF_N", "RST_N", "CLK", "IORQ_N", "M1_N", "RFSH_N")],
@@ -409,14 +409,23 @@ class SMSCartDockBuilder:
 
     def series_array(self, ref: str, chip: str, x: float, y: float, nets: list):
         """
-        Four 47 ohm resistors between a slot driver and the cartridge. The driver pin carries the net name plus _R.
+        Four 68 ohm resistors between a slot driver and the cartridge. The driver pin carries the net name plus _R.
         These drivers are far stronger and faster than the consoles old cartridges were made for. Without the
         resistors the lines overshoot to 9 V and ring back above a ROM's low level.
         nets: the four cartridge nets from left to right.
         """
-        self.place_fp(ref, "4x47R", "Resistor_SMD", "R_Array_Convex_4x0603", x, y, -90, mfg="Yageo", mpn="YC164-JR-0747RL", desc="RES ARRAY 4X47R 5% 1206 CONVEX, SLOT SERIES", ref_offset=(0, 2.15))
+        self.place_fp(ref, "4x68R", "Resistor_SMD", "R_Array_Convex_4x0603", x, y, -90, mfg="Yageo", mpn="YC164-JR-0768RL", desc="RES ARRAY 4X68R 5% 1206 CONVEX, SLOT SERIES", ref_offset=(0, 2.15))
         self.bind(ref, {str(4 - i): n + "_R" for i, n in enumerate(nets)} | {str(5 + i): n for i, n in enumerate(nets)})
         self.slot_arrays.append((ref, chip))
+
+    def pullup_array(self, ref: str, x: float, y: float, nets: list, label: float = 2.15):
+        """
+        Four 4.7k pull-ups to +5V_CART on lines the cartridge itself drives. An old ROM only promises 2.4 V for a high,
+        and the 5 V side of the SN74LXC8T245 may ask for up to 3.3 V. The pull-ups go off together with the cartridge.
+        nets: the four cartridge nets from left to right.
+        """
+        self.place_fp(ref, "4x4.7k", "Resistor_SMD", "R_Array_Convex_4x0603", x, y, -90, mfg="Yageo", mpn="YC164-JR-074K7L", desc="RES ARRAY 4X4.7K 5% 1206 CONVEX, SLOT PULL-UPS", ref_offset=(0, label))
+        self.bind(ref, {str(4 - i): "+5V_CART" for i in range(4)} | {str(5 + i): n for i, n in enumerate(nets)})
 
     def chip_cap(self, ref: str, x: float, y: float, rot: float, net: str):
         """100 nF at one supply pin of a slot chip."""
@@ -424,7 +433,7 @@ class SMSCartDockBuilder:
         self.bind(ref, {"1": net, "2": "GND"})
 
     def route_slot_drivers(self):
-        """Lock the short tracks from the slot drivers to their 47 ohm resistors."""
+        """Lock the short tracks from the slot drivers to their 68 ohm resistors."""
         for ref, chip in self.slot_arrays:
             for pin in "1234":
                 pad = self.footprints[ref].FindPadByNumber(pin)
@@ -482,6 +491,8 @@ class SMSCartDockBuilder:
             "1": "USB_DP_CONN", "2": "GND", "3": "USB_DM_CONN",
             "4": "USB_DM_CONN", "5": "+5V_VBUS", "6": "USB_DP_CONN",
         })
+        self.place_fp("C39", "100nF", "Capacitor_SMD", "C_0603_1608Metric", 104.0, 59.05, 0, mfg="Samsung", mpn="CL10B104KB8NNNC", desc="CAP CER 100NF 50V X7R 0603 (USB ESD)", hide_ref=True)
+        self.bind("C39", {"1": "+5V_VBUS", "2": "GND"})
 
         # 3. 3.3V LDO (U1: AP2112K-3.3) on Rear-Left; C1+C4 = 9.4uF, plus 47uF behind 0.2 ohm (R23/C33)
         self.place_fp("U1", "AP2112K-3.3", "Package_TO_SOT_SMD", "SOT-23-5", 83.0, 56.0, 0, mfg="Diodes Incorporated", mpn="AP2112K-3.3TRG1", desc="3.3V 600mA Low-Dropout Regulator SOT-23-5", ref_offset=(0, -2.3))
@@ -537,7 +548,7 @@ class SMSCartDockBuilder:
             "U4", "RP2350B", "Package_DFN_QFN", "QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm",
             100.0, 72.5, 0.0,
             mfg="Raspberry Pi", mpn="SC1510-A4",
-            desc="RP2350B Dual Cortex-M33 / Hazard3 150MHz+ 48-GPIO MCU QFN-80",
+            desc="RP2350B Dual Cortex-M33 / Hazard3 48-GPIO MCU QFN-80",
             ref_offset=(-5.6, -5.8),
         )
         u4_fp.Models().clear()
@@ -677,7 +688,7 @@ class SMSCartDockBuilder:
             "22": "CART_OE_N", "23": "+5V_CART", "24": "+5V_CART",
         })
 
-        # 47 ohm in every line that drives the cartridge
+        # 68 ohm in every line that drives the cartridge
         for ref, chip, x, nets in [
             ("RN1", "U7", 76.05, ("SMS_RFSH_N", "SMS_M1_N", "SMS_IORQ_N", "SMS_CLK")),
             ("RN2", "U8", 89.30, ("SMS_A7", "SMS_A6", "SMS_A5", "SMS_A4")),
@@ -690,6 +701,10 @@ class SMSCartDockBuilder:
             ("RN9", "U11", 142.20, ("SMS_CE_N", "SMS_MREQ_N", "SMS_RD_N", "SMS_WR_N")),
         ]:
             self.series_array(ref, chip, x, 91.4, nets)
+
+        # Pull-ups on the data lines. The other lines the cartridge drives have R12, R13, R14 and R19
+        self.pullup_array("RN10", 101.90, 91.4, ("SMS_D4", "SMS_D5", "SMS_D6", "SMS_D7"))
+        self.pullup_array("RN11", 113.20, 91.7, ("SMS_D0", "SMS_D1", "SMS_D2", "SMS_D3"), label=1.85)
 
         # 100 nF at each supply pin of the six slot chips: pin 1 (3.3 V) and pins 23/24 (5 V)
         for x, c33, c5 in [(59.0, "C15", "C16"), (75.4, "C17", "C18"), (91.8, "C19", "C21"), (108.2, "C22", "C34"), (124.6, "C35", "C36"), (141.0, "C37", "C38")]:
@@ -755,14 +770,14 @@ class SMSCartDockBuilder:
 
         self.place_fp("SW2", "READ_EJECT", "Button_Switch_SMD", "SW_Push_1P1T_NO_CK_KSC6xxJ", 139.0, 110.2, 0, mfg="C&K", mpn="KSC221J LFS", desc="Tactile Switch SPST-NO Low-Profile 3.5mm SMD 6.2x6.2mm READ/EJECT", ref_offset=(0, -4.6))
         self.bind("SW2", {"1": "BTN_ACTION_N", "2": "GND"})
-        self.place_fp("R18", "10k", "Resistor_SMD", "R_0603_1608Metric", 130.5, 110.2, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 BTN_ACTION PU", ref_offset=(0, -1.5))
+        self.place_fp("R18", "1k", "Resistor_SMD", "R_0603_1608Metric", 130.5, 110.2, 0, mfg="Yageo", mpn="RC0603FR-071KL", desc="RES 1K 1% 0603 BTN_ACTION PU", ref_offset=(0, -1.5))
         self.bind("R18", {"1": "BTN_ACTION_N", "2": "+3V3"})
 
     def preroute_critical_nets(self):
         """Lock the RP2350B regulator, supply-pin, crystal and USB copper. Everything else is autorouted."""
         self.core.route()
 
-        # Slot drivers: 47 ohm resistors and supply capacitors
+        # Slot drivers: 68 ohm resistors and supply capacitors
         self.route_slot_drivers()
         for chip, c33, c5 in [("U6", "C15", "C16"), ("U7", "C17", "C18"), ("U8", "C19", "C21"), ("U9", "C22", "C34"), ("U10", "C35", "C36"), ("U11", "C37", "C38")]:
             self.route_supply_cap(c33, chip, ["1"], *(((0.0, -1.05), (0.0, -1.05)) if c33 == "C19" else ((1.1, 0.0), (1.1, 0.0))))
@@ -782,6 +797,22 @@ class SMSCartDockBuilder:
         for dy in (-0.75, 0.0, 0.75):
             self.add_chain([(x, y + dy * 0.6), (x + 1.3, y + dy)], pcbnew.F_Cu, "GND", width=0.60, locked=True)
             self.add_via(x + 1.3, y + dy, "GND", size=0.60, drill=0.30, locked=True)
+
+        # Capacitor of the USB protection chip
+        x, y = self.pad_xy("C39", "1")
+        self.add_track(x, y, x, uy, pcbnew.F_Cu, "+5V_VBUS", width=0.60, locked=True)
+        x, y = self.pad_xy("C39", "2")
+        self.add_track(x, y, 105.85, y, pcbnew.F_Cu, "GND", width=0.50, locked=True)
+        self.add_via(105.85, y, "GND", size=0.60, drill=0.30, locked=True)
+
+        # +5V_CART side of the pull-ups on the cartridge's own outputs
+        for width, pts in [
+            (0.3, [(100.7, 90.5), (103.1, 90.5)]),
+            (0.3, [(100.7, 90.5), (100.7, 91.1)]),
+            (0.3, [(112.0, 90.8), (114.4, 90.8)]),
+            (0.5, [(113.4, 89.775), (113.6, 90.8)]),
+        ]:
+            self.add_chain(pts, pcbnew.F_Cu, "+5V_CART", width=width, locked=True)
 
         # USB 5 V to U1, C1, the power switch U2 and the blue LED
         for layer, width, pts in [
@@ -837,7 +868,7 @@ class SMSCartDockBuilder:
         # Front branding & cartridge insertion guidance
         add_text("FRONT LABEL THIS SIDE", 100.0, 106.2, size=0.95, thick=0.15, bold=True)
         add_text("JES SMS CARTRIDGE READER DOCK", 101.5, 109.7, size=1.15, thick=0.19, bold=True)
-        add_text("50-PIN 2.54MM · USB-C · https://tinycomputers.io/ · REV 0.5", 101.5, 112.8, size=0.82, thick=0.15)
+        add_text("50-PIN 2.54MM · USB-C · https://tinycomputers.io/ · REV 0.6", 101.5, 112.8, size=0.82, thick=0.15)
 
         # Pin-end legends matching authentic Right->Left chirality (Pin 49/50 LEFT, Pin 1/2 RIGHT!)
         add_text("PIN 49/50", 69.5, 104.8, size=0.82, thick=0.15)
@@ -1068,7 +1099,7 @@ def main():
         pcbnew.SaveBoard(pcb_path, builder.board)
         ok = pcbnew.ExportSpecctraDSN(builder.board, args.dsn)
         sanitize_and_harden_dsn(args.dsn)
-        print(f"Prepared unrouted SMS Dock Rev 0.5 PCB & sanitized DSN ({ok}): {args.dsn}")
+        print(f"Prepared unrouted SMS Dock Rev 0.6 PCB & sanitized DSN ({ok}): {args.dsn}")
     elif args.stage == "finalize":
         board = pcbnew.LoadBoard(pcb_path)
         board.GetDesignSettings().SetAuxOrigin(pt(BX0, BY1))
@@ -1099,7 +1130,7 @@ def main():
             z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
         pcbnew.SaveBoard(pcb_path, board)
-        print(f"Saved finalized 4-layer routed SMS Dock Rev 0.5 PCB: {pcb_path}")
+        print(f"Saved finalized 4-layer routed SMS Dock Rev 0.6 PCB: {pcb_path}")
 
 
 if __name__ == "__main__":

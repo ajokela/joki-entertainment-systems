@@ -1,63 +1,62 @@
 Item #,Designator,Quantity,Manufacturer,Mfg Part #,Description / Value,Package/Footprint,Your Instructions / Notes
-1,"C1, C10, C11, C13, C16, C18, C19, C21, C22, C23, C25, C42, C43, C44, C45, C46",16,Samsung,CL10B104KB8NNNC,CAP CER 100NF 50V X7R 0603,C_0603_1608Metric,Populate SMT (Top Side)
+1,"C1, C10, C11, C13, C16, C18, C19, C21, C22, C23, C25, C42, C43, C44, C45, C46, C48",17,Samsung,CL10B104KB8NNNC,CAP CER 100NF 50V X7R 0603,C_0603_1608Metric,Populate SMT (Top Side)
 2,"C2, C17, C20, C28, C47",5,Samsung,CL10B105KO8NNNC,CAP CER 1UF 16V X7R 0603,C_0603_1608Metric,Populate SMT (Top Side)
 3,"C3, C4, C27, C32",4,Murata,GRM155R60J475ME47D,CAP CER 4.7UF 6.3V X5R 0402,C_0402_1005Metric_RP2350_Wide,Populate SMT (Top Side)
 4,"C5, C6, C7, C29, C30, C31, C33, C34, C35, C36, C37, C38, C39",13,Murata,GRM155R71E104KE14D,CAP CER 100NF 25V X7R 0402,C_0402_1005Metric,Populate SMT (Top Side)
 5,"C8, C9",2,Murata,GRM1555C1H150JA01D,CAP CER 15PF 50V C0G 0402,C_0402_1005Metric,Populate SMT (Top Side)
 6,C12,1,Murata,GRM188R61C106MA73D,CAP CER 10UF 16V X5R 0603 BUCK VIN,C_0603_1608Metric,Populate SMT (Top Side)
 7,"C14, C15",2,Murata,GRM21BR61C226ME44L,CAP CER 22UF 16V X5R 0805,C_0805_2012Metric,Populate SMT (Top Side) - Approved alternate: Samsung CL21A226MOQNNNE or CL21A226MOYNNNE
-8,C24,1,KEMET,T520B157M006ATE035,CAP TANT POLY 150UF 6.3V 35MOHM LOW-ESR 3528-21 USB Host Bulk,CP_EIA-3528-21_Kemet-B,Populate SMT (Top Side)
+8,C24,1,KEMET,T520B157M006ATE035,CAP TANT POLY 150UF 6.3V 35MOHM LOW-ESR 3528-21 USB Host Bulk,CP_EIA-3528-21_Kemet-B,"Populate SMT (Top Side) - POLARIZED: the stripe on the part is plus (+) and goes to pad 1 (+5V_ACC), at the bar printed on the board"
 9,C26,1,Murata,GRM188R61C475KE11D,CAP CER 4.7UF 16V X5R 0603 AP2171 IN,C_0603_1608Metric,Populate SMT (Top Side)
 10,C40,1,Samsung,CL10C101JB8NNNC,CAP CER 100PF 50V C0G 0603 BUCK FB,C_0603_1608Metric,Populate SMT (Top Side)
-11,C41,1,Murata,GRM31CR61A476KE15L,CAP CER 47UF 10V X5R 1206 USB SURGE,C_1206_3216Metric,Populate SMT (Top Side) - Approved alternate: Samsung CL31A476MPHNNNE or Murata GRM31CR61A476ME15L. Same size only: it has to keep about 18 uF at 5 V
+11,C41,1,Murata,GRM31CR61A476KE15L,CAP CER 47UF 10V X5R 1206 USB SURGE,C_1206_3216Metric,Populate SMT (Top Side) - No +/-20% substitutes: it has to keep at least 16 uF at 5 V
 12,"D1, D5",2,Lite-On,LTST-C191KGKT,LED GREEN 0603,LED_0603_1608Metric,Populate SMT (Top Side)
 13,"D2, D4",2,Lite-On,LTST-C191TBKT,LED BLUE 0603,LED_0603_1608Metric,Populate SMT (Top Side)
 14,D3,1,Lite-On,LTST-C191KFKT,LED ORANGE 0603 605NM W65C02S ACTIVE,LED_0603_1608Metric,Populate SMT (Top Side)
 15,F1,1,Bourns,MF-MSMF250/16X-2,PTC Resettable Fuse 2.5A Hold / 5.0A Trip 16V 1812 VBUS Input,Fuse_1812_4532Metric,Populate SMT (Top Side)
 16,"J_ACC, J_USB",2,GCT,USB4105-GF-A,USB Type-C 16-Pin USB 2.0,USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal,Populate SMT (Top Side)
 17,J_HDMI,1,Molex,208658-1001,HDMI Type-A Receptacle Right-Angle Top-Mount SMD,HDMI_A_Molex_208658-1001_Horizontal,Populate SMT (Top Side)
-18,J_SD,1,Hirose,DM3AT-SF-PEJM5,microSD Push-Push SMD Card Connector,microSD_HC_Hirose_DM3AT-SF-PEJM5,Populate SMT (Top Side)
+18,J_SD,1,Hirose,DM3AT-SF-PEJM5,microSD Push-Push SMD Card Connector,microSD_HC_Hirose_DM3AT-SF-PEJM5,"Populate SMT (Top Side) - Do not wash after soldering, 250 C peak at most"
 19,L1,1,Abracon,AOTA-B201610S3R3-101-T,"IND 3.3UH 2016 SHIELDED, POLARITY MARKED (RP2350 QUALIFIED)",L_2016_AOTA-B201610S3R3,"Populate SMT (Top Side) - POLARIZED: white dot on the part goes to pad 1 (+1V1), beside the dot printed on the board"
 20,L2,1,Bourns,SRN5040-4R7M,IND 4.7UH 3.3A ISAT SEMI-SHIELDED 5040,L_Chilisin_BWVS00505040,Populate SMT (Top Side)
 21,"Q1, Q2",2,onsemi,BSS138,MOSFET N-CH 50V 220MA SOT-23,SOT-23,Populate SMT (Top Side)
-22,"R1, R2, R3, R11, R42, R46",6,Yageo,RC0603FR-073K3L,RES 3.3K 1% 0603,R_0603_1608Metric,Populate SMT (Top Side)
-23,"R4, R5, R7, R9, R10, R29, R30, R31, R32, R33, R34, R35, R36, R39, R41, R43, R44, R45, R47, R51, R58, R59, R60, R61, R62, R69, R70, R71, R72",29,Yageo,RC0603FR-0710KL,RES 10K 1% 0603,R_0603_1608Metric,Populate SMT (Top Side)
+22,"R1, R2, R3, R42, R46, R77, R78, R79, R80, R81, R82, R83, R84",13,Yageo,RC0603FR-073K3L,RES 3.3K 1% 0603,R_0603_1608Metric,Populate SMT (Top Side) - R77 to R84 stand inside the outline of U1B: FIT THEM
+23,"R4, R5, R7, R10, R29, R30, R31, R32, R33, R34, R35, R39, R41, R43, R44, R45, R47, R51, R58, R59, R60, R61, R62, R69, R70, R71, R72",27,Yageo,RC0603FR-0710KL,RES 10K 1% 0603,R_0603_1608Metric,Populate SMT (Top Side)
 24,"R6, R40",2,Yageo,RC0603FR-0733RL,RES 33R 1% 0603,R_0603_1608Metric,Populate SMT (Top Side)
 25,R8,1,Yageo,RC0402FR-071KL,RES 1K 1% 0402,R_0402_1005Metric,Populate SMT (Top Side)
-26,"R12, R13, R14, R15, R16, R17, R18, R19",8,Yageo,RC0402FR-07270RL,RES 270R 1% 0402 HSTX TMDS,R_0402_1005Metric,Populate SMT (Top Side)
-27,R21,1,Yageo,RC0603FR-0747KL,RES 47K 1% 0603 HDMI_HPD PD,R_0603_1608Metric,Populate SMT (Top Side)
-28,"R22, R23",2,Yageo,RC0603FR-071K8L,RES 1.8K 1% 0603 HDMI DDC,R_0603_1608Metric,Populate SMT (Top Side)
+26,"R9, R11, R22, R23, R36",5,Yageo,RC0603FR-071K8L,RES 1.8K 1% 0603,R_0603_1608Metric,Populate SMT (Top Side)
+27,"R12, R13, R14, R15, R16, R17, R18, R19",8,Yageo,RC0402FR-07270RL,RES 270R 1% 0402 HSTX TMDS,R_0402_1005Metric,Populate SMT (Top Side)
+28,R21,1,Yageo,RC0603FR-0747KL,RES 47K 1% 0603 HDMI_HPD PD,R_0603_1608Metric,Populate SMT (Top Side)
 29,"R24, R25",2,Yageo,RC0603FR-075K1L,RES 5.1K 1% 0603 USB-C,R_0603_1608Metric,Populate SMT (Top Side)
 30,"R26, R27, R54, R55",4,Yageo,RC0603FR-0727RL,RES 27R 1% 0603 USB,R_0603_1608Metric,Populate SMT (Top Side)
 31,"R28, R37, R38, R48, R49, R50, R76",7,Yageo,RC0603FR-071KL,RES 1K 1% 0603,R_0603_1608Metric,Populate SMT (Top Side)
 32,"R52, R53",2,Yageo,RC0603FR-0736KL,RES 36K 1% 0603 USB-C Host,R_0603_1608Metric,Populate SMT (Top Side)
 33,"R56, R57",2,Yageo,RC0603FR-0715KL,RES 15K 1% 0603 USB Host,R_0603_1608Metric,Populate SMT (Top Side)
-34,R63,1,Yageo,RC0603FR-07100RL,RES 100R 1% 0603 ESP_EN WARM RESET,R_0603_1608Metric,Populate SMT (Top Side)
+34,"R63, R65, R66",3,Yageo,RC0603FR-07470RL,RES 470R 1% 0603,R_0603_1608Metric,Populate SMT (Top Side)
 35,R64,1,Yageo,RC0402FR-0733RL,RES 33R 1% 0402,R_0402_1005Metric,Populate SMT (Top Side)
-36,"R65, R66",2,Yageo,RC0603FR-07470RL,RES 470R 1% 0603 J_ESP,R_0603_1608Metric,Populate SMT (Top Side)
-37,"R67, R68",2,Yageo,RC0603FR-07100KL,RES 100K 1% 0603,R_0603_1608Metric,Populate SMT (Top Side)
-38,R73,1,Yageo,RC0603FR-07196KL,RES 196K 1% 0603 BUCK FB TOP,R_0603_1608Metric,Populate SMT (Top Side)
-39,R74,1,Yageo,RC0603FR-0762KL,RES 62K 1% 0603 BUCK FB BOTTOM,R_0603_1608Metric,Populate SMT (Top Side)
-40,R75,1,Vishay Dale,WSL1206R2000FEA,"RES 0.2R 1% 0.25W 1206 METAL STRIP, USB SURGE",R_1206_3216Metric,"Populate SMT (Top Side) - Approved alternate: WSL1206R2000FEA18, Stackpole CSR1206FKR200 or Vishay RCWE1206R200FKEA (all 0.2 ohm, 1%, 0.5 W). Never a 0 ohm link"
-41,"SW1, SW2, SW3",3,C&K,KSC621J LFS,Tactile Switch SPST-NO SMD 6.2x6.2mm,SW_Push_1P1T_NO_CK_KSC6xxJ,Populate SMT (Top Side)
-42,U2,1,Raspberry Pi,SC1510-A4,RP2350B Dual Cortex-M33 / Hazard3 150MHz+ 48-GPIO MCU QFN-80,QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm,Populate SMT (Top Side) - Approved alternate: SC1510(13)-A4 (the same chip)
-43,U3,1,Espressif Systems,ESP32-WROOM-32E-N8,ESP32-WROOM-32E Dual-Core BT Classic + BLE + Wi-Fi 8MB Module,ESP32-WROOM-32E,Populate SMT (Top Side)
-44,U4,1,Winbond,W25Q128JVSIQ,128Mbit (16MB) 3.3V Quad-SPI NOR Flash SOIC-8 208mil,SOIC-8_5.3x5.3mm_P1.27mm,Populate SMT (Top Side)
-45,U5,1,AP Memory,APS6404L-3SQR-SN,64Mbit (8MB) 3.3V Quad-SPI PSRAM 133MHz SOIC-8 150mil,SOIC-8_3.9x4.9mm_P1.27mm,Populate SMT (Top Side)
-46,U6,1,Diodes Incorporated,AP63200WU-7,"2A Synchronous Buck Converter, output set by R73/R74, TSOT-23-6",TSOT-23-6,Populate SMT (Top Side) - Approved alternate: AP63201WU-7. NEVER AP63203 or AP63205: in this circuit they put 5 V on the 3.3 V rail
-47,"U7, U12",2,STMicroelectronics,USBLC6-2SC6,USB 2.0 Low-Cap ESD Protection SOT-23-6,SOT-23-6,Populate SMT (Top Side)
-48,U8,1,Texas Instruments,SN74LVC1G08DBVR,Single 2-Input Positive-AND Gate SOT-23-5,SOT-23-5,Populate SMT (Top Side)
-49,U9,1,Texas Instruments,SN74LVC1G32DBVR,Single 2-Input Positive-OR Gate SOT-23-5,SOT-23-5,Populate SMT (Top Side)
-50,U10,1,Microchip Technology,MCP23S17-E/SS,16-Bit 10MHz SPI GPIO Expander SSOP-28 (Rev 0.8 Dual-CPU Arbitration & CC Sense),SSOP-28_5.3x10.2mm_P0.65mm,Populate SMT (Top Side)
-51,U11,1,Diodes Incorporated,AP2171WG-7,5V 1A Current-Limited USB Host Power Switch SOT-23-5,SOT-23-5,Populate SMT (Top Side)
-52,U13,1,Diodes Incorporated,AP2331SA-7,0.2A Current-Limited Reverse-Blocking HDMI 5V Switch SOT-23,SOT-23,Populate SMT (Top Side)
-53,"U14, U15",2,Texas Instruments,TPD4E05U06DQAR,4-Ch Ultra-Low-Cap 0.5pF Flow-Through HDMI TMDS ESD Array USON-10,USON-10_2.5x1.0mm_P0.5mm,Populate SMT (Top Side)
-54,U16,1,Texas Instruments,SN74LVC1G125DBVR,Single 3-State Buffer SOT-23-5 (ESP32 SPI MISO),SOT-23-5,"Populate SMT (Top Side) - Approved alternate: Nexperia 74LVC1G125GV,125"
-55,"U17, U18, U19, U20",4,Texas Instruments,SN74CB3T3245PWR,"8-Bit 2.5V/3.3V FET Bus Switch, 5V-Tolerant Level Shifter TSSOP-20 (Z80 BUS)",TSSOP-20_4.4x6.5mm_P0.65mm,"Populate SMT (Top Side) - Approved alternate: SN74CB3T3245PWRG4 (the same chip). NEVER CBT, CBTLV or CB3Q types: they do not limit 5 V to 3.3 V"
-56,U21,1,Texas Instruments,SN74AHCT1G125DBVR,"Single Bus Buffer, TTL Inputs, 5V Supply SOT-23-5 (Z80 CLOCK)",SOT-23-5,"Populate SMT (Top Side) - Approved alternate: Any AHCT1G125 in SOT-23-5 with this pin order. Never AHC, HC or LVC: their inputs do not accept 3.3 V levels at 5 V"
-57,Y1,1,Abracon,ABM8-272-T3,XTAL 12.000MHZ 10PF SMD 3225 (RP2350 Certified),Crystal_SMD_3225-4Pin_3.2x2.5mm,Populate SMT (Top Side)
-58,J_DBG,1,Harwin,M20-9990846,Optional 1x8 2.54mm Dual-CPU Bus Probe Header (USER SOLDER / DNP),PinHeader_1x08_P2.54mm_Vertical,DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)
-59,J_ESP,1,Harwin,M20-9990446,"1x4 2.54mm ESP32 UART Flash Header (USER SOLDER / DNP, needed to program the ESP32)",PinHeader_1x04_P2.54mm_Vertical,DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)
-60,J_SWD,1,Harwin,M20-9990346,Optional 1x3 2.54mm RP2350B SWD Debug Header (USER SOLDER / DNP),PinHeader_1x03_P2.54mm_Vertical,DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)
-61,U1A,1,Western Design Center,W65C02S6TPG-14,"8-Bit CMOS 65C02 Microprocessor PDIP-40 + Socket Assmann A 40-LC-TT (0.95mm PTH, USER SOLDER)",DIP-40_W15.24mm_Socket,DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)
-62,U1B,1,Zilog,Z84C0010PEG,"8-Bit CMOS Z80 Microprocessor 10MHz PDIP-40 + Socket Assmann A 40-LC-TT (0.95mm PTH, USER SOLDER)",DIP-40_W15.24mm_Socket,DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)
+36,"R67, R68",2,Yageo,RC0603FR-07100KL,RES 100K 1% 0603,R_0603_1608Metric,Populate SMT (Top Side)
+37,R73,1,Yageo,RC0603FR-07196KL,RES 196K 1% 0603 BUCK FB TOP,R_0603_1608Metric,Populate SMT (Top Side)
+38,R74,1,Yageo,RC0603FR-0762KL,RES 62K 1% 0603 BUCK FB BOTTOM,R_0603_1608Metric,Populate SMT (Top Side)
+39,R75,1,Vishay Dale,WSL1206R2000FEA,"RES 0.2R 1% 0.25W 1206 METAL STRIP, USB SURGE",R_1206_3216Metric,"Populate SMT (Top Side) - Approved alternate: WSL1206R2000FEA18 or Vishay RCWE1206R200FKEA (both 0.2 ohm, 1%, 0.5 W). Never a 0 ohm link"
+40,"SW1, SW2, SW3",3,C&K,KSC621J LFS,Tactile Switch SPST-NO SMD 6.2x6.2mm,SW_Push_1P1T_NO_CK_KSC6xxJ,Populate SMT (Top Side)
+41,U2,1,Raspberry Pi,SC1510-A4,RP2350B Dual Cortex-M33 / Hazard3 48-GPIO MCU QFN-80,QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm,Populate SMT (Top Side) - Approved alternate: SC1510(13)-A4 (the same chip)
+42,U3,1,Espressif Systems,ESP32-WROOM-32E-N8,ESP32-WROOM-32E Dual-Core BT Classic + BLE + Wi-Fi 8MB Module,ESP32-WROOM-32E,"Populate SMT (Top Side) - One reflow only, no washing, no ultrasonic bath"
+43,U4,1,Winbond,W25Q128JVSIQ,128Mbit (16MB) 3.3V Quad-SPI NOR Flash SOIC-8 208mil,SOIC-8_5.3x5.3mm_P1.27mm,Populate SMT (Top Side) - Approved alternate: W25Q64JVSSIQ. Never a type that ends in SNIQ: its body is too narrow for these pads
+44,U5,1,AP Memory,APS6404L-3SQR-SN,64Mbit (8MB) 3.3V Quad-SPI PSRAM 133MHz SOIC-8 150mil,SOIC-8_3.9x4.9mm_P1.27mm,Populate SMT (Top Side)
+45,U6,1,Diodes Incorporated,AP63200WU-7,"2A Synchronous Buck Converter, output set by R73/R74, TSOT-23-6",TSOT-23-6,Populate SMT (Top Side) - Approved alternate: AP63201WU-7. NEVER AP63203 or AP63205: in this circuit they put 5 V on the 3.3 V rail
+46,"U7, U12",2,STMicroelectronics,USBLC6-2SC6,USB 2.0 Low-Cap ESD Protection SOT-23-6,SOT-23-6,Populate SMT (Top Side)
+47,U8,1,Texas Instruments,SN74LVC1G08DBVR,Single 2-Input Positive-AND Gate SOT-23-5,SOT-23-5,Populate SMT (Top Side)
+48,U9,1,Texas Instruments,SN74LVC1G32DBVR,Single 2-Input Positive-OR Gate SOT-23-5,SOT-23-5,Populate SMT (Top Side)
+49,U10,1,Microchip Technology,MCP23S17-E/SS,16-Bit 10MHz SPI GPIO Expander SSOP-28 (Rev 0.9 Dual-CPU Arbitration & CC Sense),SSOP-28_5.3x10.2mm_P0.65mm,Populate SMT (Top Side)
+50,U11,1,Diodes Incorporated,AP2171WG-7,5V 1A Current-Limited USB Host Power Switch SOT-23-5,SOT-23-5,Populate SMT (Top Side)
+51,U13,1,Diodes Incorporated,AP2331SA-7,0.2A Current-Limited Reverse-Blocking HDMI 5V Switch SOT-23,SOT-23,Populate SMT (Top Side)
+52,"U14, U15",2,Texas Instruments,TPD4E05U06DQAR,4-Ch Ultra-Low-Cap 0.5pF Flow-Through HDMI TMDS ESD Array USON-10,USON-10_2.5x1.0mm_P0.5mm,Populate SMT (Top Side)
+53,U16,1,Texas Instruments,SN74LVC1G125DBVR,Single 3-State Buffer SOT-23-5 (ESP32 SPI MISO),SOT-23-5,"Populate SMT (Top Side) - Approved alternate: Nexperia 74LVC1G125GV,125"
+54,"U17, U18, U19, U20",4,Texas Instruments,SN74CB3T3245PWR,"8-Bit 2.5V/3.3V FET Bus Switch, 5V-Tolerant Level Shifter TSSOP-20 (Z80 BUS)",TSSOP-20_4.4x6.5mm_P0.65mm,"Populate SMT (Top Side) - Approved alternate: SN74CB3T3245PWRG4 (the same chip). NEVER CBT, CBTLV or CB3Q types: they do not limit 5 V to 3.3 V"
+55,U21,1,Texas Instruments,SN74AHCT1G125DBVR,"Single Bus Buffer, TTL Inputs, 5V Supply SOT-23-5 (Z80 CLOCK)",SOT-23-5,"Populate SMT (Top Side) - Approved alternate: Any AHCT1G125 in SOT-23-5 with this pin order. Never AHC, HC or LVC: their inputs do not accept 3.3 V levels at 5 V"
+56,Y1,1,Abracon,ABM8-272-T3,XTAL 12.000MHZ 10PF SMD 3225 (RP2350 Certified),Crystal_SMD_3225-4Pin_3.2x2.5mm,Populate SMT (Top Side)
+57,J_DBG,1,Harwin,M20-9990846,Optional 1x8 2.54mm Dual-CPU Bus Probe Header (USER SOLDER / DNP),PinHeader_1x08_P2.54mm_Vertical,DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)
+58,J_ESP,1,Harwin,M20-9990446,"1x4 2.54mm ESP32 UART Flash Header (USER SOLDER / DNP, needed to program the ESP32)",PinHeader_1x04_P2.54mm_Vertical,DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)
+59,J_SWD,1,Harwin,M20-9990346,Optional 1x3 2.54mm RP2350B SWD Debug Header (USER SOLDER / DNP),PinHeader_1x03_P2.54mm_Vertical,DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)
+60,U1A,1,Western Design Center,W65C02S6TPG-14,"8-Bit CMOS 65C02 Microprocessor PDIP-40 + Socket Assmann A 40-LC-TT (0.95mm PTH, USER SOLDER)",DIP-40_W15.24mm_Socket,DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)
+61,U1B,1,Zilog,Z84C0010PEG,"8-Bit CMOS Z80 Microprocessor 10MHz PDIP-40 + Socket Assmann A 40-LC-TT (0.95mm PTH, USER SOLDER)",DIP-40_W15.24mm_Socket,DNP - DO NOT POPULATE (User Hand-Solder Through-Hole)

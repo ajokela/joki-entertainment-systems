@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Programmatic KiCad 10 PCB Generator + Specctra DSN/SES Freerouting Pipeline
-for the JES NES 72-Pin USB-C Cartridge Reader Dock (`JES-DN72` Rev 0.4).
+for the JES NES 72-Pin USB-C Cartridge Reader Dock (`JES-DN72` Rev 0.5).
 
 Board: 124 mm x 68 mm, 4-layer (F.Cu / solid In1.Cu GND / solid In2.Cu +3V3 / B.Cu)
 Single-sided Top-Only SMD for PCBWay Turnkey PCBA + 1 Hand-Soldered 72-Pin 2.50mm Vertical NES Slot.
@@ -102,8 +102,8 @@ class NESCartDockBuilder:
         tb = b.GetTitleBlock()
         tb.SetTitle("JES NES 72-Pin USB-C Cartridge Reader Dock (JES-DN72)")
         tb.SetCompany("Joki Entertainment Systems / https://tinycomputers.io/")
-        tb.SetRevision("v0.4")
-        tb.SetDate("2026-12-24")
+        tb.SetRevision("v0.5")
+        tb.SetDate("2026-12-25")
 
         all_nets = [
             "GND", "+3V3", "+5V_VBUS", "+5V_CART", "+1V1", "VREG_LX", "VREG_AVDD",
@@ -135,7 +135,7 @@ class NESCartDockBuilder:
             "NES_CIRAM_A10", "NES_CIRAM_CE_N",
             "NES_PRG_CE_N", "NES_PRG_RW", "NES_M2", "NES_CLK", "NES_IRQ_N",
             "NES_CIC_RST", "NES_CIC_CLK", "NES_CIC_PAK", "NES_CIC_MB", "NES_CIC_MB_R",
-            # Chip side of the 47 ohm series resistors
+            # Chip side of the 68 ohm series resistors
             *[f"NES_PRG_A{i}_R" for i in range(15)],
             *[f"NES_PRG_D{i}_R" for i in range(8)],
             *[f"NES_CHR_A{i}_R" for i in range(14)],
@@ -408,14 +408,23 @@ class NESCartDockBuilder:
 
     def series_array(self, ref: str, chip: str, x: float, y: float, nets: list):
         """
-        Four 47 ohm resistors between a slot driver and the cartridge. The driver pin carries the net name plus _R.
+        Four 68 ohm resistors between a slot driver and the cartridge. The driver pin carries the net name plus _R.
         These drivers are far stronger and faster than the consoles old cartridges were made for. Without the
         resistors the lines overshoot to 9 V and ring back above a ROM's low level.
         nets: the four cartridge nets from left to right.
         """
-        self.place_fp(ref, "4x47R", "Resistor_SMD", "R_Array_Convex_4x0603", x, y, -90, mfg="Yageo", mpn="YC164-JR-0747RL", desc="RES ARRAY 4X47R 5% 1206 CONVEX, SLOT SERIES", ref_offset=(0, 2.15))
+        self.place_fp(ref, "4x68R", "Resistor_SMD", "R_Array_Convex_4x0603", x, y, -90, mfg="Yageo", mpn="YC164-JR-0768RL", desc="RES ARRAY 4X68R 5% 1206 CONVEX, SLOT SERIES", ref_offset=(0, 2.15))
         self.bind(ref, {str(4 - i): n + "_R" for i, n in enumerate(nets)} | {str(5 + i): n for i, n in enumerate(nets)})
         self.slot_arrays.append((ref, chip))
+
+    def pullup_array(self, ref: str, x: float, y: float, nets: list, label: float = 2.15):
+        """
+        Four 4.7k pull-ups to +5V_CART on lines the cartridge itself drives. An old ROM only promises 2.4 V for a high,
+        and the 5 V side of the SN74LXC8T245 may ask for up to 3.3 V. The pull-ups go off together with the cartridge.
+        nets: the four cartridge nets from left to right.
+        """
+        self.place_fp(ref, "4x4.7k", "Resistor_SMD", "R_Array_Convex_4x0603", x, y, -90, mfg="Yageo", mpn="YC164-JR-074K7L", desc="RES ARRAY 4X4.7K 5% 1206 CONVEX, SLOT PULL-UPS", ref_offset=(0, label))
+        self.bind(ref, {str(4 - i): "+5V_CART" for i in range(4)} | {str(5 + i): n for i, n in enumerate(nets)})
 
     def chip_cap(self, ref: str, x: float, y: float, rot: float, net: str):
         """100 nF at one supply pin of a slot chip."""
@@ -423,7 +432,7 @@ class NESCartDockBuilder:
         self.bind(ref, {"1": net, "2": "GND"})
 
     def route_slot_drivers(self):
-        """Lock the short tracks from the slot drivers to their 47 ohm resistors."""
+        """Lock the short tracks from the slot drivers to their 68 ohm resistors."""
         for ref, chip in self.slot_arrays:
             for pin in "1234":
                 pad = self.footprints[ref].FindPadByNumber(pin)
@@ -481,6 +490,8 @@ class NESCartDockBuilder:
             "1": "USB_DP_CONN", "2": "GND", "3": "USB_DM_CONN",
             "4": "USB_DM_CONN", "5": "+5V_VBUS", "6": "USB_DP_CONN",
         })
+        self.place_fp("C39", "100nF", "Capacitor_SMD", "C_0603_1608Metric", 106.0, 59.55, 0, mfg="Samsung", mpn="CL10B104KB8NNNC", desc="CAP CER 100NF 50V X7R 0603 (USB ESD)", hide_ref=True)
+        self.bind("C39", {"1": "+5V_VBUS", "2": "GND"})
 
         # 3. 3.3V LDO (U1: AP2112K-3.3) on Rear-Left; C1+C4 = 9.4uF, plus 47uF behind 0.2 ohm (R23/C34)
         self.place_fp("U1", "AP2112K-3.3", "Package_TO_SOT_SMD", "SOT-23-5", 85.0, 56.0, 0, mfg="Diodes Incorporated", mpn="AP2112K-3.3TRG1", desc="3.3V 600mA Low-Dropout Regulator SOT-23-5", ref_offset=(0, -2.3))
@@ -536,7 +547,7 @@ class NESCartDockBuilder:
             "U4", "RP2350B", "Package_DFN_QFN", "QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm",
             102.0, 73.0, 0.0,
             mfg="Raspberry Pi", mpn="SC1510-A4",
-            desc="RP2350B Dual Cortex-M33 / Hazard3 150MHz+ 48-GPIO MCU QFN-80",
+            desc="RP2350B Dual Cortex-M33 / Hazard3 48-GPIO MCU QFN-80",
             ref_offset=(-5.6, -5.8),
         )
         u4_fp.Models().clear()
@@ -749,10 +760,10 @@ class NESCartDockBuilder:
             "22": "CART_OE_N", "23": "+5V_CART", "24": "+5V_CART",
         })
 
-        # 47 ohm in every line that drives the cartridge (U13 only listens)
+        # 68 ohm in every line that drives the cartridge (U13 only listens)
         for ref, chip, x, nets in [
-            ("RN4", "U7", 49.50, ("NES_CHR_D7", "NES_CHR_D6", "NES_CHR_D5", "NES_CHR_D4")),
-            ("RN5", "U7", 53.20, ("NES_CHR_D3", "NES_CHR_D2", "NES_CHR_D1", "NES_CHR_D0")),
+            ("RN4", "U7", 48.75, ("NES_CHR_D7", "NES_CHR_D6", "NES_CHR_D5", "NES_CHR_D4")),
+            ("RN5", "U7", 52.45, ("NES_CHR_D3", "NES_CHR_D2", "NES_CHR_D1", "NES_CHR_D0")),
             ("RN6", "U8", 63.65, ("NES_CHR_A7", "NES_CHR_A6", "NES_CHR_A5", "NES_CHR_A4")),
             ("RN7", "U8", 67.35, ("NES_CHR_A3", "NES_CHR_A2", "NES_CHR_A1", "NES_CHR_A0")),
             ("RN8", "U9", 76.65, ("NES_CIC_RST", "NES_CHR_NA13", "NES_CHR_A13", "NES_CHR_A12")),
@@ -767,6 +778,19 @@ class NESCartDockBuilder:
             ("RN17", "U12", 149.70, ("NES_PRG_D3", "NES_PRG_D2", "NES_PRG_D1", "NES_PRG_D0")),
         ]:
             self.series_array(ref, chip, x, 92.6, nets)
+
+        # Pull-ups on the lines the cartridge drives. /IRQ has R13, and the lockout chip's pin has its own network (R14, R22)
+        for ref, x, nets in [
+            ("RN18", 56.20, ("NES_CHR_D0", "NES_CHR_D1", "NES_CHR_D2", "NES_CHR_D3")),
+            ("RN19", 59.90, ("NES_CHR_D4", "NES_CHR_D5", "NES_CHR_D6", "NES_CHR_D7")),
+            ("RN20", 142.30, ("NES_PRG_D4", "NES_PRG_D5", "NES_PRG_D6", "NES_PRG_D7")),
+            ("RN21", 153.40, ("NES_PRG_D0", "NES_PRG_D1", "NES_PRG_D2", "NES_PRG_D3")),
+        ]:
+            self.pullup_array(ref, x, 92.6, nets)
+        self.place_fp("R24", "4.7k", "Resistor_SMD", "R_0603_1608Metric", 95.6, 92.6, 0, mfg="Yageo", mpn="RC0603FR-074K7L", desc="RES 4.7K 1% 0603 CIRAM_A10 PU", ref_offset=(2.6, 0))
+        self.bind("R24", {"1": "+5V_CART", "2": "NES_CIRAM_A10"})
+        self.place_fp("R25", "4.7k", "Resistor_SMD", "R_0603_1608Metric", 95.6, 94.4, 0, mfg="Yageo", mpn="RC0603FR-074K7L", desc="RES 4.7K 1% 0603 CIRAM_CE_N PU", ref_offset=(2.6, 0))
+        self.bind("R25", {"1": "+5V_CART", "2": "NES_CIRAM_CE_N"})
 
         # 100 nF at each supply pin: pin 1 (3.3 V) and pins 23/24 (5 V) of the shifters, pin 20 (5 V) of the latches
         for x, c33, c5 in [(57.2, "C15", "C16"), (97.6, "C19", "C21"), (114.4, "C22", "C23"), (153.7, "C37", "C38")]:
@@ -842,14 +866,14 @@ class NESCartDockBuilder:
 
         self.place_fp("SW2", "READ_EJECT", "Button_Switch_SMD", "SW_Push_1P1T_NO_CK_KSC6xxJ", 148.0, 112.2, 0, mfg="C&K", mpn="KSC221J LFS", desc="Tactile Switch SPST-NO Low-Profile 3.5mm SMD 6.2x6.2mm READ/EJECT", ref_offset=(-5.6, 0))
         self.bind("SW2", {"1": "BTN_ACTION_N", "2": "GND"})
-        self.place_fp("R18", "10k", "Resistor_SMD", "R_0603_1608Metric", 139.0, 112.2, 0, mfg="Yageo", mpn="RC0603FR-0710KL", desc="RES 10K 1% 0603 BTN_ACTION PU", ref_offset=(0, -1.5))
+        self.place_fp("R18", "1k", "Resistor_SMD", "R_0603_1608Metric", 139.0, 112.2, 0, mfg="Yageo", mpn="RC0603FR-071KL", desc="RES 1K 1% 0603 BTN_ACTION PU", ref_offset=(0, -1.5))
         self.bind("R18", {"1": "BTN_ACTION_N", "2": "+3V3"})
 
     def preroute_critical_nets(self):
         """Lock the RP2350B regulator, supply-pin, crystal and USB copper. Everything else is autorouted."""
         self.core.route()
 
-        # Slot drivers: 47 ohm resistors and supply capacitors
+        # Slot drivers: 68 ohm resistors and supply capacitors
         self.route_slot_drivers()
         for chip, c33, c5 in [("U7", "C15", "C16"), ("U13", "C19", "C21"), ("U6", "C22", "C23"), ("U12", "C37", "C38")]:
             up = chip == "U13"  # the crystal's ground via sits to the right of this one
@@ -872,6 +896,33 @@ class NESCartDockBuilder:
         for dy in (-0.75, 0.0, 0.75):
             self.add_chain([(x, y + dy * 0.6), (x + 1.3, y + dy)], pcbnew.F_Cu, "GND", width=0.60, locked=True)
             self.add_via(x + 1.3, y + dy, "GND", size=0.60, drill=0.30, locked=True)
+
+        # Capacitor of the USB protection chip
+        x, y = self.pad_xy("C39", "1")
+        self.add_track(x, y, x, uy, pcbnew.F_Cu, "+5V_VBUS", width=0.60, locked=True)
+        x, y = self.pad_xy("C39", "2")
+        self.add_track(x, y, 107.85, y, pcbnew.F_Cu, "GND", width=0.50, locked=True)
+        self.add_via(107.85, y, "GND", size=0.60, drill=0.30, locked=True)
+
+        # +5V_CART side of the pull-ups on the cartridge's own outputs
+        for width, pts in [
+            (0.3, [(55.0, 91.7), (57.4, 91.7)]),
+            (0.5, [(57.2, 90.775), (57.4, 91.7)]),
+            (0.3, [(57.4, 91.7), (61.1, 91.7)]),
+            (0.3, [(141.1, 91.7), (143.5, 91.7)]),
+            (0.3, [(141.1, 91.7), (141.1, 92.35)]),
+            (0.3, [(152.2, 91.7), (154.6, 91.7)]),
+            (0.5, [(153.7, 90.775), (153.8, 91.7)]),
+            (0.5, [(93.57, 93.5), (94.775, 93.5)]),
+            (0.4, [(94.775, 92.6), (94.775, 94.4)]),
+        ]:
+            self.add_chain(pts, pcbnew.F_Cu, "+5V_CART", width=width, locked=True)
+        self.add_via(93.57, 93.5, "+5V_CART", size=0.60, drill=0.30, locked=True)
+        # R24 and R25 tap the two lines on their way from the slot to U13
+        self.add_chain([(94.318, 93.5), (96.425, 93.5)], pcbnew.B_Cu, "NES_CIRAM_A10", width=0.16, locked=True)
+        self.add_via(96.425, 93.5, "NES_CIRAM_A10", locked=True)
+        self.add_chain([(96.425, 93.5), (96.425, 92.6)], pcbnew.F_Cu, "NES_CIRAM_A10", width=0.16, locked=True)
+        self.add_chain([(92.825, 95.25), (96.05, 95.25), (96.425, 94.875), (96.425, 94.4)], pcbnew.F_Cu, "NES_CIRAM_CE_N", width=0.16, locked=True)
 
         # USB 5 V to U1, C1, the power switch U2 and the blue LED
         for layer, width, pts in [
@@ -925,7 +976,7 @@ class NESCartDockBuilder:
         # Front branding & cartridge insertion guidance
         add_text("FRONT LABEL THIS SIDE", 102.0, 108.3, size=0.95, thick=0.15, bold=True)
         add_text("JES NES CARTRIDGE READER DOCK", 104.0, 111.8, size=1.25, thick=0.20, bold=True)
-        add_text("72-PIN 2.50MM · USB-C · https://tinycomputers.io/ · REV 0.4", 104.0, 114.8, size=0.82, thick=0.15)
+        add_text("72-PIN 2.50MM · USB-C · https://tinycomputers.io/ · REV 0.5", 104.0, 114.8, size=0.82, thick=0.15)
 
         # Pin-end legends & UI labels
         add_text("PIN 36 (+5V)", 57.5, 107.0, size=0.82, thick=0.15)
@@ -1151,7 +1202,7 @@ def main():
         pcbnew.SaveBoard(pcb_path, builder.board)
         ok = pcbnew.ExportSpecctraDSN(builder.board, args.dsn)
         sanitize_and_harden_dsn(args.dsn)
-        print(f"Prepared unrouted NES Dock Rev 0.4 PCB & sanitized DSN ({ok}): {args.dsn}")
+        print(f"Prepared unrouted NES Dock Rev 0.5 PCB & sanitized DSN ({ok}): {args.dsn}")
     elif args.stage == "finalize":
         board = pcbnew.LoadBoard(pcb_path)
         board.GetDesignSettings().SetAuxOrigin(pt(BX0, BY1))
@@ -1182,7 +1233,7 @@ def main():
             z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
         pcbnew.SaveBoard(pcb_path, board)
-        print(f"Saved finalized 4-layer routed NES Dock Rev 0.4 PCB: {pcb_path}")
+        print(f"Saved finalized 4-layer routed NES Dock Rev 0.5 PCB: {pcb_path}")
 
 
 if __name__ == "__main__":
