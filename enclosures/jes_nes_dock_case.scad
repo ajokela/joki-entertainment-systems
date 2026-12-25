@@ -172,9 +172,11 @@ module nes_dock_top() {
                 cbox(well_w + 1.3, well_d + 1.3, 0.1, 0.75);
         }
 
-        // Through-opening in chute floor for J_NES 72-pin vertical connector body (98.0 x 10.8 mm)
-        translate([slot_cx - 49.0, slot_cy - 5.4, z_well_floor - 2.5])
-            cbox(98.0, 10.8, 4.0, 0.8);
+        // Through-opening in chute floor for J_NES 72-pin vertical connector body (101.0 x 11.8 mm).
+        // A standard 72-pin body is up to 98.42 x 9.40 mm (Sullins EBC: 98.04 +/- 0.38 long); the rest is for
+        // print tolerance and a board that sits slightly off centre. The cartridge's rim is outside about 100 mm.
+        translate([slot_cx - 50.5, slot_cy - 5.9, z_well_floor - 2.5])
+            cbox(101.0, 11.8, 4.0, 0.8);
 
         // Blind M3 screw holes (front bosses stop at Z=11.45mm leaving 0.65mm solid chute floor above!)
         for (p = m3_holes) {

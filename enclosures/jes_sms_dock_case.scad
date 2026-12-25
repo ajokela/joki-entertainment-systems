@@ -173,9 +173,11 @@ module sms_dock_top() {
                 cbox(well_w + 1.3, well_d + 1.3, 0.1, 0.75);
         }
 
-        // Through-opening in chute floor for Sullins EBC25DCWN 50-pin card-edge connector (72.0 x 10.2 mm)
-        translate([slot_cx - 36.0, slot_cy - 5.1, z_well_floor - 2.5])
-            cbox(72.0, 10.2, 4.0, 0.8);
+        // Through-opening in chute floor for Sullins EBC25DCWN 50-pin card-edge connector (73.0 x 11.8 mm).
+        // The body is up to 70.48 x 9.40 mm (70.10 +/- 0.38 long); the rest is for print tolerance and a board
+        // that sits slightly off centre.
+        translate([slot_cx - 36.5, slot_cy - 5.9, z_well_floor - 2.5])
+            cbox(73.0, 11.8, 4.0, 0.8);
 
         for (p = m3_holes) {
             translate([ox + p[0], oy + p[1], z_pcb_top])
