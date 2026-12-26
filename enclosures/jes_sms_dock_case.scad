@@ -149,6 +149,10 @@ module sms_dock_top() {
             // + upper chute sidewalls (Z=12.05..21.70, merging solidly into outer upper deck walls!)
             translate([deck_overhang + wall + 0.15, well_y0 - 1.0, z_well_floor - 1.30])
                 cbox(deck_w - 2 * (deck_overhang + wall + 0.15), well_d + 2.4, 1.50, 1.0);
+            // Joins both ends of the chute floor to the outer walls, 1.0 mm thick (Z=11.10..12.10). Without it the
+            // floor ends exactly at the well and only touches the wall over 0.05 mm. Stays 0.10 mm above the bottom part.
+            translate([deck_overhang + 1.20, well_y0 - 1.0, split_z + 0.10])
+                cube([deck_w - 2 * (deck_overhang + 1.20), well_d + 2.4, 1.10]);
             translate([well_x0 - 1.15, well_y0 - 1.0, z_well_floor - 0.05])
                 cbox(well_w + 2.30, well_d + 2.4, (total_h - roof_t + 0.5) - (z_well_floor - 0.05), 1.0);
 
