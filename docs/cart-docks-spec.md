@@ -1,4 +1,4 @@
-# JES Modular USB-C Cartridge Reader Docks — Hardware Specification (NES Rev 0.5 / SMS Rev 0.6)
+# JES Modular USB-C Cartridge Reader Docks — Hardware Specification (NES Rev 0.6 / SMS Rev 0.6)
 
 ## 1. Overview
 Two modular, single-sided SMD desktop **USB-C Cartridge Reader Docks** designed to plug directly into the **Joki Entertainment System (JES Rev 0.9)** `J_ACC` USB-C Host Accessories Port — **or** into any macOS/Linux/Windows computer as a standalone USB-C cartridge dumper and battery-save (`.sav`) manager:
@@ -40,6 +40,7 @@ Vintage 5 V NMOS/CMOS ROMs, mapper ASICs (MMC1, MMC3, MMC5, VRC, Sega 315-5235),
 - **Cartridge Slot (`J_NES`, DNP / User Hand-Solder):** Vertical top-loading **72-pin `2.50 mm` pitch** (`2 × 36` pins, `5.00 mm` row spacing, `1.00 mm` PTH drill / `1.65 mm` pad). The BOM lists Xunbeifang `GNI06700`.
   - **CRITICAL:** Authentic NES pitch is **`2.50 mm`**, not `2.54 mm`.
   - **Front Label Orientation (facing user / bottom edge):** Bottom row = Pins `1` (right, `GND`) → `36` (left, `+5V_CART`); Top row (cart back) = Pins `37` (right, `CLK`) → `72` (left, `GND`).
+- **Room for the cartridge's rim:** the cartridge's own board ends 5.8 to 6.6 mm inside the plastic, so the plastic has to reach down almost to the dock's board. The case floor is open around the slot (`108.0 × 18.6 mm`), and a ledge at each end stops the rim `0.95 mm` above the board. Only resistors and resistor packs (`0.7 mm`) may stand under the rim. That is why Rev 0.6 has `SW2`, `Q1`, `R20` and `C20` outside it. `make test` checks both (`hardware/verify_all_ics.py`, `enclosures/verify_cartridge_fit.py`). The 5.8 to 6.6 mm are read off photos, and no cartridge has been tried yet.
 
 ### 3.2 Independent PRG + CHR Bus Architecture (Zero Mapper Contention)
 To guarantee 100% compatibility with **MMC2, MMC3 (scanline `CHR_A12` IRQ), MMC5, Sunsoft, Konami VRC, and Namco 163** cartridges without ever shorting `PRG_A` and `CHR_A` together:

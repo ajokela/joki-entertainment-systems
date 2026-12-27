@@ -53,6 +53,7 @@ test: roms
 	  firmware/chipset/jes_chipset.c firmware/rp2350_console/tests/test_saves.c \
 	  -o /tmp/jes_test_saves && /tmp/jes_test_saves && rm -f /tmp/jes_test_saves
 	/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3 hardware/verify_all_ics.py
+	python3 enclosures/verify_cartridge_fit.py
 
 # Cross-compile RP2350B NES & SMS Cartridge Dock UF2s (requires PICO_SDK_PATH)
 fw-docks:

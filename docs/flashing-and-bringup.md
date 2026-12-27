@@ -1,6 +1,6 @@
 # JES Phase 0 — Flashing & Day-1 Hardware Bring-Up Guide
 
-This guide walks through bringing up all three JES Phase 0 boards safely in order: the **Console Motherboard (Rev 0.9)**, the **NES 72-Pin Cart Dock (`JES-DN72` Rev 0.5)**, and the **SMS 50-Pin Cart Dock (`JES-DS50` Rev 0.6)**.
+This guide walks through bringing up all three JES Phase 0 boards safely in order: the **Console Motherboard (Rev 0.9)**, the **NES 72-Pin Cart Dock (`JES-DN72` Rev 0.6)**, and the **SMS 50-Pin Cart Dock (`JES-DS50` Rev 0.6)**.
 
 ---
 

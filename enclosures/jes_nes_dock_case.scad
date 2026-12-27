@@ -1,15 +1,16 @@
 // ============================================================================
-// JES-DN72 Rev 0.5 — NES 72-Pin USB-C Cartridge Reader Dock (1985 NES-001 Shell)
+// JES-DN72 Rev 0.6 — NES 72-Pin USB-C Cartridge Reader Dock (1985 NES-001 Shell)
 // Stepped dark charcoal plinth + warm retro-gray chamfered upper deck +
 // full-depth 122.2 x 21.4 mm symmetric recessed NES-001 cartridge chute well (down to Z=12.1mm,
-// Z_underside=10.8mm clearing all SMD components cleanly) + low-profile KSC221J SW2 pocket &
+// Z_underside=10.8mm clearing all SMD components cleanly) with an opening for the cartridge's rim,
+// so that the cartridge goes all the way into the slot + low-profile KSC221J SW2 pocket &
 // captive stepped READ/EJECT button plunger + retained 45°-TIR front lightpipes.
 //
 // Exact PCB alignment: hardware/cart_dock_nes/build_nes_dock_pcb.py (124 x 68 mm)
 //   - 4x M3 mounts: (4.8,63.2), (119.2,63.2), (4.8,4.8), (119.2,4.8)
 //   - J_NES 72-pin 2.50mm slot center: X=62.0, Y=17.0
 //   - Rear (3.10mm PCB-edge USB-C): J_USB(62.0), SW1 BOOTSEL(23.0,61.2)
-//   - Front: D1/D2/D3 LEDs (16.5, 24.0, 31.5 @ Y=5.0), SW2 READ/EJECT (108.0, 5.8)
+//   - Front: D1/D2/D3 LEDs (16.5, 24.0, 31.5 @ Y=5.0), SW2 READ/EJECT (108.0, 4.7)
 // ============================================================================
 
 PART = "assembly";
@@ -40,6 +41,17 @@ bevel     = 2.0;
 well_w       = 122.2;
 well_d       = 21.6;
 z_well_floor = 12.10;
+
+// The cartridge's rim goes through the well floor. Published shell: 17 mm thick; its lower part is about 106 mm wide and
+// the card edge sits 5.8 to 6.6 mm inside it. With a slot 15.5 mm tall and 8.5 mm deep the rim ends about 0.8 mm above
+// the board when the card is home. Resting on the well floor, the card would go in only about 5.8 of 8.5 mm.
+// The ledge at each end stops the rim above the 0.7 mm resistor packs.
+rim_w        = 108.0;                           // opening, 1 mm more than the rim on each side
+rim_d        = 18.6;
+z_rim_stop   = 9.55;                            // top of the two ledges, 0.95 above the board
+z_rim_under  = 8.70;                            // their underside, 0.10 above the board
+rim_ledge_x  = 50.9;                            // from here outwards; the slot's body ends at 49.2
+rim_ledge_d  = 10.0;
 
 ox = deck_overhang + wall + clr;                // 5.85 mm
 oy = deck_overhang + wall + clr;                // 5.85 mm
@@ -151,7 +163,7 @@ module nes_dock_top() {
             translate([well_x0 - 1.4, well_y0 - 1.0, z_well_floor - 0.05])
                 cbox(well_w + 2.8, well_d + 2.4, (total_h - roof_t + 0.5) - (z_well_floor - 0.05), 0.9);
 
-            // Captive button plunger guide chimney for SW2 (X=108.0, Y_bore=2.90 / Y_SW2=5.80)
+            // Captive button plunger guide chimney for SW2 (X=108.0, Y_bore=2.90 / Y_SW2=4.70)
             translate([ox + 108.0 - 4.1, deck_overhang + wall + 0.10, z_well_floor + 0.55])
                 cbox(8.2, (well_y0 - 0.10) - (deck_overhang + wall + 0.10), (total_h - roof_t + 0.4) - (z_well_floor + 0.55), 0.7);
 
@@ -172,11 +184,16 @@ module nes_dock_top() {
                 cbox(well_w + 1.3, well_d + 1.3, 0.1, 0.75);
         }
 
-        // Through-opening in chute floor for J_NES 72-pin vertical connector body (101.0 x 11.8 mm).
-        // A standard 72-pin body is up to 98.42 x 9.40 mm (Sullins EBC: 98.04 +/- 0.38 long); the rest is for
-        // print tolerance and a board that sits slightly off centre. The cartridge's rim is outside about 100 mm.
-        translate([slot_cx - 50.5, slot_cy - 5.9, z_well_floor - 2.5])
-            cbox(101.0, 11.8, 4.0, 0.8);
+        // Opening in the chute floor for the cartridge's rim, with the 72-pin slot (up to 98.42 x 9.40 mm) inside it.
+        translate([slot_cx - rim_w / 2, slot_cy - rim_d / 2, z_well_floor - 2.5])
+            cbox(rim_w, rim_d, 4.0, 0.8);
+        // Lead-in, 0.45 mm deep so that the floor's edge stays 0.85 mm thick
+        hull() {
+            translate([slot_cx - rim_w / 2, slot_cy - rim_d / 2, z_well_floor - 0.45])
+                cbox(rim_w, rim_d, 0.01, 0.8);
+            translate([slot_cx - rim_w / 2 - 0.6, slot_cy - rim_d / 2 - 0.6, z_well_floor + 0.01])
+                cbox(rim_w + 1.2, rim_d + 1.2, 0.01, 0.8);
+        }
 
         // Blind M3 screw holes (front bosses stop at Z=11.45mm leaving 0.65mm solid chute floor above!)
         for (p = m3_holes) {
@@ -185,7 +202,7 @@ module nes_dock_top() {
         }
 
         // Underside clearance pocket for low-profile SW2 (C&K KSC221J LFS, 3.50mm -> Z_top=12.10mm, pocket ceiling Z=12.65mm = +0.55mm!)
-        translate([ox + 108.0 - 4.2, oy + 5.8 - 3.7, z_pcb_top - 0.25])
+        translate([ox + 108.0 - 4.2, oy + 4.7 - 3.7, z_pcb_top - 0.25])
             cbox(8.4, 7.4, (z_well_floor + 0.55) - (z_pcb_top - 0.25), 0.6);
 
         // FRONT-FASCIA 3-BAR LED APERTURES + POSITIVE INTERNAL RETENTION POCKETS
@@ -198,7 +215,7 @@ module nes_dock_top() {
         translate([ox + 15.0, oy - 0.25, 13.25])
             cube([18.0, 1.5, 2.3]);
 
-        // Recessed front-right READ/EJECT button bay + guide bore + captive flange chamber + foot archway (X=108.0, Y_bore=2.90, Y_SW2=5.80)
+        // Recessed front-right READ/EJECT button bay + guide bore + captive flange chamber + foot archway (X=108.0, Y_bore=2.90, Y_SW2=4.70)
         translate([ox + 108.0 - 3.8, oy + 0.65, total_h - 0.9]) cbox(7.6, 4.5, 1.5, 0.6);
         translate([ox + 108.0 - 2.4, oy + 1.20, total_h - roof_t - 0.7]) cbox(4.8, 3.4, roof_t + 1.7, 0.45);
         translate([ox + 108.0 - 3.2, oy + 0.30, z_well_floor + 0.45]) cbox(6.4, 4.8, (total_h - roof_t - 0.2) - (z_well_floor + 0.45), 0.55);
@@ -223,6 +240,14 @@ module nes_dock_top() {
 
         rear_usb_cutout();
     }
+
+    // Rim stops: one ledge at each end of the opening, hanging from the well floor, 0.85 mm thick and just above the board
+    for (s = [-1, 1]) {
+        translate([slot_cx + s * (rim_w / 2 + 0.8) - 0.8, slot_cy - rim_ledge_d / 2, z_rim_under])
+            cube([1.6, rim_ledge_d, z_well_floor - 1.0 - z_rim_under]);
+        translate([slot_cx + (s > 0 ? rim_ledge_x : -(rim_w / 2 + 0.8)), slot_cy - rim_ledge_d / 2, z_rim_under])
+            cube([rim_w / 2 + 0.8 - rim_ledge_x, rim_ledge_d, z_rim_stop - z_rim_under]);
+    }
 }
 
 module nes_dock_trim() {
@@ -239,7 +264,7 @@ module nes_dock_button() {
     z_cap   = total_h + 0.25;                   // 24.45 mm (+1.15 mm proud of Z=23.30 mm button bay)
     cx = ox + 108.0;
     union() {
-        // Stepped lower actuation foot hitting SW2 dead-center at Y_pcb=5.80 while recessed behind well_y0=oy+6.20!
+        // Stepped lower actuation foot over SW2 (Y_pcb=4.70, 2.9 mm actuator) while recessed behind well_y0=oy+6.20!
         translate([cx - 2.15, oy + 1.45, z_base])
             cbox(4.3, 4.50, z_foot1 - z_base, 0.4);
         // Vertical plunger column stem (4.3 x 2.9 mm centered at Y_pcb=2.90)

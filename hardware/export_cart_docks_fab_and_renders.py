@@ -2,7 +2,7 @@
 """
 Export PCBWay 4-layer Gerbers/Drill ZIP (0.000mm CPL origin parity, separate PTH/NPTH drills,
 F.Fab Gerber + Top Assembly PDF, job files that match the order form) and high-quality KiCad 10
-raytraced 3D renders for JES-01 Rev 0.9, JES-DN72 Rev 0.5, and JES-DS50 Rev 0.6.
+raytraced 3D renders for JES-01 Rev 0.9, JES-DN72 Rev 0.6, and JES-DS50 Rev 0.6.
 """
 
 import argparse

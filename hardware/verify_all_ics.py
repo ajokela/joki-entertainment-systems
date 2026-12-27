@@ -3,7 +3,7 @@
 Comprehensive Automated Hardware IC, Connector, BOM-MPN, Footprint, Copper/Plane/DFM,
 PCBWay Gerber-CPL Origin Parity, and Firmware-GPIO-to-PCB Audit for all 3 JES PCBs:
   1. Model JES-01 Console Motherboard Rev 0.9 (hardware/jes_phase0.kicad_pcb)
-  2. JES-DN72 NES 72-Pin Cart Dock Rev 0.5    (hardware/cart_dock_nes/jes_nes_cart_dock.kicad_pcb)
+  2. JES-DN72 NES 72-Pin Cart Dock Rev 0.6    (hardware/cart_dock_nes/jes_nes_cart_dock.kicad_pcb)
   3. JES-DS50 SMS 50-Pin Cart Dock Rev 0.6    (hardware/cart_dock_sms/jes_sms_cart_dock.kicad_pcb)
 
 Run with KiCad's Python:
@@ -405,6 +405,29 @@ def verify_switches(board, sw_spec: dict, board_name: str):
         if p1_nets != {sig_net} or p2_nets != {"GND"}:
             bad.append(f"{ref}: pin1={p1_nets}, pin2={p2_nets} expected {sig_net}/GND")
     check(not bad, f"{board_name} tactile switches {list(sw_spec.keys())} NO contact wiring ({'; '.join(bad) if bad else 'OK'})")
+
+
+def verify_under_cartridge_rim(board, slot_ref: str, rim_w: float, rim_d: float, board_name: str):
+    """
+    The cartridge's rim (rim_w x rim_d mm around the slot) ends about 0.8 mm above the board. Only 0603 resistors and
+    the 0.7 mm resistor packs may stand under it, with 0.5 mm to spare around it for everything taller.
+    """
+    centre = [sum(v) / 4 for v in zip(*(pad_pos_mm(board, slot_ref, n) for n in ("1", "36", "37", "72")))]
+    bad = []
+    for fp in board.GetFootprints():
+        ref, name = fp.GetReference(), str(fp.GetFPID().GetLibItemName())
+        if ref == slot_ref or name.startswith(("R_0603", "R_Array", "Fiducial", "MountingHole")):
+            continue
+        boxes = [p.GetBoundingBox() for p in fp.Pads()]
+        boxes += [g.GetBoundingBox() for g in fp.GraphicalItems()
+                  if g.GetLayer() == pcbnew.F_Fab and g.GetClass() == "PCB_SHAPE"]
+        x0 = pcbnew.ToMM(min(b.GetLeft() for b in boxes)) - centre[0]
+        x1 = pcbnew.ToMM(max(b.GetRight() for b in boxes)) - centre[0]
+        y0 = pcbnew.ToMM(min(b.GetTop() for b in boxes)) - centre[1]
+        y1 = pcbnew.ToMM(max(b.GetBottom() for b in boxes)) - centre[1]
+        if x1 > -rim_w / 2 - 0.5 and x0 < rim_w / 2 + 0.5 and y1 > -rim_d / 2 - 0.5 and y0 < rim_d / 2 + 0.5:
+            bad.append(ref)
+    check(not bad, f"{board_name} nothing taller than a resistor pack under the cartridge's rim ({', '.join(sorted(bad)) if bad else 'OK'})")
 
 
 def verify_ap2171(board, ref: str, vout_net: str, flg_net: str, en_net: str, vin_net: str, board_name: str):
@@ -1029,7 +1052,7 @@ def verify_console():
 
 
 def verify_nes_dock():
-    print("\n=== 2. JES-DN72 NES 72-Pin Cart Dock Rev 0.5 ===")
+    print("\n=== 2. JES-DN72 NES 72-Pin Cart Dock Rev 0.6 ===")
     bdir = os.path.join(HW, "cart_dock_nes")
     fab_dir = os.path.join(bdir, "fab", "pcbway")
     pcb = pcbnew.LoadBoard(os.path.join(bdir, "jes_nes_cart_dock.kicad_pcb"))
@@ -1159,6 +1182,7 @@ def verify_nes_dock():
     }
     check(nes_bom_rows.get("SW2") == "KSC221J LFS",
           f"NES Dock SW2 BOM MPN is low-profile 3.5mm C&K KSC221J LFS (got '{nes_bom_rows.get('SW2')}')")
+    verify_under_cartridge_rim(pcb, "J_NES", 106.0, 17.0, "NES Dock")
     verify_leds_and_blue_mosfets(
         pcb, ["D1", "D3"],
         [("D2", "R16", "Q1", "R20", "LED_ACT_DRV", "LED_ACT_K", "LED_ACT_A")],

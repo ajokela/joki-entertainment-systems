@@ -71,7 +71,7 @@
     (component R_0603_1608Metric
       (place R18 139000 -112200 front 0 (PN 1k))
       (place R17 71500 -109600 front 0 (PN 1k))
-      (place R20 48000 -104200 front 0 (PN 100k))
+      (place R20 44400 -104200 front 0 (PN 100k))
       (place R16 64000 -109600 front 0 (PN 1k))
       (place R15 56500 -109600 front 0 (PN 1k))
       (place R22 89700 -94000 front 0 (PN 1k))
@@ -89,7 +89,7 @@
       (place R1 94600 -58000 front 0 (PN 5.1k))
     )
     (component SW_Push_1P1T_NO_CK_KSC6xxJ
-      (place SW2 148000 -112200 front 0 (PN READ_EJECT))
+      (place SW2 148000 -113300 front 0 (PN READ_EJECT))
       (place SW1 63000 -56800 front 0 (PN BOOTSEL))
     )
     (component LED_0603_1608Metric
@@ -98,13 +98,13 @@
       (place D1 56500 -113000 front 0 (PN PWR_GRN))
     )
     (component "SOT-23"
-      (place Q1 48000 -108000 front 0 (PN BSS138))
+      (place Q1 44400 -107600 front 0 (PN BSS138))
     )
     (component JES_Custom:NES_72Pin_Slot_P2.50mm_Vertical
       (place J_NES 102000 -101000 front 0 (PN NES_72PIN_2.50MM))
     )
     (component C_0805_2012Metric
-      (place C20 48000 -99500 front 90 (PN 22uF))
+      (place C20 44800 -99500 front 90 (PN 22uF))
       (place C5 127000 -56500 front 90 (PN 22uF))
       (place C2 79000 -56000 front 90 (PN 10uF))
     )

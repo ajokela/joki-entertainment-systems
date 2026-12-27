@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Programmatic KiCad 10 PCB Generator + Specctra DSN/SES Freerouting Pipeline
-for the JES NES 72-Pin USB-C Cartridge Reader Dock (`JES-DN72` Rev 0.5).
+for the JES NES 72-Pin USB-C Cartridge Reader Dock (`JES-DN72` Rev 0.6).
 
 Board: 124 mm x 68 mm, 4-layer (F.Cu / solid In1.Cu GND / solid In2.Cu +3V3 / B.Cu)
 Single-sided Top-Only SMD for PCBWay Turnkey PCBA + 1 Hand-Soldered 72-Pin 2.50mm Vertical NES Slot.
@@ -102,8 +102,8 @@ class NESCartDockBuilder:
         tb = b.GetTitleBlock()
         tb.SetTitle("JES NES 72-Pin USB-C Cartridge Reader Dock (JES-DN72)")
         tb.SetCompany("Joki Entertainment Systems / https://tinycomputers.io/")
-        tb.SetRevision("v0.5")
-        tb.SetDate("2026-12-25")
+        tb.SetRevision("v0.6")
+        tb.SetDate("2026-12-26")
 
         all_nets = [
             "GND", "+3V3", "+5V_VBUS", "+5V_CART", "+1V1", "VREG_LX", "VREG_AVDD",
@@ -800,7 +800,7 @@ class NESCartDockBuilder:
             self.chip_cap(c5, x, 88.85, 90, "+5V_CART")
 
         # Local +5V_CART 22uF bulk capacitor right next to J_NES Pin 36 (+5V_CART)
-        self.place_fp("C20", "22uF", "Capacitor_SMD", "C_0805_2012Metric", 48.0, 99.5, 90, mfg="Murata", mpn="GRM21BR61C226ME44L", desc="CAP CER 22UF 16V X5R 0805 SLOT +5V_CART", ref_offset=(0.0, -2.5))
+        self.place_fp("C20", "22uF", "Capacitor_SMD", "C_0805_2012Metric", 44.8, 99.5, 90, mfg="Murata", mpn="GRM21BR61C226ME44L", desc="CAP CER 22UF 16V X5R 0805 SLOT +5V_CART", ref_offset=(0.0, -2.5))
         self.bind("C20", {"1": "+5V_CART", "2": "GND"})
 
         # 5V-side safety pull-ups / pull-downs
@@ -843,6 +843,9 @@ class NESCartDockBuilder:
             "70": "NES_CIC_RST", "71": "NES_CIC_CLK", "72": "GND",
         })
 
+        # The cartridge's rim ends about 0.8 mm above the board: 106 x 17 mm around the slot, walls 2 to 3 mm thick.
+        # Only the 0.7 mm resistor packs and 0603 resistors may sit under it, so SW2, Q1, R20 and C20 stay outside.
+
         # 9. Front-Edge Status LEDs (PWR Green, CART Blue via Q1 BSS138 from +5V_VBUS, FAULT Red) + READ/EJECT Button
         # All mixed-value R15..R18 have visible silkscreen + F.Fab RefDes!
         self.place_fp("D1", "PWR_GRN", "LED_SMD", "LED_0603_1608Metric", 56.5, 113.0, 0, mfg="Lite-On", mpn="LTST-C191KGKT", desc="LED GREEN 0603 USB POWER", ref_offset=(0, -1.4))
@@ -854,9 +857,9 @@ class NESCartDockBuilder:
         self.bind("D2", {"1": "LED_ACT_K", "2": "LED_ACT_A"})
         self.place_fp("R16", "1k", "Resistor_SMD", "R_0603_1608Metric", 64.0, 109.6, 0, mfg="Yageo", mpn="RC0603FR-071KL", desc="RES 1K 1% 0603 CART BLUE LED +5V", ref_offset=(-2.5, 0))
         self.bind("R16", {"1": "LED_ACT_A", "2": "+5V_VBUS"})
-        self.place_fp("Q1", "BSS138", "Package_TO_SOT_SMD", "SOT-23", 48.0, 108.0, 0, mfg="onsemi", mpn="BSS138", desc="MOSFET N-CH 50V 220MA SOT-23 BLUE LED DRIVER", ref_offset=(0, -2.2))
+        self.place_fp("Q1", "BSS138", "Package_TO_SOT_SMD", "SOT-23", 44.4, 107.6, 0, mfg="onsemi", mpn="BSS138", desc="MOSFET N-CH 50V 220MA SOT-23 BLUE LED DRIVER", ref_offset=(0, -2.2))
         self.bind("Q1", {"1": "LED_ACT_DRV", "2": "GND", "3": "LED_ACT_K"})
-        self.place_fp("R20", "100k", "Resistor_SMD", "R_0603_1608Metric", 48.0, 104.2, 0, mfg="Yageo", mpn="RC0603FR-07100KL", desc="RES 100K 1% 0603 Q1 GATE PD", ref_offset=(-2.5, 0))
+        self.place_fp("R20", "100k", "Resistor_SMD", "R_0603_1608Metric", 44.4, 104.2, 0, mfg="Yageo", mpn="RC0603FR-07100KL", desc="RES 100K 1% 0603 Q1 GATE PD", ref_offset=(-2.5, 0))
         self.bind("R20", {"1": "LED_ACT_DRV", "2": "GND"})
 
         self.place_fp("D3", "ERR_RED", "LED_SMD", "LED_0603_1608Metric", 71.5, 113.0, 0, mfg="Lite-On", mpn="LTST-C191KRKT", desc="LED RED 0603 OVERCURRENT FAULT", ref_offset=(0, -1.4))
@@ -864,7 +867,7 @@ class NESCartDockBuilder:
         self.place_fp("R17", "1k", "Resistor_SMD", "R_0603_1608Metric", 71.5, 109.6, 0, mfg="Yageo", mpn="RC0603FR-071KL", desc="RES 1K 1% 0603 ERR LED", ref_offset=(2.5, 0))
         self.bind("R17", {"1": "LED_ERR_A", "2": "LED_ERR_DRV"})
 
-        self.place_fp("SW2", "READ_EJECT", "Button_Switch_SMD", "SW_Push_1P1T_NO_CK_KSC6xxJ", 148.0, 112.2, 0, mfg="C&K", mpn="KSC221J LFS", desc="Tactile Switch SPST-NO Low-Profile 3.5mm SMD 6.2x6.2mm READ/EJECT", ref_offset=(-5.6, 0))
+        self.place_fp("SW2", "READ_EJECT", "Button_Switch_SMD", "SW_Push_1P1T_NO_CK_KSC6xxJ", 148.0, 113.3, 0, mfg="C&K", mpn="KSC221J LFS", desc="Tactile Switch SPST-NO Low-Profile 3.5mm SMD 6.2x6.2mm READ/EJECT", ref_offset=(-5.6, 0))
         self.bind("SW2", {"1": "BTN_ACTION_N", "2": "GND"})
         self.place_fp("R18", "1k", "Resistor_SMD", "R_0603_1608Metric", 139.0, 112.2, 0, mfg="Yageo", mpn="RC0603FR-071KL", desc="RES 1K 1% 0603 BTN_ACTION PU", ref_offset=(0, -1.5))
         self.bind("R18", {"1": "BTN_ACTION_N", "2": "+3V3"})
@@ -976,7 +979,7 @@ class NESCartDockBuilder:
         # Front branding & cartridge insertion guidance
         add_text("FRONT LABEL THIS SIDE", 102.0, 108.3, size=0.95, thick=0.15, bold=True)
         add_text("JES NES CARTRIDGE READER DOCK", 104.0, 111.8, size=1.25, thick=0.20, bold=True)
-        add_text("72-PIN 2.50MM · USB-C · https://tinycomputers.io/ · REV 0.5", 104.0, 114.8, size=0.82, thick=0.15)
+        add_text("72-PIN 2.50MM · USB-C · https://tinycomputers.io/ · REV 0.6", 104.0, 114.8, size=0.82, thick=0.15)
 
         # Pin-end legends & UI labels
         add_text("PIN 36 (+5V)", 57.5, 107.0, size=0.82, thick=0.15)
@@ -984,7 +987,7 @@ class NESCartDockBuilder:
         add_text("PWR", 56.5, 116.2, size=0.80, thick=0.15, bold=True)
         add_text("CART", 64.0, 116.2, size=0.80, thick=0.15, bold=True)
         add_text("ERR", 71.5, 116.2, size=0.80, thick=0.15, bold=True)
-        add_text("READ/EJECT", 148.0, 116.8, size=0.80, thick=0.15, bold=True)
+        add_text("READ/EJECT", 148.0, 117.2, size=0.80, thick=0.15, bold=True)
         add_text("BOOT", 63.0, 52.0, size=0.80, thick=0.15, bold=True)
         add_text("USB-C (JES/PC)", 91.2, 52.0, size=0.80, thick=0.15)
         add_text("5V SAFE SWITCH", 125.0, 52.2, size=0.80, thick=0.15)
@@ -1202,7 +1205,7 @@ def main():
         pcbnew.SaveBoard(pcb_path, builder.board)
         ok = pcbnew.ExportSpecctraDSN(builder.board, args.dsn)
         sanitize_and_harden_dsn(args.dsn)
-        print(f"Prepared unrouted NES Dock Rev 0.5 PCB & sanitized DSN ({ok}): {args.dsn}")
+        print(f"Prepared unrouted NES Dock Rev 0.6 PCB & sanitized DSN ({ok}): {args.dsn}")
     elif args.stage == "finalize":
         board = pcbnew.LoadBoard(pcb_path)
         board.GetDesignSettings().SetAuxOrigin(pt(BX0, BY1))
@@ -1233,7 +1236,7 @@ def main():
             z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
         pcbnew.SaveBoard(pcb_path, board)
-        print(f"Saved finalized 4-layer routed NES Dock Rev 0.5 PCB: {pcb_path}")
+        print(f"Saved finalized 4-layer routed NES Dock Rev 0.6 PCB: {pcb_path}")
 
 
 if __name__ == "__main__":
