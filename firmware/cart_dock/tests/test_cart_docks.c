@@ -32,7 +32,10 @@ typedef struct {
     /* Discrete 74HC161 latch (UxROM / CNROM / AxROM) */
     uint8_t  discrete_bank;
     /* MMC1 state */
-    uint8_t  mmc1_sr, mmc1_cnt, mmc1_ctrl, mmc1_chr0, mmc1_prg;
+    uint8_t  mmc1_sr, mmc1_cnt, mmc1_ctrl, mmc1_chr0, mmc1_chr1, mmc1_prg;
+    bool     last_was_write;   /* the MMC1 ignores a write in the bus cycle right after another write */
+    uint32_t mmc1_ignored;
+    bool     snrom;            /* bit 4 of the CHR bank is a second switch for the save RAM (1 = off) */
     /* MMC3 state */
     uint8_t  mmc3_sel, mmc3_regs[8], mmc3_ram_prot;
 } vnes_t;
@@ -56,11 +59,20 @@ static void vnes_delay(uint32_t us) { (void)us; }
 static void vnes_m2(uint32_t n) { (void)n; }
 static void vnes_idle(void) { if (g_vnes.powered) g_vnes.idle_m2_resumes++; }
 
+static bool vnes_mmc1_wram_off(void) {
+    if (g_vnes.mapper != 1) return false;
+    if (g_vnes.mmc1_prg & 0x10u) return true;
+    if (!g_vnes.snrom) return false;
+    if (g_vnes.mmc1_chr0 & 0x10u) return true;
+    return (g_vnes.mmc1_ctrl & 0x10u) && (g_vnes.mmc1_chr1 & 0x10u); /* 4 KB mode: PPU A12 picks the bank */
+}
+
 static uint8_t vnes_prg_read(uint16_t addr) {
     if (!g_vnes.powered) return 0xFF;
+    g_vnes.last_was_write = false;
     if (addr >= 0x6000u && addr < 0x8000u) {
         if (!g_vnes.has_wram) return 0xFF;
-        if (g_vnes.mapper == 1 && (g_vnes.mmc1_prg & 0x10u)) return 0xFF;
+        if (vnes_mmc1_wram_off()) return 0xFF;
         if (g_vnes.mapper == 4 && !(g_vnes.mmc3_ram_prot & 0x80u)) return 0xFF;
         return g_vnes.wram[addr - 0x6000u];
     }
@@ -120,9 +132,11 @@ static uint8_t vnes_prg_read(uint16_t addr) {
 
 static void vnes_prg_write(uint16_t addr, uint8_t val) {
     if (!g_vnes.powered) return;
+    bool right_after_write = g_vnes.last_was_write;
+    g_vnes.last_was_write = true;
     if (addr >= 0x6000u && addr < 0x8000u) {
         if (!g_vnes.has_wram) return;
-        if (g_vnes.mapper == 1 && (g_vnes.mmc1_prg & 0x10u)) return;
+        if (vnes_mmc1_wram_off()) return;
         if (g_vnes.mapper == 4 && ((g_vnes.mmc3_ram_prot & 0xC0u) != 0x80u)) return;
         g_vnes.wram[addr - 0x6000u] = val;
         return;
@@ -143,6 +157,7 @@ static void vnes_prg_write(uint16_t addr, uint8_t val) {
     }
 
     if (g_vnes.mapper == 1) {
+        if (right_after_write) { g_vnes.mmc1_ignored++; return; }
         if (val & 0x80u) { g_vnes.mmc1_sr = 0; g_vnes.mmc1_cnt = 0; g_vnes.mmc1_ctrl |= 0x0Cu; return; }
         g_vnes.mmc1_sr |= (uint8_t)((val & 1u) << g_vnes.mmc1_cnt++);
         if (g_vnes.mmc1_cnt == 5) {
@@ -150,7 +165,8 @@ static void vnes_prg_write(uint16_t addr, uint8_t val) {
             g_vnes.mmc1_sr = 0; g_vnes.mmc1_cnt = 0;
             if (addr < 0xA000u)      g_vnes.mmc1_ctrl = r;
             else if (addr < 0xC000u) g_vnes.mmc1_chr0 = r;
-            else if (addr >= 0xE000u) g_vnes.mmc1_prg = r;
+            else if (addr < 0xE000u) g_vnes.mmc1_chr1 = r;
+            else                     g_vnes.mmc1_prg = r;
         }
     } else if (g_vnes.mapper == 4) {
         if (addr < 0xA000u) {
@@ -329,6 +345,12 @@ static void verify_nes_case_ex(const char *label, uint8_t mapper, uint32_t prg_s
     g_vnes.mmc1_prg = init_mmc1_prg;
     g_vnes.mmc1_cnt = init_mmc1_cnt;
     g_vnes.mmc1_ctrl = init_mmc1_ctrl;
+    if (mapper == 1u && chr_sz == 0u) {
+        /* SNROM (Zelda, Metroid, Final Fantasy). Worst power-on state: both CHR banks switch the save RAM off. */
+        g_vnes.snrom = true;
+        g_vnes.mmc1_chr0 = 0x10u;
+        g_vnes.mmc1_chr1 = 0x10u;
+    }
     g_vnes.prg = malloc(prg_sz);
     g_vnes.chr = malloc(chr_sz ? chr_sz : 8192u);
     fill_pattern(g_vnes.prg, prg_sz, 0x1111u + mapper * 97u);
@@ -509,6 +531,8 @@ int main(void) {
         verify_nes_case_ex(lbl, 1, 131072u, 65536u, false, true, true,
                            3u, cnt, (cnt & 1u) ? 0x00u : 0x0Cu);
     }
+    verify_nes_case("SNROM", 1, 131072u, 0u, false, true, false);
+    verify_nes_case_ex("SNROM-CHR4K", 1, 262144u, 0u, false, true, true, 0x1Fu, 3u, 0x1Fu);
     verify_nes_case("MMC3+SRAM", 4, 262144u, 131072u, false, true,  false);
 
     /* Load our real built SMS Emerald Hill Runner.sms cartridge! */

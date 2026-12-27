@@ -19,13 +19,19 @@
  *   5V Mask ROMs on NROM/CNROM/UxROM/AxROM experience ZERO bus contention!
  * ============================================================================ */
 
+/* The MMC1 ignores a write in the bus cycle right after another write. A read in between is all it needs. */
+static void mmc1_write(const jes_dock_hal_t *hal, uint16_t addr, uint8_t val) {
+    (void)hal->nes_prg_read(0x8000u);
+    hal->nes_prg_write(addr, val);
+}
+
 static void mmc1_reset(const jes_dock_hal_t *hal) {
-    hal->nes_prg_write(0x8000u, 0x80u);
+    mmc1_write(hal, 0x8000u, 0x80u);
 }
 
 static void mmc1_write_reg(const jes_dock_hal_t *hal, uint16_t addr, uint8_t val) {
     for (int i = 0; i < 5; i++) {
-        hal->nes_prg_write(addr, (uint8_t)((val >> i) & 1u));
+        mmc1_write(hal, addr, (uint8_t)((val >> i) & 1u));
     }
 }
 
@@ -148,8 +154,12 @@ static void mmc3_select_chr1k(const jes_dock_hal_t *hal, uint8_t bank1k) {
 
 static void nes_enable_wram(const jes_dock_hal_t *hal, uint8_t mapper, bool write_enable) {
     if (mapper == 1u) {
-        /* MMC1: $E000 bit 4 = 0 enables PRG-RAM */
+        /* MMC1: $E000 bit 4 = 0 enables PRG-RAM. On SNROM boards (Zelda, Metroid) bit 4 of the CHR bank must be 0
+         * too. In 8 KB CHR mode only $A000 counts, but a bank left over in $C000 is cleared as well. */
         mmc1_reset(hal);
+        mmc1_write_reg(hal, 0x8000u, 0x0Cu);
+        mmc1_write_reg(hal, 0xA000u, 0x00u);
+        mmc1_write_reg(hal, 0xC000u, 0x00u);
         mmc1_write_reg(hal, 0xE000u, 0x00u);
     } else if (mapper == 4u) {
         /* MMC3: $A001 bit 7 = PRG-RAM enable, bit 6 = write-protect (0=writable) */
