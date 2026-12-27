@@ -20,6 +20,10 @@ static size_t encode_rsp(uint8_t *buf, uint8_t cmd, uint8_t seq, uint8_t status,
     return 10u + plen;
 }
 
+static uint32_t get_u32(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
 void jes_esp_slave_init(jes_esp_slave_t *s, jes_esp_backend_t backend) {
     memset(s, 0, sizeof(*s));
     s->backend = backend;
@@ -42,27 +46,15 @@ void jes_esp_slave_handle_rx(jes_esp_slave_t *s, const uint8_t *rx_buf, size_t r
 
     uint8_t  cmd   = rx_buf[2];
     uint8_t  seq   = rx_buf[3];
-    uint32_t arg32 = (uint32_t)rx_buf[4] |
-                     ((uint32_t)rx_buf[5] << 8) |
-                     ((uint32_t)rx_buf[6] << 16) |
-                     ((uint32_t)rx_buf[7] << 24);
+    uint32_t arg32 = get_u32(rx_buf + 4u);
     uint16_t plen  = (uint16_t)rx_buf[8] | ((uint16_t)rx_buf[9] << 8);
 
-    if (plen > JES_IPC_MAX_CHUNK || (size_t)(12u + plen) > rx_len) {
-        s->pending_rsp_len = encode_rsp(s->pending_rsp, cmd, seq, JES_IPC_STAT_BAD_CRC, NULL, 0u);
-        s->has_pending_rsp = true;
-        return;
-    }
+    /* Nothing in a damaged frame can be trusted, not even cmd and seq. Without an answer the console sends it again. */
+    if (plen > JES_IPC_MAX_CHUNK || (size_t)(12u + plen) > rx_len) return;
 
     uint16_t got_crc  = (uint16_t)rx_buf[10u + plen] | ((uint16_t)rx_buf[11u + plen] << 8);
     uint16_t calc_crc = jes_ipc_crc16(rx_buf + 2u, 8u + plen);
-    if (got_crc != calc_crc) {
-        if (cmd != JES_IPC_CMD_POLL_PADS && cmd != JES_IPC_CMD_NOP_FETCH) {
-            s->pending_rsp_len = encode_rsp(s->pending_rsp, cmd, seq, JES_IPC_STAT_BAD_CRC, NULL, 0u);
-            s->has_pending_rsp = true;
-        }
-        return;
-    }
+    if (got_crc != calc_crc) return;
 
     const uint8_t *req_pl = rx_buf + 10u;
 
@@ -73,6 +65,14 @@ void jes_esp_slave_handle_rx(jes_esp_slave_t *s, const uint8_t *rx_buf, size_t r
             s->pads.kbd_count = 0u;
         }
         s->has_pending_rsp = false;
+        if (cmd == JES_IPC_CMD_POLL_PADS) s->last_valid = false; /* The console is done with the last command */
+        return;
+    }
+
+    bool again = (cmd & JES_IPC_CMD_AGAIN) != 0u;
+    cmd &= (uint8_t)~JES_IPC_CMD_AGAIN;
+    if (again && s->last_valid && s->last_cmd == cmd && s->last_seq == seq && s->last_arg == arg32 && s->last_len == plen) {
+        s->has_pending_rsp = true; /* Done already, only the answer got lost */
         return;
     }
 
@@ -139,8 +139,10 @@ void jes_esp_slave_handle_rx(jes_esp_slave_t *s, const uint8_t *rx_buf, size_t r
             if (want == 0u || want > JES_IPC_MAX_CHUNK || !s->backend.load_sav) {
                 status = JES_IPC_STAT_NOT_FOUND;
             } else {
-                out_len = s->backend.load_sav(s->backend.ctx, rom_idx, off, out_pl, want);
-                if (out_len == 0u) status = JES_IPC_STAT_NOT_FOUND;
+                int32_t got = s->backend.load_sav(s->backend.ctx, rom_idx, off, out_pl, want);
+                if (got > 0)       out_len = (uint16_t)got;
+                else if (got == 0) status = JES_IPC_STAT_NOT_FOUND;
+                else               status = JES_IPC_STAT_IO_ERR;
             }
             break;
         }
@@ -155,6 +157,13 @@ void jes_esp_slave_handle_rx(jes_esp_slave_t *s, const uint8_t *rx_buf, size_t r
                 out_pl[1] = (uint8_t)(wr >> 8);
                 out_len = 2u;
                 if (wr != plen) status = JES_IPC_STAT_IO_ERR;
+            }
+            break;
+        }
+        case JES_IPC_CMD_FINISH_SAV: {
+            if (plen != 8u || !s->backend.finish_sav ||
+                !s->backend.finish_sav(s->backend.ctx, (uint8_t)(arg32 >> 16), get_u32(req_pl), get_u32(req_pl + 4u))) {
+                status = JES_IPC_STAT_IO_ERR;
             }
             break;
         }
@@ -178,4 +187,9 @@ void jes_esp_slave_handle_rx(jes_esp_slave_t *s, const uint8_t *rx_buf, size_t r
     s->pending_rsp_len = encode_rsp(s->pending_rsp, cmd, seq, status,
                                     (out_len > 0u) ? out_pl : NULL, out_len);
     s->has_pending_rsp = true;
+    s->last_valid = true;
+    s->last_cmd   = cmd;
+    s->last_seq   = seq;
+    s->last_arg   = arg32;
+    s->last_len   = plen;
 }

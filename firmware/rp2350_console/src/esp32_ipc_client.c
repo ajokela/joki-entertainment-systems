@@ -2,8 +2,9 @@
 #include <string.h>
 
 #define ESP_IPC_POLL_FRAME_LEN 32u
-#define ESP_IPC_MAX_XFER       (JES_IPC_HDR_LEN + JES_IPC_MAX_CHUNK + 4u)
-#define ESP_IPC_FETCH_RETRIES  600u /* ~600 ms ceiling for FAT32 LFN scan & 32KB .sav wear-leveling */
+#define ESP_IPC_MAX_XFER       (JES_IPC_HDR_LEN + JES_IPC_MAX_CHUNK + 6u) /* A multiple of 4, the DMA of the ESP32 needs that */
+#define ESP_IPC_WAIT_MS        600u  /* How long to wait for an ESP32 that never answered: it may not be there at all */
+#define ESP_IPC_WAIT_ONLINE_MS 3000u /* It is there, so the card is slow: a list of 128 games, or a write that takes long */
 
 static uint8_t g_ipc_tx[ESP_IPC_MAX_XFER];
 static uint8_t g_ipc_rx[ESP_IPC_MAX_XFER];
@@ -83,74 +84,89 @@ bool esp_ipc_poll_pads(esp_ipc_client_t *c, jes_ipc_pad_state_t *out_pads) {
     return true;
 }
 
-static bool esp_ipc_cmd(esp_ipc_client_t *c, uint8_t cmd, uint32_t arg32,
-                        const uint8_t *req_pl, uint16_t req_len,
-                        uint8_t *rsp_pl, size_t rsp_cap, uint16_t *out_len) {
-    if (req_len > JES_IPC_MAX_CHUNK) return false;
+typedef enum {
+    CMD_OK,
+    CMD_NOT_FOUND, /* The ESP32 says that there is no such thing */
+    CMD_FAILED     /* It says that something went wrong, or it does not answer */
+} cmd_result_t;
+
+/* Send a command and get its answer. A frame can get lost in both directions (jes_ipc_proto.h), so this repeats the command
+ * until the answer is there or the time is over. */
+static cmd_result_t esp_ipc_cmd(esp_ipc_client_t *c, uint8_t cmd, uint32_t arg32,
+                                const uint8_t *req_pl, uint16_t req_len,
+                                uint8_t *rsp_pl, size_t rsp_cap, uint16_t *out_len) {
+    if (req_len > JES_IPC_MAX_CHUNK) return CMD_FAILED;
     if (rsp_cap > JES_IPC_MAX_CHUNK) rsp_cap = JES_IPC_MAX_CHUNK;
 
     c->seq++;
-    uint8_t seq = c->seq;
+    const uint8_t  seq     = c->seq;
+    const uint32_t wait_ms = c->esp_online ? ESP_IPC_WAIT_ONLINE_MS : ESP_IPC_WAIT_MS;
+    size_t fetch_len = (10u + rsp_cap + 3u) & ~(size_t)3u;
+    if (fetch_len < ESP_IPC_POLL_FRAME_LEN) fetch_len = ESP_IPC_POLL_FRAME_LEN;
 
-    /* Phase 1: Send command frame */
-    size_t req_frame_len = build_req_frame(g_ipc_tx, cmd, seq, arg32, req_pl, req_len);
-    size_t xfer1 = (req_frame_len < 32u) ? 32u : req_frame_len;
-    if (xfer1 > req_frame_len) memset(g_ipc_tx + req_frame_len, 0, xfer1 - req_frame_len);
-    memset(g_ipc_rx, 0, xfer1);
-    c->io.spi_xfer(g_ipc_tx, g_ipc_rx, xfer1, c->io.ctx);
+    uint32_t waited = 0u, gap_us = JES_IPC_GAP_US;
+    for (uint8_t again = 0u; waited < wait_ms; again = JES_IPC_CMD_AGAIN) {
+        /* Phase 1: Send command frame. The pause before it grows: with a fixed one, an ESP32 that needs a little longer would
+         * miss it every time. */
+        if (c->io.delay_us) c->io.delay_us(gap_us, c->io.ctx);
+        if (gap_us < 8000u) gap_us *= 2u;
+        memset(g_ipc_tx, 0, ESP_IPC_POLL_FRAME_LEN);
+        size_t frame_len = build_req_frame(g_ipc_tx, (uint8_t)(cmd | again), seq, arg32, req_pl, req_len);
+        while ((frame_len & 3u) != 0u) g_ipc_tx[frame_len++] = 0u;
+        if (frame_len < ESP_IPC_POLL_FRAME_LEN) frame_len = ESP_IPC_POLL_FRAME_LEN;
+        c->io.spi_xfer(g_ipc_tx, g_ipc_rx, frame_len, c->io.ctx);
 
-    /* Phase 2: Poll with NOP_FETCH until ESP32 delivers sequence-matched response */
-    size_t fetch_len = 10u + rsp_cap;
-    if (fetch_len < 32u) fetch_len = 32u;
-    if (fetch_len > sizeof(g_ipc_tx)) fetch_len = sizeof(g_ipc_tx);
+        /* Phase 2: Poll with NOP_FETCH until ESP32 delivers sequence-matched response */
+        for (uint32_t delay = JES_IPC_GAP_US; waited < wait_ms; delay = 1000u, waited++) {
+            if (c->io.delay_us) c->io.delay_us(delay, c->io.ctx);
+            memset(g_ipc_tx, 0, fetch_len);
+            (void)build_req_frame(g_ipc_tx, JES_IPC_CMD_NOP_FETCH, seq, 0u, NULL, 0u);
+            memset(g_ipc_rx, 0, fetch_len);
+            c->io.spi_xfer(g_ipc_tx, g_ipc_rx, fetch_len, c->io.ctx);
 
-    for (uint32_t attempt = 0; attempt < ESP_IPC_FETCH_RETRIES; attempt++) {
-        if (c->io.delay_us) {
-            c->io.delay_us(attempt == 0 ? 250u : 1000u, c->io.ctx);
-        }
-        memset(g_ipc_tx, 0, fetch_len);
-        (void)build_req_frame(g_ipc_tx, JES_IPC_CMD_NOP_FETCH, seq, 0u, NULL, 0u);
-        memset(g_ipc_rx, 0, fetch_len);
-        c->io.spi_xfer(g_ipc_tx, g_ipc_rx, fetch_len, c->io.ctx);
-
-        uint8_t status = 0xFFu;
-        uint16_t rlen = 0;
-        if (parse_rsp_frame(g_ipc_rx, fetch_len, cmd, true, seq,
-                            &status, rsp_pl, rsp_cap, &rlen)) {
-            if (status == JES_IPC_STAT_BUSY) continue;
-            if (status != JES_IPC_STAT_OK) return false;
-            c->esp_online = true;
-            if (out_len) *out_len = rlen;
-            return true;
+            uint8_t status = 0xFFu;
+            uint16_t rlen = 0;
+            if (parse_rsp_frame(g_ipc_rx, fetch_len, cmd, true, seq, &status, rsp_pl, rsp_cap, &rlen)) {
+                c->esp_online = true;
+                if (status == JES_IPC_STAT_BUSY) continue;
+                if (status == JES_IPC_STAT_NOT_FOUND) return CMD_NOT_FOUND;
+                if (status != JES_IPC_STAT_OK) return CMD_FAILED;
+                if (out_len) *out_len = rlen;
+                return CMD_OK;
+            }
+            if (parse_rsp_frame(g_ipc_rx, fetch_len, JES_IPC_CMD_POLL_PADS, false, 0u, NULL, NULL, 0u, NULL)) {
+                waited++;
+                break; /* The ESP32 is ready and has no answer: the command or the answer got lost */
+            }
         }
     }
-    return false;
+    c->esp_online = false; /* Until it answers again */
+    return CMD_FAILED;
+}
+
+static bool get_dir_entry(esp_ipc_client_t *c, uint8_t idx, jes_dir_entry_t *entry) {
+    uint16_t rlen = 0u;
+    memset(entry, 0, sizeof(*entry));
+    return esp_ipc_cmd(c, JES_IPC_CMD_GET_DIR_ENTRY, idx, NULL, 0u, (uint8_t *)entry, sizeof(*entry), &rlen) == CMD_OK &&
+           rlen == sizeof(*entry);
+}
+
+/* Let the ESP32 read the card again. False when there is no card. */
+static bool scan_card(esp_ipc_client_t *c, uint8_t *count) {
+    uint8_t rsp[4] = {0};
+    uint16_t rlen = 0u;
+    if (esp_ipc_cmd(c, JES_IPC_CMD_SCAN_SD, 0u, NULL, 0u, rsp, sizeof(rsp), &rlen) != CMD_OK || rlen < 2u) return false;
+    *count = (rsp[0] > JES_MAX_ROMS) ? JES_MAX_ROMS : rsp[0];
+    return rsp[1] != 0u;
 }
 
 bool esp_ipc_scan_and_load_dir(esp_ipc_client_t *c, jes_system_t *sys) {
-    uint8_t scan_rsp[4] = {0};
-    uint16_t rlen = 0;
-    if (!esp_ipc_cmd(c, JES_IPC_CMD_SCAN_SD, 0u, NULL, 0u, scan_rsp, sizeof(scan_rsp), &rlen)) {
-        return false;
-    }
-    if (rlen < 2u || scan_rsp[1] == 0u) {
-        sys->bios_rom_count = 0u;
-        return false;
-    }
-
-    uint8_t count = scan_rsp[0];
-    if (count > JES_MAX_ROMS) count = JES_MAX_ROMS;
+    uint8_t count = 0u;
     sys->bios_rom_count = 0u;
-
+    if (!scan_card(c, &count)) return false;
     for (uint8_t i = 0; i < count; i++) {
         jes_dir_entry_t de;
-        memset(&de, 0, sizeof(de));
-        rlen = 0;
-        if (!esp_ipc_cmd(c, JES_IPC_CMD_GET_DIR_ENTRY, i, NULL, 0u,
-                         (uint8_t *)&de, sizeof(de), &rlen)) {
-            break;
-        }
-        if (rlen != sizeof(de)) break;
+        if (!get_dir_entry(c, i, &de)) return false; /* The list is too short: try again later */
         sys->rom_dir[sys->bios_rom_count++] = de;
     }
     return true;
@@ -163,8 +179,8 @@ bool esp_ipc_load_rom(esp_ipc_client_t *c,
                       size_t stage_cap) {
     uint8_t open_rsp[8] = {0};
     uint16_t rlen = 0;
-    if (!esp_ipc_cmd(c, JES_IPC_CMD_OPEN_ROM, rom_idx, NULL, 0u,
-                     open_rsp, sizeof(open_rsp), &rlen)) {
+    if (esp_ipc_cmd(c, JES_IPC_CMD_OPEN_ROM, rom_idx, NULL, 0u,
+                    open_rsp, sizeof(open_rsp), &rlen) != CMD_OK) {
         return false;
     }
     if (rlen < 5u) return false;
@@ -181,8 +197,8 @@ bool esp_ipc_load_rom(esp_ipc_client_t *c,
         uint16_t want = (uint16_t)((rom_size - off) > 2048u ? 2048u : (rom_size - off));
         uint8_t req[2] = { (uint8_t)(want & 0xFFu), (uint8_t)(want >> 8) };
         rlen = 0;
-        if (!esp_ipc_cmd(c, JES_IPC_CMD_READ_ROM, off, req, 2u,
-                         stage_buf + off, want, &rlen)) {
+        if (esp_ipc_cmd(c, JES_IPC_CMD_READ_ROM, off, req, 2u,
+                        stage_buf + off, want, &rlen) != CMD_OK) {
             return false;
         }
         if (rlen == 0u || rlen > want) return false;
@@ -201,27 +217,39 @@ bool esp_ipc_load_rom(esp_ipc_client_t *c,
     return jes_load_rom_image(sys, stage_buf, rom_size);
 }
 
-bool esp_ipc_load_sav(esp_ipc_client_t *c, uint8_t rom_idx, uint8_t *wram_dst, size_t max_bytes) {
-    if (!wram_dst || max_bytes == 0u) return false;
+esp_ipc_sav_t esp_ipc_load_sav(esp_ipc_client_t *c, uint8_t rom_idx, uint8_t *wram_dst, size_t max_bytes) {
+    if (!wram_dst || max_bytes == 0u) return ESP_IPC_SAV_FAILED;
     if (max_bytes > 32768u) max_bytes = 32768u;
 
     uint32_t off = 0u;
     while (off < (uint32_t)max_bytes) {
         uint16_t want = (uint16_t)(((uint32_t)max_bytes - off) > 2048u ? 2048u : ((uint32_t)max_bytes - off));
         uint8_t req[2] = { (uint8_t)(want & 0xFFu), (uint8_t)(want >> 8) };
-        uint32_t arg = ((uint32_t)rom_idx << 16) | (off & 0xFFFFu);
         uint16_t rlen = 0;
-        if (!esp_ipc_cmd(c, JES_IPC_CMD_LOAD_SAV, arg, req, 2u,
-                         wram_dst + off, want, &rlen)) {
-            /* Clean EOF after reading a valid 8 KB or 16 KB .sav into a larger 32 KB SMS WRAM buffer */
-            return (off >= 8192u);
-        }
+        cmd_result_t r = esp_ipc_cmd(c, JES_IPC_CMD_LOAD_SAV, ((uint32_t)rom_idx << 16) | off, req, 2u,
+                                     wram_dst + off, want, &rlen);
+        if (r == CMD_FAILED) return ESP_IPC_SAV_FAILED;
+        if (r == CMD_NOT_FOUND) break; /* The end: an 8 or 16 KB save in the 32 KB of a Master System game, or no save */
         off += rlen;
-        if (rlen < want) {
-            return (off >= 8192u);
+        if (rlen < want) break;
+    }
+    return (off != 0u) ? ESP_IPC_SAV_LOADED : ESP_IPC_SAV_NONE;
+}
+
+bool esp_ipc_find_rom(esp_ipc_client_t *c, const jes_dir_entry_t *game, uint8_t *rom_idx) {
+    jes_dir_entry_t de;
+    uint8_t count = 0u;
+    if (get_dir_entry(c, *rom_idx, &de) && memcmp(&de, game, sizeof(de)) == 0) return true;
+    /* The card was taken out since the game was loaded. It may be back at another place in the list. */
+    if (!scan_card(c, &count)) return false;
+    for (uint8_t i = 0; i < count; i++) {
+        if (!get_dir_entry(c, i, &de)) return false;
+        if (memcmp(&de, game, sizeof(de)) == 0) {
+            *rom_idx = i;
+            return true;
         }
     }
-    return true;
+    return false;
 }
 
 bool esp_ipc_write_sav(esp_ipc_client_t *c, uint8_t rom_idx, const uint8_t *wram_src, size_t sav_bytes) {
@@ -230,11 +258,10 @@ bool esp_ipc_write_sav(esp_ipc_client_t *c, uint8_t rom_idx, const uint8_t *wram
     uint32_t off = 0u;
     while (off < (uint32_t)sav_bytes) {
         uint16_t chunk = (uint16_t)(((uint32_t)sav_bytes - off) > 2048u ? 2048u : ((uint32_t)sav_bytes - off));
-        uint32_t arg = ((uint32_t)rom_idx << 16) | (off & 0xFFFFu);
         uint8_t rsp[4] = {0};
         uint16_t rlen = 0;
-        if (!esp_ipc_cmd(c, JES_IPC_CMD_WRITE_SAV, arg, wram_src + off, chunk,
-                         rsp, sizeof(rsp), &rlen)) {
+        if (esp_ipc_cmd(c, JES_IPC_CMD_WRITE_SAV, ((uint32_t)rom_idx << 16) | off, wram_src + off, chunk,
+                        rsp, sizeof(rsp), &rlen) != CMD_OK) {
             return false;
         }
         if (rlen < 2u) return false;
@@ -242,13 +269,21 @@ bool esp_ipc_write_sav(esp_ipc_client_t *c, uint8_t rom_idx, const uint8_t *wram
         if (written != chunk) return false;
         off += chunk;
     }
-    return true;
+
+    /* Until now the old save is still there. This makes the ESP32 check the new one and put it in its place. */
+    const uint32_t crc = jes_ipc_crc32(0u, wram_src, sav_bytes);
+    uint8_t req[8];
+    for (uint32_t i = 0u; i < 4u; i++) {
+        req[i]      = (uint8_t)((uint32_t)sav_bytes >> (8u * i));
+        req[4u + i] = (uint8_t)(crc >> (8u * i));
+    }
+    return esp_ipc_cmd(c, JES_IPC_CMD_FINISH_SAV, (uint32_t)rom_idx << 16, req, sizeof(req), NULL, 0u, NULL) == CMD_OK;
 }
 
 bool esp_ipc_set_bt_pair(esp_ipc_client_t *c, uint8_t mode, bool *out_pairing) {
     uint8_t rsp[4] = {0};
     uint16_t rlen = 0;
-    if (!esp_ipc_cmd(c, JES_IPC_CMD_BT_PAIR, mode, NULL, 0u, rsp, sizeof(rsp), &rlen)) {
+    if (esp_ipc_cmd(c, JES_IPC_CMD_BT_PAIR, mode, NULL, 0u, rsp, sizeof(rsp), &rlen) != CMD_OK) {
         return false;
     }
     if (out_pairing && rlen >= 1u) *out_pairing = (rsp[0] != 0u);

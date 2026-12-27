@@ -89,6 +89,8 @@ static volatile bool     g_core1_ipc_paused  = false;
 static uint32_t          g_core1_pause_depth = 0u;
 
 static int      g_active_rom_idx    = -1; /* -1 = BIOS menu, >=0 = microSD ROM, -2 = J_ACC physical cart */
+static jes_dir_entry_t g_active_game;      /* What the microSD game was in the list: the number alone could mean another one later */
+static uint32_t g_saved_crc         = 0u; /* Checksum of the WRAM as it was loaded or last saved */
 static bool     g_pending_launch    = false;
 static uint8_t  g_pending_rom_idx   = 0u;
 static bool     g_prev_home_combo   = false;
@@ -272,6 +274,10 @@ static void pause_core1_ipc(bool pause) {
     if (!g_core1_started) return;
     if (pause) {
         if (g_core1_pause_depth++ == 0u) {
+            /* Right after another pause, core 1 may not have gone on yet. Its old answer does not count for this one. */
+            while (g_core1_ipc_paused) {
+                tight_loop_contents();
+            }
             g_core1_pause_ipc = true;
             __dmb();
             while (!g_core1_ipc_paused) {
@@ -431,26 +437,69 @@ static size_t active_wram_save_size(const jes_system_t *sys) {
     return 8192u;
 }
 
-static void save_active_wram_hw(void) {
-    if (g_sys.cpu_mode == JES_CPU_MODE_Z80_SBC ||
-        g_sys.cpu_mode == JES_CPU_MODE_TI85) return;
-    if (g_active_rom_idx >= 0) {
-        size_t sav_sz = active_wram_save_size(&g_sys);
-        pause_core1_ipc(true);
-        (void)esp_ipc_write_sav(&g_esp, (uint8_t)g_active_rom_idx, g_sys.wram, sav_sz);
-        pause_core1_ipc(false);
-    } else if (g_active_rom_idx == -2 && jacc_pio_usb_dock_connected()) {
-        pause_core1_ipc(true);
-        bool saved = jacc_sync_sram_to_cartridge(&g_jacc, &g_sys);
-        pause_core1_ipc(false);
-        if (!saved && g_jacc.cart_info.sram_size > 0u) {
-            printf("[J_ACC] Skipped SRAM sync (cartridge removed or header_crc32 mismatch!)\n");
-        }
-    }
+/* Checksum of the part of the WRAM that the save of the active game can hold. While it is the same there is nothing to write,
+ * and a missing card is no problem. */
+static uint32_t wram_crc(void) {
+    uint32_t n = (g_sys.cpu_mode == JES_CPU_MODE_SMS) ? 32768u : 8192u;
+    if (g_active_rom_idx == -2) n = g_jacc.cart_info.sram_size;
+    return jes_ipc_crc32(0u, g_sys.wram, (n > 32768u) ? 32768u : n);
 }
 
+/* True when nothing gets lost if the game ends now */
+static bool save_active_wram_hw(void) {
+    if (g_sys.cpu_mode == JES_CPU_MODE_Z80_SBC ||
+        g_sys.cpu_mode == JES_CPU_MODE_TI85) return true;
+    if (g_active_rom_idx == -1) return true;
+    const uint32_t crc = wram_crc();
+    if (crc == g_saved_crc) return true;
+
+    bool saved = false;
+    if (g_active_rom_idx >= 0) {
+        const size_t sav_sz = active_wram_save_size(&g_sys);
+        uint8_t rom_idx = (uint8_t)g_active_rom_idx;
+        pause_core1_ipc(true);
+        for (int attempt = 0; attempt < 2 && !saved; attempt++) {
+            saved = esp_ipc_find_rom(&g_esp, &g_active_game, &rom_idx) &&
+                    esp_ipc_write_sav(&g_esp, rom_idx, g_sys.wram, sav_sz);
+        }
+        pause_core1_ipc(false);
+        if (saved) g_active_rom_idx = g_osd.active_rom_idx = (int)rom_idx;
+    } else if (g_jacc.cart_info.sram_size == 0u) {
+        return true; /* This cartridge cannot save */
+    } else if (jacc_pio_usb_dock_connected()) {
+        pause_core1_ipc(true);
+        saved = jacc_sync_sram_to_cartridge(&g_jacc, &g_sys);
+        pause_core1_ipc(false);
+    }
+    if (saved) g_saved_crc = crc;
+    else printf("[JES] The game could not be saved\n");
+    return saved;
+}
+
+/* Tell the player in the hardware menu, which works even when the game does not */
+static void open_menu_with(const char *notice, bool save_failed) {
+    g_osd.open         = true;
+    g_osd.cursor       = 0;
+    g_osd.prev_buttons = g_sys.pad_buttons[0];
+    g_osd.notice       = notice;
+    g_osd.save_failed  = save_failed;
+}
+
+static void close_menu(void) {
+    g_osd.open        = false;
+    g_osd.notice      = NULL;
+    g_osd.save_failed = false;
+}
+
+/* Save the game. When that fails, open the menu and return false: the game must go on, it has the only copy. */
+static bool save_or_tell(void) {
+    if (save_active_wram_hw()) return true;
+    open_menu_with((g_active_rom_idx == -2) ? "NOT SAVED: CHECK CARTRIDGE AND DOCK" : "NOT SAVED: CHECK THE MICROSD CARD", true);
+    return false;
+}
+
+/* Back to the ROM selector, without saving */
 static void boot_to_bios_menu_hw(void) {
-    save_active_wram_hw();
     g_active_rom_idx = -1;
     g_osd.active_rom_idx = -1;
     clear_65c02_nmi();
@@ -458,7 +507,7 @@ static void boot_to_bios_menu_hw(void) {
     set_data_bus_in();
 
     pause_core1_ipc(true);
-    (void)esp_ipc_scan_and_load_dir(&g_esp, &g_sys);
+    if (!esp_ipc_scan_and_load_dir(&g_esp, &g_sys)) g_sd_was_present = false; /* The main loop tries again */
     pause_core1_ipc(false);
 
     jes_load_bios(&g_sys, k_jes_bios_rom, sizeof(k_jes_bios_rom));
@@ -472,22 +521,35 @@ static void launch_sdcard_rom_hw(uint8_t rom_idx) {
         return;
     }
 
+    const jes_dir_entry_t game = g_sys.rom_dir[rom_idx];
+    esp_ipc_sav_t sav = ESP_IPC_SAV_NONE;
     pause_core1_ipc(true);
     bool ok = esp_ipc_load_rom(&g_esp, &g_sys, rom_idx, g_rom_stage_buf, JES_PSRAM_STAGE_SIZE);
     if (ok && g_sys.cpu_mode != JES_CPU_MODE_Z80_SBC && g_sys.cpu_mode != JES_CPU_MODE_TI85) {
         memset(g_sys.wram, 0, sizeof(g_sys.wram));
         size_t max_sav = (g_sys.cpu_mode == JES_CPU_MODE_SMS) ? 32768u : 8192u;
-        (void)esp_ipc_load_sav(&g_esp, rom_idx, g_sys.wram, max_sav);
+        sav = esp_ipc_load_sav(&g_esp, rom_idx, g_sys.wram, max_sav);
     }
     pause_core1_ipc(false);
 
     if (!ok) {
         printf("[JES] Failed to load microSD ROM index %u\n", rom_idx);
+        boot_to_bios_menu_hw();
+        open_menu_with("THE GAME COULD NOT BE READ", false);
+        return;
+    }
+    if (sav == ESP_IPC_SAV_FAILED) {
+        /* There may be a good save. A game that starts without it would write a blank one over it. */
+        printf("[JES] Failed to read the save of microSD ROM index %u\n", rom_idx);
+        boot_to_bios_menu_hw();
+        open_menu_with("NOT STARTED: SAVE COULD NOT BE READ", false);
         return;
     }
 
+    g_active_game = game;
     g_active_rom_idx = (int)rom_idx;
     g_osd.active_rom_idx = (int)rom_idx;
+    g_saved_crc = wram_crc();
     clear_65c02_nmi();
     g_sys.z80_reset_req = false;
     jes_z80_bus_state_reset(&g_z80_bus);
@@ -502,10 +564,12 @@ static void launch_sdcard_rom_hw(uint8_t rom_idx) {
     jes_mcp_pulse_reset(&g_mcp, 5000u);
 }
 
-static void launch_jacc_cartridge_hw(void) {
-    if (!g_psram_ok || !jacc_pio_usb_dock_connected()) return;
-    save_active_wram_hw();
+/* False when the menu has to stay open */
+static bool launch_jacc_cartridge_hw(void) {
+    if (!g_psram_ok || !jacc_pio_usb_dock_connected()) return true;
+    if (!save_or_tell()) return false;
 
+    const jacc_cart_client_t before = g_jacc;
     pause_core1_ipc(true);
     jacc_client_init(&g_jacc, jacc_pio_usb_cdc_transport());
     bool loaded = jacc_load_inserted_cartridge(&g_jacc, &g_sys, g_rom_stage_buf, JES_PSRAM_STAGE_SIZE);
@@ -514,6 +578,7 @@ static void launch_jacc_cartridge_hw(void) {
     if (loaded) {
         g_active_rom_idx = -2;
         g_osd.active_rom_idx = -2;
+        g_saved_crc = wram_crc();
         clear_65c02_nmi();
         g_sys.z80_reset_req = false;
         jes_z80_bus_state_reset(&g_z80_bus);
@@ -526,7 +591,12 @@ static void launch_jacc_cartridge_hw(void) {
         printf("[J_ACC] Launched physical cartridge directly onto silicon!\n");
     } else {
         printf("[J_ACC] Cartridge probe/dump failed.\n");
+        if (g_jacc.staged) boot_to_bios_menu_hw(); /* The game before is no longer whole. It was saved above. */
+        else g_jacc = before;                      /* It goes on, and may be from a cartridge itself */
+        open_menu_with("CARTRIDGE COULD NOT BE READ", false);
+        return false;
     }
+    return true;
 }
 
 /* ============================================================================
@@ -761,7 +831,9 @@ int main(void) {
         /* Edge-detect Home button (or F11 on BT/USB keyboard) -> toggle Hardware System Menu */
         bool home_now = (pads.sys_flags & JES_IPC_SYS_HOME_COMBO) != 0u;
         if ((home_now && !g_prev_home_combo) || usb_home) {
-            g_osd.open = !g_osd.open;
+            const bool open = !g_osd.open;
+            close_menu();
+            g_osd.open = open;
             g_osd.cursor = 0;
             g_osd.prev_buttons = g_sys.pad_buttons[0];
         }
@@ -777,8 +849,10 @@ int main(void) {
         }
         if (hard_reset && g_active_rom_idx != -1) {
             g_reset_hold_frames = 0u;
-            g_osd.open = false;
-            boot_to_bios_menu_hw();
+            if (save_or_tell()) {
+                close_menu();
+                boot_to_bios_menu_hw();
+            }
             continue;
         }
 
@@ -786,23 +860,23 @@ int main(void) {
             /* Both static-CMOS CPUs remain frozen with zero state loss while OSD is displayed */
             jes_osd_action_t act = jes_osd_handle_buttons(&g_osd, g_sys.pad_buttons[0]);
             if (act == JES_OSD_ACT_RESUME) {
-                g_osd.open = false;
+                close_menu();
             } else if (act == JES_OSD_ACT_RETURN_OR_RESCAN) {
-                boot_to_bios_menu_hw();
-                g_osd.open = false;
+                if (g_osd.save_failed || save_or_tell()) { /* The player was told, and chose LEAVE WITHOUT SAVING */
+                    close_menu();
+                    boot_to_bios_menu_hw();
+                }
             } else if (act == JES_OSD_ACT_LOAD_CART) {
-                launch_jacc_cartridge_hw();
-                g_osd.open = false;
+                if (launch_jacc_cartridge_hw()) close_menu();
             } else if (act == JES_OSD_ACT_SOFT_RESET) {
                 clear_65c02_nmi();
                 jes_z80_bus_state_reset(&g_z80_bus);
                 set_data_bus_in();
                 jes_reset(&g_sys, false);
                 jes_mcp_pulse_reset(&g_mcp, 5000u);
-                g_osd.open = false;
+                close_menu();
             } else if (act == JES_OSD_ACT_SAVE_WRAM) {
-                save_active_wram_hw();
-                g_osd.open = false;
+                if (save_or_tell()) close_menu();
             } else if (act == JES_OSD_ACT_TOGGLE_ASPECT) {
                 g_osd.wide_4_3 = !g_osd.wide_4_3;
                 jes_hstx_set_aspect_4_3(g_osd.wide_4_3);

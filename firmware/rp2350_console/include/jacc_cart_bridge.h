@@ -22,6 +22,7 @@ typedef struct {
     jacc_transport_t txrx;
     uint8_t          seq;
     bool             dock_present;
+    bool             staged;       /* The staging buffer has new data, so the program that ran from it is gone */
     jes_dock_ident_t ident;
     jes_cart_info_t  cart_info;
 } jacc_cart_client_t;

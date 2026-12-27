@@ -47,6 +47,11 @@ test: roms
 	  firmware/rp2350_console/src/jes_painter.c firmware/chipset/jes_chipset.c \
 	  firmware/rp2350_console/tests/test_painter.c \
 	  -o /tmp/jes_test_painter && /tmp/jes_test_painter && rm -f /tmp/jes_test_painter
+	$(CC) -O2 -Wall -Wextra -Werror -std=c11 \
+	  -Ifirmware/rp2350_console/include -Ifirmware/chipset -Ifirmware/common -Ifirmware/esp32_coproc/src \
+	  firmware/rp2350_console/src/esp32_ipc_client.c firmware/esp32_coproc/src/jes_esp_ipc.c \
+	  firmware/chipset/jes_chipset.c firmware/rp2350_console/tests/test_saves.c \
+	  -o /tmp/jes_test_saves && /tmp/jes_test_saves && rm -f /tmp/jes_test_saves
 	/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3 hardware/verify_all_ics.py
 
 # Cross-compile RP2350B NES & SMS Cartridge Dock UF2s (requires PICO_SDK_PATH)

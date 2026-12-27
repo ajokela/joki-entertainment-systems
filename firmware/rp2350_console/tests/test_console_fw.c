@@ -253,6 +253,7 @@ typedef struct {
     uint8_t rsp_buf[JES_DOCK_HEADER_LEN + JES_DOCK_MAX_PAYLOAD + JES_DOCK_CRC_LEN];
     size_t  rsp_len;
     size_t  rsp_pos;
+    uint8_t mute_cmd; /* No answer to this command, as when the cable comes loose */
 } pipe_ctx_t;
 
 static size_t pipe_write(const uint8_t *data, size_t len, void *ctx) {
@@ -266,6 +267,7 @@ static size_t pipe_write(const uint8_t *data, size_t len, void *ctx) {
                 &p->dock, p->req_buf, p->req_len, p->rsp_buf, sizeof(p->rsp_buf));
             p->rsp_pos = 0;
             p->req_len = 0;
+            if (p->mute_cmd != 0u && p->req_buf[4] == p->mute_cmd) p->rsp_len = 0u;
         }
     }
     return len;
@@ -360,6 +362,19 @@ static void test_jacc_end_to_end_cart_launch(void) {
     assert(sys.mapper_id == 0u);
     assert(sys.prg_rom_size == 32768u);
     assert(memcmp(sys.prg_rom, g_sms_rom, 32768u) == 0);
+    assert(memcmp(sys.wram, "JES-LIVE-SAVE-V1", 16) == 0);
+
+    /* When the save cannot be read, the game must not start: it would begin blank, and write that into the cartridge */
+    pipe.mute_cmd = JES_DOCK_CMD_READ_SRAM;
+    jacc_client_init(&client, txrx);
+    assert(!jacc_load_inserted_cartridge(&client, &sys, staging, sizeof(staging)) && client.staged && !g_sms_pwr);
+    /* And without a cartridge, the program that is running stays whole */
+    pipe.mute_cmd = JES_DOCK_CMD_PROBE_CART;
+    jacc_client_init(&client, txrx);
+    assert(!jacc_load_inserted_cartridge(&client, &sys, staging, sizeof(staging)) && !client.staged && !g_sms_pwr);
+    pipe.mute_cmd = 0u;
+    jacc_client_init(&client, txrx);
+    assert(jacc_load_inserted_cartridge(&client, &sys, staging, sizeof(staging)));
     assert(memcmp(sys.wram, "JES-LIVE-SAVE-V1", 16) == 0);
 
     /* Simulate player progress in WRAM and sync back to physical cartridge SRAM! */
@@ -687,9 +702,9 @@ static uint16_t lb_read_rom(void *ctx, uint32_t off, uint8_t *dst, uint16_t len)
     memcpy(dst, src + off, len);
     return len;
 }
-static uint16_t lb_load_sav(void *ctx, uint8_t rom_idx, uint16_t off, uint8_t *dst, uint16_t len) {
+static int32_t lb_load_sav(void *ctx, uint8_t rom_idx, uint16_t off, uint8_t *dst, uint16_t len) {
     mock_esp_loopback_t *lb = (mock_esp_loopback_t *)ctx;
-    if (rom_idx != 0u || off >= lb->sav_valid_len) return 0u;
+    if (rom_idx != 0u || off >= lb->sav_valid_len) return 0;
     if ((uint32_t)off + len > lb->sav_valid_len) len = (uint16_t)(lb->sav_valid_len - off);
     memcpy(dst, lb->sav_bytes + off, len);
     return len;
@@ -701,6 +716,10 @@ static uint16_t lb_write_sav(void *ctx, uint8_t rom_idx, uint16_t off, const uin
     memcpy(lb->sav_bytes + off, src, len);
     if ((uint32_t)off + len > lb->sav_valid_len) lb->sav_valid_len = (uint32_t)off + len;
     return len;
+}
+static bool lb_finish_sav(void *ctx, uint8_t rom_idx, uint32_t size, uint32_t crc) {
+    mock_esp_loopback_t *lb = (mock_esp_loopback_t *)ctx;
+    return rom_idx == 0u && size == lb->sav_valid_len && crc == jes_ipc_crc32(0u, lb->sav_bytes, size);
 }
 static bool lb_bt_pair(void *ctx, uint8_t mode, bool *out_pairing) {
     mock_esp_loopback_t *lb = (mock_esp_loopback_t *)ctx;
@@ -736,7 +755,7 @@ static void test_esp32_spi_ipc_loopback(void) {
     jes_esp_backend_t be = {
         .scan_sd = lb_scan_sd, .get_dir_entry = lb_get_dir,
         .open_rom = lb_open_rom, .read_rom = lb_read_rom,
-        .load_sav = lb_load_sav, .write_sav = lb_write_sav,
+        .load_sav = lb_load_sav, .write_sav = lb_write_sav, .finish_sav = lb_finish_sav,
         .set_bt_pair = lb_bt_pair, .ctx = &lb,
     };
     jes_esp_slave_init(&lb.slave, be);
@@ -771,10 +790,10 @@ static void test_esp32_spi_ipc_loopback(void) {
     lb.slave.pads.kbd_count = 1u;
     lb.slave.pads.kbd_bytes[0] = 'X';
 
-    /* 2. CRC corruption rejection */
+    /* 2. A damaged command must not be done. The console notices that there is no answer and sends it again. */
     lb.corrupt_next_req = true;
     bool pairing_out = false;
-    assert(!esp_ipc_set_bt_pair(&client, 1u, &pairing_out));
+    assert(esp_ipc_set_bt_pair(&client, 1u, &pairing_out) && pairing_out == true && !lb.corrupt_next_req);
 
     /* 3. BT_PAIR control (must NOT drop staged kbd_bytes!) */
     assert(esp_ipc_set_bt_pair(&client, 1u, &pairing_out) && pairing_out == true);
@@ -811,13 +830,13 @@ static void test_esp32_spi_ipc_loopback(void) {
     assert(esp_ipc_write_sav(&client, 0u, wr_wram, 8192u));
     memset(rd_wram, 0, sizeof(rd_wram));
     /* Loading an 8 KB .sav with max_bytes = 32768 (SMS) must succeed cleanly at 8 KB EOF! */
-    assert(esp_ipc_load_sav(&client, 0u, rd_wram, 32768u));
+    assert(esp_ipc_load_sav(&client, 0u, rd_wram, 32768u) == ESP_IPC_SAV_LOADED);
     assert(memcmp(wr_wram, rd_wram, 8192u) == 0);
 
     /* Full 32 KB Phantasy Star 2-page SMS .sav roundtrip */
     assert(esp_ipc_write_sav(&client, 0u, wr_wram, 32768u));
     memset(rd_wram, 0, sizeof(rd_wram));
-    assert(esp_ipc_load_sav(&client, 0u, rd_wram, 32768u));
+    assert(esp_ipc_load_sav(&client, 0u, rd_wram, 32768u) == ESP_IPC_SAV_LOADED);
     assert(memcmp(wr_wram, rd_wram, 32768u) == 0);
 
     printf("  [PASS] RP2350B <-> ESP32 SPI IPC Loopback: 1-shot pads, CRC guard, SD dir, 32KB ROM & 8/32KB .sav OK!\n");
@@ -855,7 +874,27 @@ static void test_shared_osd(void) {
     }
     assert(lit_header > 50);
 
-    printf("  [PASS] Shared Hardware OSD: 7-item navigation, J_ACC action & RGB565 render OK!\n");
+    /* A problem with a save is written where the speed is otherwise, in another color, and it fits on the line */
+    static uint16_t with_notice[JES_SCREEN_W * JES_SCREEN_H];
+    osd.frame_us = 10000u;
+    osd.active_rom_idx = 0;
+    jes_osd_render_rgb565(&osd, &sys, fb16);
+    osd.notice = "NOT SAVED: CHECK CARTRIDGE AND DOCK";
+    osd.save_failed = true;
+    jes_osd_render_rgb565(&osd, &sys, with_notice);
+    int changed = 0, orange = 0, item = 0;
+    for (int y = 51; y < 58; y++) {
+        for (int x = 0; x < JES_SCREEN_W; x++) {
+            if (with_notice[y * JES_SCREEN_W + x] != fb16[y * JES_SCREEN_W + x]) changed++;
+            if (with_notice[y * JES_SCREEN_W + x] == 0xFDA4u) { orange++; assert(x < 16 + 35 * 6); }
+        }
+    }
+    for (int y = 85; y < 92; y++) { /* RETURN TO ROM SELECTOR has become LEAVE WITHOUT SAVING */
+        for (int x = 34; x < JES_SCREEN_W; x++) item += with_notice[y * JES_SCREEN_W + x] != fb16[y * JES_SCREEN_W + x];
+    }
+    assert(changed > 200 && orange > 200 && item > 50);
+
+    printf("  [PASS] Shared Hardware OSD: 7-item navigation, J_ACC action, save warning & RGB565 render OK!\n");
 }
 
 /* ============================================================================

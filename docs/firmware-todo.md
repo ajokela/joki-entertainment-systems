@@ -1,8 +1,8 @@
 # JES-01 firmware: what is still open (2026-12-26)
 
-**None of these points stops the board order.** Each one is fixed in firmware, and the boards already have every connection the fixes need. The three that would have shown up on the first day (1, 2 and 3) were fixed on 2026-12-26: the HDMI picture that broke because of the sound packets, the Z80 programs that started wrong, and the self-test text that never appeared. They are tested in simulation only. The game speed (5) and the NES dock (7 and 8) followed on the same day.
+**None of these points stops the board order.** Each one is fixed in firmware, and the boards already have every connection the fixes need. The three that would have shown up on the first day (1, 2 and 3) were fixed on 2026-12-26: the HDMI picture that broke because of the sound packets, the Z80 programs that started wrong, and the self-test text that never appeared. They are tested in simulation only. The saved games (4), the game speed (5) and the NES dock (7 and 8) followed on the same day.
 
-Nothing here was measured on a board, because none has been made yet. Points 5 and 6 are calculated, and point 4 rests on estimated times. The others were read in the code and in reference documents. Each point says which.
+Nothing here was measured on a board, because none has been made yet. Points 5 and 6 are calculated, and the times in point 4 are estimates. The others were read in the code and in reference documents. Each point says which.
 
 Paths are inside `firmware/` in the repo. Build everything with `make fw-all` before you flash.
 
@@ -29,12 +29,18 @@ Paths are inside `firmware/` in the repo. Build everything with `make fw-all` be
 
 ## Before you play
 
-### 4. Commands to the ESP32 can get lost, and a lost one can cut a save short
-- **What goes wrong:** No wire tells the console that the ESP32 is ready, and the console sends each command only once. A command that follows right after a short answer can arrive while the ESP32 is still getting ready for it. The console gives up after about 0.6 seconds. The game list is then empty or too short although the card is fine, because `esp_ipc_scan_and_load_dir()` still reports success.
-- **Saves:** they are less likely to be hit, because the console first works out a checksum for about 0.6 ms. The damage is worse, though. `backend_write_sav()` empties the old save file when the first 2 KB arrive, and `save_active_wram_hw()` ignores the result. If a later part gets lost, the save on the card is cut short and no message appears.
-- **Where:** `rp2350_console/src/esp32_ipc_client.c`, `esp_ipc_cmd()` and `esp_ipc_scan_and_load_dir()`; `rp2350_console/src/main_console.c`, `save_active_wram_hw()`; `esp32_coproc/src/jes_esp_ipc.c`, `jes_esp_slave_handle_rx()`; `esp32_coproc/src/main_esp32.c`, `backend_write_sav()`.
-- **Fix:** wait at least 250 us before each command. If the ESP32 answers with its idle `POLL_PADS` frame, send the same command again with the same sequence number, and let the ESP32 repeat its stored answer for a number it has already done. Return false when the game list stops early. For saves, check the result, show a message when it failed, and write to a second file that replaces the old one only when all parts have arrived.
-- **How it was found:** read in the code. The times are estimates: 10 to 20 us between a short answer and the next command, and 40 us or more until the ESP32 is ready again.
+### 4. Saved games could get lost on the way to the microSD card (fixed, not tried with a real card)
+- **What went wrong:** No wire tells the console that the ESP32 is ready, and the console sent each command only once. One that came too early was lost. In a simulation with estimated times, the game list stayed empty and every save failed. Most of the failed saves left a file that was cut short, because the old one was emptied first. The console ignored the result, so the player saw nothing.
+- **It could also happen when loading:** if a save could not be read, the game started blank and later wrote that over the good save. The same was true for the save inside a cartridge in a dock.
+- **What it does now:**
+  - The console waits before each command and sends it again when there is no answer, with a longer pause each time. The ESP32 keeps its last answer, so nothing is done twice.
+  - A new save goes to a second file (`.tmp`). The old one is only replaced when all parts have arrived and the checksum is right, and the result is read back. After a power cut, either the old or the new save is there, and it is whole.
+  - If the card was taken out, the console looks for the game again before it saves, so the save cannot end up with another game.
+  - When a save fails, the game stays open and the menu says `NOT SAVED: CHECK THE MICROSD CARD`. The player can try again or choose `LEAVE WITHOUT SAVING`. A game whose save cannot be read does not start. If the file is damaged for good, it has to be deleted on a PC.
+- **Where:** `rp2350_console/src/esp32_ipc_client.c`, `main_console.c` and `jacc_cart_bridge.c`; `esp32_coproc/src/jes_esp_ipc.c`, `jes_esp_save.c` (new) and `main_esp32.c`; the rules are in `common/jes_ipc_proto.h`.
+- **How it was tested:** `rp2350_console/tests/test_saves.c` runs the code of both chips with a link that loses and damages frames, and a simulated card that is taken out, swapped, full or broken, or loses power at any step of a save. The part of `main_esp32.c` that talks to the real card was only compiled.
+- **Flash both chips together.** An older ESP32 firmware does not know the new save command, so every save would fail (with the message).
+- **Look at this first on a real board:** save, take the card out and save again. The message must appear, and with the card back in, the next try must work.
 
 ### 5. Games ran too slow (NES and Master System fixed, not measured on a chip)
 - **What went wrong:** Core 0 made the clocks of both processors in software, drew every line and made the sound. A game line lasts 63.6 us. Drawing alone took 9,400 to 27,700 instructions per line, more than the whole time there is. The processor loops were too slow as well, and some of their pulses were shorter than WDC allows at 3.3 V.
@@ -87,8 +93,6 @@ Paths are inside `firmware/` in the repo. Build everything with `make fw-all` be
 - **How it was found:** read in the code and in the signal list on SMS Power. Nobody has shown which cartridges need it, so the effect is not proven.
 
 ## Too small to matter, do them when you have the file open
-- `rp2350_console/src/main_console.c`, `pause_core1_ipc()`: when core 0 lets core 1 go on, also wait until `g_core1_ipc_paused` is false again. Otherwise a second pause right after the first can take the old answer while core 1 starts one more controller poll. The gap is a few instructions long and never showed in the simulation.
-- `rp2350_console/src/esp32_ipc_client.c`, `esp_ipc_cmd()`: round the transfer lengths up to a multiple of 4 and make the two buffers fit, as Espressif asks. Today only padding can get lost.
 - `esp32_coproc/sdkconfig.defaults.esp32`: replace `CONFIG_XTAL_FREQ_AUTO=y` with `CONFIG_XTAL_FREQ_40=y`. The module always has a 40 MHz crystal, so there is no need to guess it at every start.
 - `cart_dock/src/dock_hal_rp2350.c`: wait 75 cycles (500 ns) instead of 55 before each read. The pull-ups on the data lines need up to about 110 ns to finish a weak "1" (5.5 V supply, 60 pF on the line), and a 250 ns ROM leaves 107 ns of today's 367.
 - `cart_dock/src/dock_protocol.c`, `id.hw_rev`: it still reports NES Rev 0.3 and SMS Rev 0.4. The boards are now Rev 0.5 and Rev 0.6. Nothing depends on it.

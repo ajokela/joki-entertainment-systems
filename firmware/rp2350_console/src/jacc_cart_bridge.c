@@ -104,6 +104,7 @@ bool jacc_load_inserted_cartridge(jacc_cart_client_t *c,
         if (ci->dock_type == JES_DOCK_TYPE_NES_72PIN) {
             size_t total = 16u + ci->prg_size + ci->chr_size;
             if (total <= rom_cap) {
+                c->staged = true;
                 memcpy(rom_buf, ci->ines_header, 16u);
                 if (jacc_read_stream(c, JES_DOCK_CMD_READ_PRG, ci->mapper_id, rom_buf + 16u, ci->prg_size)) {
                     bool chr_ok = (ci->chr_size == 0u) ||
@@ -111,19 +112,22 @@ bool jacc_load_inserted_cartridge(jacc_cart_client_t *c,
                     if (chr_ok && jes_load_rom_image(sys, rom_buf, total)) {
                         ok = true;
                         if (ci->sram_size > 0u && ci->sram_size <= sizeof(sys->wram)) {
-                            (void)jacc_read_stream(c, JES_DOCK_CMD_READ_SRAM, ci->mapper_id, sys->wram, ci->sram_size);
+                            /* Without its save the game would start blank, and write that into the cartridge later */
+                            ok = jacc_read_stream(c, JES_DOCK_CMD_READ_SRAM, ci->mapper_id, sys->wram, ci->sram_size);
                         }
                     }
                 }
             }
         } else if (ci->dock_type == JES_DOCK_TYPE_SMS_50PIN) {
             if (ci->prg_size <= rom_cap) {
+                c->staged = true;
                 if (jacc_read_stream(c, JES_DOCK_CMD_READ_PRG, ci->mapper_id, rom_buf, ci->prg_size)) {
                     if (jes_load_sms_rom(sys, rom_buf, ci->prg_size)) {
                         jes_sms_set_mapper(sys, ci->mapper_id);
                         ok = true;
                         if (ci->sram_size > 0u && ci->sram_size <= sizeof(sys->wram)) {
-                            (void)jacc_read_stream(c, JES_DOCK_CMD_READ_SRAM, ci->mapper_id, sys->wram, ci->sram_size);
+                            /* Without its save the game would start blank, and write that into the cartridge later */
+                            ok = jacc_read_stream(c, JES_DOCK_CMD_READ_SRAM, ci->mapper_id, sys->wram, ci->sram_size);
                         }
                     }
                 }

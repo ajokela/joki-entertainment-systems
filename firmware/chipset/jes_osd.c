@@ -171,7 +171,9 @@ static void render_osd_common(const jes_osd_state_t *osd,
     draw_text(fb32, fb16, 16, 33, cpu_banner, 0xFF98B4D0u);
     draw_text(fb32, fb16, 16, 42, vid_banner, 0xFF98B4D0u);
 
-    if (osd->is_hardware && osd->frame_us != 0u) {
+    if (osd->is_hardware && osd->notice) {
+        draw_text(fb32, fb16, 16, 51, osd->notice, 0xFFFFB420u);
+    } else if (osd->is_hardware && osd->frame_us != 0u) {
         /* A frame of the picture is 16667 us. When a game frame needs less, the console waits for the next one. */
         const uint32_t frame = 16667u;
         char line[64];
@@ -187,7 +189,8 @@ static void render_osd_common(const jes_osd_state_t *osd,
 
     if (osd->is_hardware) {
         items[0] = (osd->active_rom_idx >= 0) ? "RESUME GAME" : "BACK TO ROM SELECTOR";
-        items[1] = (osd->active_rom_idx >= 0) ? "RETURN TO ROM SELECTOR" : "RESCAN MICROSD (/ROMS)";
+        items[1] = osd->save_failed ? "LEAVE WITHOUT SAVING"
+                 : (osd->active_rom_idx >= 0) ? "RETURN TO ROM SELECTOR" : "RESCAN MICROSD (/ROMS)";
         items[2] = osd->dock_present ? "LOAD CARTRIDGE (J-ACC READY)" : "LOAD CARTRIDGE (NO DOCK)";
         items[3] = "SOFT RESET";
         items[4] = "SAVE WRAM (.SAV)";

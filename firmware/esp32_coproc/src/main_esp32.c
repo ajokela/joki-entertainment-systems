@@ -35,6 +35,7 @@
 #include <uni.h>
 
 #include "jes_esp_ipc.h"
+#include "jes_esp_save.h"
 
 static const char *TAG = "JES_ESP32";
 
@@ -74,17 +75,26 @@ static int cmp_names_ci(const void *a, const void *b) {
     return strcasecmp((const char *)a, (const char *)b);
 }
 
+static void unmount_microsd(void) {
+    if (!g_sd_mounted) return;
+    if (g_open_rom) { fclose(g_open_rom); g_open_rom = NULL; }
+    if (g_sd_card) {
+        (void)esp_vfs_fat_sdcard_unmount("/sdcard", g_sd_card);
+        g_sd_card = NULL;
+    }
+    g_sd_mounted = false;
+    g_rom_count = 0u;
+}
+
+/* A card that was out for a moment, too short for the loop below to notice, does not answer any more. Without this it would
+ * stay "mounted", and nothing would work until it is taken out again. */
+static void forget_card_if_gone(void) {
+    if (g_sd_mounted && sdmmc_get_status(g_sd_card) != ESP_OK) unmount_microsd();
+}
+
 static bool mount_microsd(void) {
     if (gpio_get_level(ESP_PIN_SD_CDN) != 0) {
-        if (g_sd_mounted) {
-            if (g_open_rom) { fclose(g_open_rom); g_open_rom = NULL; }
-            if (g_sd_card) {
-                (void)esp_vfs_fat_sdcard_unmount("/sdcard", g_sd_card);
-                g_sd_card = NULL;
-            }
-            g_sd_mounted = false;
-            g_rom_count = 0u;
-        }
+        unmount_microsd();
         return false;
     }
     if (g_sd_mounted) return true;
@@ -131,9 +141,8 @@ static bool mount_microsd(void) {
 
 static bool backend_scan_sd(void *ctx, uint8_t *out_count, bool *out_sd_ok) {
     (void)ctx;
-    if (gpio_get_level(ESP_PIN_SD_CDN) != 0 || !g_sd_mounted) {
-        (void)mount_microsd();
-    }
+    forget_card_if_gone();
+    (void)mount_microsd();
     g_rom_count = 0u;
     if (!g_sd_mounted) {
         *out_count = 0u;
@@ -263,31 +272,35 @@ static uint16_t backend_read_rom(void *ctx, uint32_t offset, uint8_t *dst, uint1
     return (uint16_t)fread(dst, 1, len, g_open_rom);
 }
 
-static uint16_t backend_load_sav(void *ctx, uint8_t rom_idx, uint16_t offset, uint8_t *dst, uint16_t len) {
+/* The save files of a game without their ending. False when the card is gone or the list is not from this card. */
+static bool save_base(uint8_t rom_idx, char *base, size_t cap) {
+    if (gpio_get_level(ESP_PIN_SD_CDN) != 0 || !g_sd_mounted || rom_idx >= g_rom_count) return false;
+    snprintf(base, cap, "/sdcard/saves/%.59s", g_roms[rom_idx].title);
+    return true;
+}
+
+static int32_t backend_load_sav(void *ctx, uint8_t rom_idx, uint16_t offset, uint8_t *dst, uint16_t len) {
     (void)ctx;
-    if (!g_sd_mounted || rom_idx >= g_rom_count) return 0u;
-    char path[160];
-    snprintf(path, sizeof(path), "/sdcard/saves/%.59s.sav", g_roms[rom_idx].title);
-    FILE *f = fopen(path, "rb");
-    if (!f) return 0u;
-    fseek(f, (long)offset, SEEK_SET);
-    uint16_t rd = (uint16_t)fread(dst, 1, len, f);
-    fclose(f);
-    return rd;
+    char base[160];
+    int32_t got = save_base(rom_idx, base, sizeof(base)) ? jes_save_read(base, offset, dst, len) : -1;
+    if (got < 0) forget_card_if_gone();
+    return got;
 }
 
 static uint16_t backend_write_sav(void *ctx, uint8_t rom_idx, uint16_t offset, const uint8_t *src, uint16_t len) {
     (void)ctx;
-    if (!g_sd_mounted || rom_idx >= g_rom_count) return 0u;
-    char path[160];
-    snprintf(path, sizeof(path), "/sdcard/saves/%.59s.sav", g_roms[rom_idx].title);
-    FILE *f = fopen(path, (offset == 0u) ? "wb" : "r+b");
-    if (!f) f = fopen(path, "wb");
-    if (!f) return 0u;
-    fseek(f, (long)offset, SEEK_SET);
-    uint16_t wr = (uint16_t)fwrite(src, 1, len, f);
-    fclose(f);
-    return wr;
+    char base[160];
+    if (save_base(rom_idx, base, sizeof(base)) && jes_save_write(base, offset, src, len)) return len;
+    forget_card_if_gone();
+    return 0u;
+}
+
+static bool backend_finish_sav(void *ctx, uint8_t rom_idx, uint32_t size, uint32_t crc) {
+    (void)ctx;
+    char base[160];
+    if (save_base(rom_idx, base, sizeof(base)) && jes_save_finish(base, size, crc)) return true;
+    forget_card_if_gone();
+    return false;
 }
 
 static bool backend_set_bt_pair(void *ctx, uint8_t mode, bool *out_pairing) {
@@ -318,6 +331,7 @@ static void ipc_spi_slave_task(void *arg) {
         .read_rom      = backend_read_rom,
         .load_sav      = backend_load_sav,
         .write_sav     = backend_write_sav,
+        .finish_sav    = backend_finish_sav,
         .set_bt_pair   = backend_set_bt_pair,
         .ctx           = NULL,
     };

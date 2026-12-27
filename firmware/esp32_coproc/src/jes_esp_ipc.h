@@ -24,8 +24,9 @@ typedef struct {
     bool (*get_dir_entry)(void *ctx, uint8_t idx, jes_dir_entry_t *out_entry);
     bool (*open_rom)(void *ctx, uint8_t idx, uint32_t *out_size, uint8_t *out_flags);
     uint16_t (*read_rom)(void *ctx, uint32_t offset, uint8_t *dst, uint16_t len);
-    uint16_t (*load_sav)(void *ctx, uint8_t rom_idx, uint16_t offset, uint8_t *dst, uint16_t len);
+    int32_t (*load_sav)(void *ctx, uint8_t rom_idx, uint16_t offset, uint8_t *dst, uint16_t len); /* 0 = no more, -1 = error */
     uint16_t (*write_sav)(void *ctx, uint8_t rom_idx, uint16_t offset, const uint8_t *src, uint16_t len);
+    bool (*finish_sav)(void *ctx, uint8_t rom_idx, uint32_t size, uint32_t crc);
     bool (*set_bt_pair)(void *ctx, uint8_t mode, bool *out_pairing);
     void *ctx;
 } jes_esp_backend_t;
@@ -36,6 +37,10 @@ typedef struct {
     bool                has_pending_rsp;
     uint8_t             pending_rsp[JES_IPC_HDR_LEN + JES_IPC_MAX_CHUNK + 4u];
     size_t              pending_rsp_len;
+    bool                last_valid;   /* pending_rsp is still the answer to this command: */
+    uint8_t             last_cmd, last_seq;
+    uint32_t            last_arg;
+    uint16_t            last_len;
 } jes_esp_slave_t;
 
 void   jes_esp_slave_init(jes_esp_slave_t *s, jes_esp_backend_t backend);

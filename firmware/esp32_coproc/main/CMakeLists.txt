@@ -2,6 +2,7 @@ set(srcs
     "../src/main_esp32.c"
     "../src/jes_bluepad_platform.c"
     "../src/jes_esp_ipc.c"
+    "../src/jes_esp_save.c"
 )
 
 idf_component_register(
