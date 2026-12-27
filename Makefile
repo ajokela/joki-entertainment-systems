@@ -37,6 +37,16 @@ test: roms
 	  firmware/chipset/jes_chipset.c firmware/chipset/jes_osd.c firmware/chipset/cpu_65c02.c firmware/chipset/cpu_z80.c \
 	  firmware/rp2350_console/tests/test_console_fw.c \
 	  -o /tmp/jes_test_console_fw && /tmp/jes_test_console_fw && rm -f /tmp/jes_test_console_fw
+	$(CC) -O2 -Wall -Wextra -Werror -std=c11 \
+	  -Ifirmware/rp2350_console/include -Ifirmware/chipset -Ifirmware/common \
+	  firmware/rp2350_console/src/mcp23s17.c firmware/chipset/jes_chipset.c \
+	  firmware/rp2350_console/tests/test_bus_loops.c \
+	  -o /tmp/jes_test_bus_loops && /tmp/jes_test_bus_loops && rm -f /tmp/jes_test_bus_loops
+	$(CC) -O2 -Wall -Wextra -Werror -std=c11 -pthread \
+	  -Ifirmware/rp2350_console/include -Ifirmware/chipset -Ifirmware/common \
+	  firmware/rp2350_console/src/jes_painter.c firmware/chipset/jes_chipset.c \
+	  firmware/rp2350_console/tests/test_painter.c \
+	  -o /tmp/jes_test_painter && /tmp/jes_test_painter && rm -f /tmp/jes_test_painter
 	/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3 hardware/verify_all_ics.py
 
 # Cross-compile RP2350B NES & SMS Cartridge Dock UF2s (requires PICO_SDK_PATH)

@@ -36,10 +36,10 @@ The **Joki Entertainment System (JES)** is a dual-processor 8-bit video game con
                          Shared 3.3V Bus: A0-A15 (16), D0-D7 (8),
                           BUS_RW_N (RWB/~WR), ~IRQ
                                            |
-+--------------------+     SPI1 (7.5 MHz)  v                    HSTX (8 pins)
++--------------------+     SPI1 (7.2 MHz)  v                    HSTX (8 pins)
 | U3: ESP32-WROOM-32E|<----------------->+--------------------+   270R Series   +-------------+
 |  - Bluepad32 BT/BLE|                   |   U2: RP2350B      |================>| HDMI Type-A |
-|  - microSD (SPI)   |                   |   (QFN-80, 120MHz) |  480p60 Video   | Video+Audio |
+|  - microSD (SPI)   |                   |   (QFN-80, 144MHz) |  480p60 Video   | Video+Audio |
 |  - SPI slave to U2 |                   |  Core 0: Dual Bus  |  + 48kHz LPCM   +-------------+
 +---------+----------+                   |  Core 1: JPU+JAPU  |
           |                              +----+----------+----+
@@ -77,12 +77,12 @@ The **Joki Entertainment System (JES)** is a dual-processor 8-bit video game con
 
 ### 2.3 Master Clock Architecture
 * **Crystal (`Y1`):** Abracon `ABM8-272-T3` `12.000 MHz` 10 pF SMD 3225 crystal (Raspberry Pi's recommended part) on `RP2350B` `XIN`/`XOUT` (Pins 30/31) with 15 pF load capacitors and a 1 kΩ `XOUT` series resistor.
-* **`RP2350B` System Clock (`clk_sys`, `clk_peri`):** **`120.000 MHz`** (`pll_sys` = `12 MHz × 100 / 5` = `240 MHz`, divided by 2). `clk_usb` = `48.000 MHz` from the same PLL.
+* **`RP2350B` System Clock (`clk_sys`, `clk_peri`):** **`144.000 MHz`** (`pll_sys` = `12 MHz × 120 / 5` = `288 MHz`, divided by 2). `clk_usb` = `48.000 MHz` from the same PLL.
   * **HDMI Pixel & TMDS Bit Clock (`clk_hstx`):** `126.000 MHz` DDR from `pll_usb` (`12 MHz × 63 / 6`) = **`252.000 Mbps/lane`** (`25.200 MHz` CEA-861 `640×480 @ 60 Hz`).
-  * **NES `65C02` Clock (`PHI2`):** `1.789773 MHz` (`120 MHz / 67.05`).
-  * **JES Native `65C02` Clock (`PHI2`):** `3.579545 MHz` (`120 MHz / 33.52`).
-  * **Z80 Clock (`CLK_Z80`):** `4.000000 MHz` (`120 MHz / 30`); `6.000 MHz` (`120 MHz / 20`) in TI-85 mode. Core 0 steps both CPU clocks in software, so these CPU clocks are target rates.
-  * **Shared SPI1 Clock (`U3` + `U10`):** `7.5 MHz` (`120 MHz / 16`). The firmware asks for `8 MHz`, and this is the nearest rate below it.
+  * **NES `65C02` Clock (`PHI2`):** `1.789773 MHz` (`144 MHz / 80.46`).
+  * **JES Native `65C02` Clock (`PHI2`):** `3.579545 MHz` (`144 MHz / 40.23`).
+  * **Z80 Clock (`CLK_Z80`):** `4.000000 MHz` (`144 MHz / 36`); `6.000 MHz` (`144 MHz / 24`) in TI-85 mode. Core 0 steps both CPU clocks in software, so these CPU clocks are target rates.
+  * **Shared SPI1 Clock (`U3` + `U10`):** `7.2 MHz` (`144 MHz / 20`). The firmware asks for `7.5 MHz`, and this is the nearest rate below it.
   * **HDMI Audio Sample Clock:** `48.000 kHz` stereo 16-bit LPCM (`N = 6144`, `CTS = 25200`).
 
 ---
@@ -174,7 +174,7 @@ All physical pin numbers below are cross-checked against WDC's pinout for the `W
 | `GPIO23` | `23` | `SIO` | `CPU_NMIB` | `65C02` `/NMI` only (`3.3 kΩ` pull-up). The `Z80` `~NMI` (SMS Pause) is on `U10` `GPB6` |
 | `GPIO24` | `25` | `PIO1` | `Z80_CLK_SRC` | `Z84C00` clock, to the 5 V driver `U21` (then `R40` `33 Ω` to `U1B` Pin 6) |
 | `GPIO25` | `26` | `SIO` | `EXP_CS_N` | SPI1 Chip Select for `U10` (`MCP23S17-E/SS`, `3.3 kΩ` pull-up `R46`) |
-| `GPIO26..29` | `27, 28, 36, 37` | `F1: SPI1` | `IPC_SPI_*` | Shared 7.5 MHz SPI1 (`SCK, MOSI, MISO` → `U3` ESP32 + `U10` MCP23S17; `CSN` → `U3` + `U16` enable). `U3` drives `MISO` through `U16` |
+| `GPIO26..29` | `27, 28, 36, 37` | `F1: SPI1` | `IPC_SPI_*` | Shared 7.2 MHz SPI1 (`SCK, MOSI, MISO` → `U3` ESP32 + `U10` MCP23S17; `CSN` → `U3` + `U16` enable). `U3` drives `MISO` through `U16` |
 | `GPIO30` | `38` | `SIO`/`PIO1` | `Z80_MREQ_QUAL_N` | Refresh-filtered Z80 Memory Request from `U9` (`~MREQ | (~RD & ~WR)`) |
 | `GPIO31` | `39` | `SIO`/`PIO1` | `Z80_IORQ_N` | Z80 I/O Request (`U1B` Pin 20 `~IORQ`, `10 kΩ` pull-up) |
 | `GPIO32..47` | `40, 42..49, 52..58` | `SIO`/`PIO` | `CPU_A0..A15` | Shared 16-bit Address Bus (`(uint16_t)sio_hw->gpio_hi_in` single-cycle read!) |

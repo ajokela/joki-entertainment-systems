@@ -2,7 +2,7 @@
  * JES-01 Rev 0.7 — RP2350B Dual-Core Console Main Firmware
  *
  * Dual-PLL Integer-Exact Clock Tree (from 12.000 MHz ABM8-272-T3 Y1):
- *   pll_sys = 240.000 MHz -> clk_sys = 120.000 MHz (PIO-USB exact 10x 12 Mbps, QMI PSRAM 60 MHz)
+ *   pll_sys = 288.000 MHz -> clk_sys = 144.000 MHz (PIO-USB exact 12x 12 Mbps, QMI PSRAM 72 MHz)
  *                         -> clk_usb =  48.000 MHz (J_USB native Device CDC debug console)
  *   pll_usb = 126.000 MHz -> clk_hstx = 126.000 MHz (252 Mbps/lane DDR = exact 25.200 MHz CEA-861)
  *
@@ -26,6 +26,8 @@
 #include "jes_chipset.h"
 #include "jes_bios_rom.h"
 #include "jes_osd.h"
+#include "jes_pace.h"
+#include "jes_painter.h"
 #include "jes_ipc_proto.h"
 #include "esp32_ipc_client.h"
 #include "jacc_cart_bridge.h"
@@ -47,7 +49,6 @@
 
 /* HSTX HDMI Video + 48 kHz Audio interface (src/hstx_hdmi.c) */
 extern void      jes_hstx_hdmi_init(void);
-extern void      jes_hstx_submit_scanline(uint16_t nes_y, const uint32_t *argb_256);
 extern uint32_t  jes_hstx_push_audio(const int16_t *stereo_lr, uint32_t frames);
 extern uint32_t  jes_hstx_audio_level(void);
 extern uint16_t *jes_hstx_framebuffer_rgb565(void);
@@ -71,7 +72,8 @@ static char               g_selftest_line[JES_SELFTEST_LINE_SIZE]; /* For the on
 static uint8_t s_fallback_prg[32768];
 static uint8_t s_fallback_chr[8192];
 
-static uint32_t g_scanline_argb[JES_SCREEN_W];
+static jes_pace_t    g_pace;    /* Fewer processor cycles when a frame gets too long */
+static jes_painter_t g_painter; /* Hands the picture lines to core 1 */
 static int16_t  g_audio_frame[(JES_AUDIO_RATE / 60u) * 2u];
 static int16_t  g_audio_slice[50u * 2u]; /* 16 slices * 50 frames = exact 800 frames/60Hz */
 
@@ -122,7 +124,7 @@ static uint8_t *const g_rom_stage_buf = (uint8_t *)JES_PSRAM_STAGE_ADDR;
 
 /* ============================================================================
  * Dual-PLL Integer-Exact Clock Tree Initialization
- *   pll_sys = 240 MHz -> clk_sys = 120 MHz, clk_usb = 48 MHz
+ *   pll_sys = 288 MHz -> clk_sys = 144 MHz (the chip is rated for 150), clk_usb = 48 MHz
  *   pll_usb = 126 MHz -> clk_hstx = 126 MHz (25.2 MHz CEA-861 HDMI pixel clock)
  * ============================================================================ */
 static void configure_jes_clocks(void) {
@@ -133,26 +135,26 @@ static void configure_jes_clocks(void) {
                     12 * MHZ,
                     12 * MHZ);
 
-    /* 2. Lock pll_sys = 240.000 MHz (12 MHz * 100 = 1200 MHz VCO, postdiv1=5, postdiv2=1) */
-    pll_init(pll_sys, 1, 1200 * MHZ, 5, 1);
+    /* 2. Lock pll_sys = 288.000 MHz (12 MHz * 120 = 1440 MHz VCO, postdiv1=5, postdiv2=1) */
+    pll_init(pll_sys, 1, 1440 * MHZ, 5, 1);
 
-    /* 3. clk_sys = 120.000 MHz (240 / 2), clk_peri = 120.000 MHz */
+    /* 3. clk_sys = 144.000 MHz (288 / 2), clk_peri = 144.000 MHz */
     clock_configure(clk_sys,
                     CLOCKS_CLK_SYS_CTRL_SRC_VALUE_CLKSRC_CLK_SYS_AUX,
                     CLOCKS_CLK_SYS_CTRL_AUXSRC_VALUE_CLKSRC_PLL_SYS,
-                    240 * MHZ,
-                    120 * MHZ);
+                    288 * MHZ,
+                    JES_SYS_MHZ * MHZ);
     clock_configure(clk_peri,
                     0,
                     CLOCKS_CLK_PERI_CTRL_AUXSRC_VALUE_CLK_SYS,
-                    120 * MHZ,
-                    120 * MHZ);
+                    JES_SYS_MHZ * MHZ,
+                    JES_SYS_MHZ * MHZ);
 
-    /* 4. Re-route clk_usb = 48.000 MHz from pll_sys (240 MHz / 5 = exact 48.000 MHz!) */
+    /* 4. Re-route clk_usb = 48.000 MHz from pll_sys (288 MHz / 6 = exact 48.000 MHz!) */
     clock_configure(clk_usb,
                     0,
                     CLOCKS_CLK_USB_CTRL_AUXSRC_VALUE_CLKSRC_PLL_SYS,
-                    240 * MHZ,
+                    288 * MHZ,
                     48 * MHZ);
 
     /* 5. Re-lock pll_usb = 126.000 MHz (12 MHz * 63 = 756 MHz VCO, postdiv1=6, postdiv2=1) */
@@ -169,6 +171,26 @@ static void configure_jes_clocks(void) {
 /* ============================================================================
  * Fast Masked SIO Physical Bus Helpers (GPIO0..7 = D0..D7, GPIO32..47 = A0..A15)
  * ============================================================================ */
+#define BUS_KEEP(x)       __extension__ ({ uint32_t k_ = (x); __asm ("" : "+r" (k_)); k_; })
+#define BUS_KEEP_PTR(x)   __extension__ ({ const uintptr_t *k_ = (x); __asm ("" : "+r" (k_)); k_; })
+#define BUS_IN()          (g_sio->gpio_in)
+/* GPIO32..47 are bits 0..15. Only narrow writes are special on this chip, a read of 16 bits is fine. In C the compiler
+ * would clear the upper half once more. */
+#define BUS_ADDR()        __extension__ ({ uint32_t a_; __asm volatile ("ldrh %0, [%1, %2]" : "=l" (a_) \
+                              : "l" (g_sio), "i" (SIO_GPIO_HI_IN_OFFSET)); a_; })
+#define BUS_SET(m)        (g_sio->gpio_set = (m))
+#define BUS_CLR(m)        (g_sio->gpio_clr = (m))
+#define BUS_DATA_OUT(x, all8) do { g_sio->gpio_togl = (x); g_sio->gpio_oe_set = (all8); } while (0)
+#define BUS_DATA_IN(all8) (g_sio->gpio_oe_clr = (all8))
+#define BUS_DATA_LEVEL(v) (g_sio->gpio_togl = (g_sio->gpio_out ^ (uint32_t)(v)) & 0xFFu)
+#define BUS_READY(x, n)   __asm volatile ("" : "+r" (x))
+#define BUS_HERE(x)       __asm volatile ("" : "+r" (x))
+/* Reads of a register that does nothing. Each takes a clock. A NOP may take none: the processor can drop it. */
+#define BUS_WAIT(n)       do { uint32_t t_; __asm volatile (".rept %c1\n ldr %0, [%2]\n .endr" \
+                               : "=&l" (t_) : "i" (n), "l" (&g_sio->cpuid)); } while (0)
+#define BUS_BEGIN         sio_hw_t *const g_sio = __extension__ ({ sio_hw_t *s_ = sio_hw; __asm ("" : "+r" (s_)); s_; })
+#include "jes_bus_loops.h"
+
 static inline void set_data_bus_out(uint8_t val) {
     sio_hw->gpio_togl = (sio_hw->gpio_out ^ (uint32_t)val) & 0xFFu;
     sio_hw->gpio_oe_set = 0xFFu;
@@ -191,7 +213,7 @@ static inline uint8_t read_data_bus(void) {
  * Mutex-Guarded Shared SPI1 Transport (Mode 3: U10 MCP23S17 + U3 ESP32 IPC)
  *
  * A mutex and not a critical_section, because interrupts must stay on during a transfer: one 32-byte ESP32
- * packet takes 34 us at 7.5 MHz, and the USB host on Core 1 cannot wait that long.
+ * packet takes 36 us at 7.2 MHz, and the USB host on Core 1 cannot wait that long.
  * No interrupt handler may use SPI1.
  * ============================================================================ */
 static void spi1_mcp_xfer(const uint8_t *tx, uint8_t *rx, size_t len, void *ctx) {
@@ -223,9 +245,9 @@ static void hw_pulse_z80_clk(uint32_t cycles, void *ctx) {
     set_data_bus_in();
     for (uint32_t i = 0; i < cycles; i++) {
         sio_hw->gpio_set = 1u << JES_PIN_Z80_CLK;
-        busy_wait_at_least_cycles(24u); /* >= 200 ns @ 120 MHz (3.3V CMOS Z84C00 margin) */
+        busy_wait_at_least_cycles(JES_CLOCKS(200u));
         sio_hw->gpio_clr = 1u << JES_PIN_Z80_CLK;
-        busy_wait_at_least_cycles(24u);
+        busy_wait_at_least_cycles(JES_CLOCKS(200u));
     }
 }
 
@@ -264,54 +286,11 @@ static void pause_core1_ipc(bool pause) {
     }
 }
 
-/* Execute `cycles` single-stepped PHI2 cycles on physical U1A (W65C02S6TPG-14) from SRAM.
- * W65C02S6TPG-14 @ 3.3V specs: t_PWL >= 35ns, t_PWH >= 35ns, t_ADS <= 30ns, t_MDS <= 25ns, t_DHR >= 10ns. */
+/* Run `cycles` cycles on physical U1A (W65C02S6TPG-14) from SRAM, or fewer when there is no time for all. The sound chip
+ * counts all of them. */
 static void __no_inline_not_in_flash_func(run_physical_65c02_cycles)(uint32_t cycles, bool turbo) {
     jes_mcp_set_bus_owner(&g_mcp, JES_BUS_OWNER_65C02);
-
-    if (g_sys.irq_line_low) sio_hw->gpio_clr = 1u << JES_PIN_CPU_IRQB;
-    else                    sio_hw->gpio_set = 1u << JES_PIN_CPU_IRQB;
-    busy_wait_at_least_cycles(6u); /* >= 50 ns initial PHI2=0 address settle (> 30ns t_ADS + 16.7ns sync) */
-
-    for (uint32_t c = 0; c < cycles; c++) {
-        if (__builtin_expect((g_sys.nmi_delay | g_65c02_nmi_hold | (uint8_t)g_sys.nmi_pending) != 0u, 0)) {
-            if (jes_hw_65c02_step_nmi(&g_sys, &g_65c02_nmi_hold)) {
-                sio_hw->gpio_clr = 1u << JES_PIN_CPU_NMIB;
-            } else {
-                sio_hw->gpio_set = 1u << JES_PIN_CPU_NMIB;
-            }
-        }
-
-        uint16_t addr  = read_addr_bus();
-        uint32_t lo_in = sio_hw->gpio_in;
-        bool is_read   = ((lo_in >> JES_PIN_BUS_RW_N) & 1u) != 0u;
-        bool is_sync   = ((lo_in >> JES_PIN_CPU_SYNC) & 1u) != 0u;
-
-        if (is_read) {
-            uint8_t val = jes_bus_read(&g_sys, addr, is_sync);
-            set_data_bus_out(val);
-            sio_hw->gpio_set = 1u << JES_PIN_CPU_PHI2;
-            busy_wait_at_least_cycles(7u); /* >= 58.3 ns > 35 ns t_PWH & 10 ns t_DSR */
-            sio_hw->gpio_clr = 1u << JES_PIN_CPU_PHI2;
-            busy_wait_at_least_cycles(2u); /* + set_data_bus_in >= 25.0 ns > 10 ns t_DHR read data hold! */
-            set_data_bus_in();
-            busy_wait_at_least_cycles(3u); /* + loop/IRQ insns >= 66.7 ns > 35 ns t_PWL & 46.7 ns t_ADS+sync */
-        } else {
-            sio_hw->gpio_set = 1u << JES_PIN_CPU_PHI2;
-            busy_wait_at_least_cycles(7u); /* >= 58.3 ns > 25 ns t_MDS + 16.7 ns 2-FF sync */
-            uint8_t val = read_data_bus();
-            sio_hw->gpio_clr = 1u << JES_PIN_CPU_PHI2;
-            jes_bus_write(&g_sys, addr, val);
-        }
-
-        if (g_sys.irq_line_low) sio_hw->gpio_clr = 1u << JES_PIN_CPU_IRQB;
-        else                    sio_hw->gpio_set = 1u << JES_PIN_CPU_IRQB;
-
-        if (__builtin_expect(g_pending_launch, 0)) break;
-    }
-    sio_hw->gpio_clr = 1u << JES_PIN_CPU_PHI2;
-    busy_wait_at_least_cycles(2u);
-    set_data_bus_in();
+    jes_bus_run_65c02(&g_sys, &g_65c02_nmi_hold, &g_pending_launch, jes_pace_cycles(&g_pace, 0u, cycles));
     jes_audio_tick_cpu_cycles(&g_sys, cycles, turbo);
 }
 
@@ -322,57 +301,9 @@ static void clear_65c02_nmi(void) {
     sio_hw->gpio_set = 1u << JES_PIN_CPU_NMIB;
 }
 
-/* Execute one full bus-servicing Z84C00 T-state from SRAM (shared by normal execution & ~BUSREQ drain).
- * Returns true when check_low_idle is requested and the M-cycle is completely finished (mreq_n && iorq_n). */
-static bool __not_in_flash_func(hw_step_z80_bus_tstate)(bool check_low_idle) {
-    jes_hw_z80_send_pending_nmi(&g_mcp, &g_sys);
-
-    if (jes_hw_z80_irq_low(&g_sys)) sio_hw->gpio_clr = 1u << JES_PIN_CPU_IRQB;
-    else                            sio_hw->gpio_set = 1u << JES_PIN_CPU_IRQB;
-
-    sio_hw->gpio_set = 1u << JES_PIN_Z80_CLK;
-    busy_wait_at_least_cycles(15u); /* >= 158 ns pin-to-sample @ 120 MHz (> 102 ns 3.3V Z84C0010PEG margin) */
-
-    uint32_t lo_in = sio_hw->gpio_in;
-    bool mreq_n = ((lo_in >> JES_PIN_Z80_MREQ_QUAL_N) & 1u) != 0u;
-    bool iorq_n = ((lo_in >> JES_PIN_Z80_IORQ_N)      & 1u) != 0u;
-    bool wr_n   = ((lo_in >> JES_PIN_BUS_RW_N)        & 1u) != 0u;
-
-    if ((!mreq_n && g_z80_bus.prev_mreq_n) ||
-        (!iorq_n && g_z80_bus.prev_iorq_n) ||
-        (mreq_n && iorq_n && (!g_z80_bus.prev_mreq_n || !g_z80_bus.prev_iorq_n || g_z80_bus.driving_data))) {
-        uint16_t addr = read_addr_bus();
-        uint8_t  wdat = 0u;
-        if (jes_hw_z80_is_write_edge(&g_z80_bus, mreq_n, iorq_n, wr_n)) {
-            set_data_bus_in();
-            wdat = read_data_bus();
-        }
-        jes_hw_z80_on_clk_high(&g_z80_bus, &g_mcp, &g_sys, mreq_n, iorq_n, wr_n, addr, wdat);
-        if (g_z80_bus.driving_data) {
-            set_data_bus_out(g_z80_bus.latched_read);
-        } else {
-            set_data_bus_in();
-        }
-    }
-
-    sio_hw->gpio_clr = 1u << JES_PIN_Z80_CLK;
-    busy_wait_at_least_cycles(8u); /* + loop/IRQ insns >= 125 ns LOW (> 2x 3.3V Z84C0010PEG t_w(Cl)) */
-
-    if (!check_low_idle) {
-        return false;
-    }
-
-    /* Post-falling-edge settle check (FW-NEW-1): ensure Z84C00 has released /MREQ & /IORQ
-     * (>= 200 ns after T3 falling edge, >> 0 ns t_DH) BEFORE releasing D0..7 or exiting slice! */
-    busy_wait_at_least_cycles(8u);
-    uint32_t post_in = sio_hw->gpio_in;
-    bool post_mreq_n = ((post_in >> JES_PIN_Z80_MREQ_QUAL_N) & 1u) != 0u;
-    bool post_iorq_n = ((post_in >> JES_PIN_Z80_IORQ_N)      & 1u) != 0u;
-    if (jes_hw_z80_on_clk_low_check_idle(&g_z80_bus, post_mreq_n, post_iorq_n)) {
-        set_data_bus_in();
-        return true;
-    }
-    return false;
+/* One T-state of physical U1B from SRAM, with all bus accesses (normal execution and ~BUSREQ drain) */
+static bool __no_inline_not_in_flash_func(hw_step_z80_bus_tstate)(void) {
+    return jes_bus_step_z80(&g_mcp, &g_sys, &g_z80_bus);
 }
 
 /* Callback invoked by jes_mcp_set_bus_owner() while Z80_BUSRQ_N == 0 to finish any in-flight
@@ -381,11 +312,11 @@ static void __not_in_flash_func(hw_z80_drain_service_cb)(void *ctx) {
     (void)ctx;
     bool prev_active = g_sys.z80_bus_active;
     g_sys.z80_bus_active = true;
-    (void)hw_step_z80_bus_tstate(true);
+    (void)hw_step_z80_bus_tstate();
     g_sys.z80_bus_active = prev_active;
 }
 
-/* Execute `tstates` clocked cycles on physical U1B (Z84C0010PEG CMOS Z80) from SRAM */
+/* Execute `tstates` clocked cycles on physical U1B (Z84C0010PEG, 5 V) from SRAM */
 static void __no_inline_not_in_flash_func(run_physical_z80_tstates)(uint32_t tstates) {
     jes_mcp_set_bus_owner(&g_mcp, JES_BUS_OWNER_Z80);
     if (g_sys.z80_reset_req) {
@@ -396,24 +327,8 @@ static void __no_inline_not_in_flash_func(run_physical_z80_tstates)(uint32_t tst
          * with its first opcode read in the loop below. */
         jes_mcp_pulse_z80_reset(&g_mcp, 50u);
     }
-    uint32_t target = jes_hw_z80_budget_for_slice(&g_z80_bus, tstates);
-    if (target == 0u) {
-        return;
-    }
-
     g_sys.z80_bus_active = true;
-
-    uint32_t t = 0u;
-    while (true) {
-        bool near_end = ((t + 1u) >= target) || g_z80_bus.driving_data;
-        bool idle = hw_step_z80_bus_tstate(near_end);
-        t++;
-        if (t >= target && (idle || t >= (target + 16u))) {
-            break;
-        }
-    }
-    jes_hw_z80_record_slice_end(&g_z80_bus, target, t);
-
+    jes_bus_slice_z80(&g_mcp, &g_sys, &g_z80_bus, tstates, hw_step_z80_bus_tstate);
     if (!g_z80_bus.driving_data) {
         set_data_bus_in();
     }
@@ -431,20 +346,20 @@ static void selftest_hw_65c02_step(uint8_t (*mem_read)(uint16_t, void *),
     gpio_put(JES_PIN_CPU_IRQB, 1);
     gpio_put(JES_PIN_CPU_PHI2, 0);
     set_data_bus_in();
-    busy_wait_at_least_cycles(18u);
+    busy_wait_at_least_cycles(JES_CLOCKS(150u));
 
     uint16_t addr = read_addr_bus();
     bool is_read  = gpio_get(JES_PIN_BUS_RW_N);
     if (is_read) {
         set_data_bus_out(mem_read(addr, mctx));
         gpio_put(JES_PIN_CPU_PHI2, 1);
-        busy_wait_at_least_cycles(24u);
+        busy_wait_at_least_cycles(JES_CLOCKS(200u));
         gpio_put(JES_PIN_CPU_PHI2, 0);
-        busy_wait_at_least_cycles(3u); /* >= 25 ns > 10 ns t_DHR hold */
+        busy_wait_at_least_cycles(JES_CLOCKS(25u)); /* > 10 ns t_DHR hold */
         set_data_bus_in();
     } else {
         gpio_put(JES_PIN_CPU_PHI2, 1);
-        busy_wait_at_least_cycles(20u);
+        busy_wait_at_least_cycles(JES_CLOCKS(167u));
         uint8_t val = read_data_bus();
         gpio_put(JES_PIN_CPU_PHI2, 0);
         mem_write(addr, val, mctx);
@@ -459,7 +374,7 @@ static void selftest_hw_z80_step(uint8_t (*mem_read)(uint16_t, void *),
     (void)ctx;
     gpio_put(JES_PIN_CPU_IRQB, 1);
     gpio_put(JES_PIN_Z80_CLK, 1);
-    busy_wait_at_least_cycles(24u); /* >= 200 ns @ 120 MHz */
+    busy_wait_at_least_cycles(JES_CLOCKS(200u));
 
     bool mreq_n = gpio_get(JES_PIN_Z80_MREQ_QUAL_N);
     bool iorq_n = gpio_get(JES_PIN_Z80_IORQ_N);
@@ -476,7 +391,7 @@ static void selftest_hw_z80_step(uint8_t (*mem_read)(uint16_t, void *),
         set_data_bus_in();
     }
     gpio_put(JES_PIN_Z80_CLK, 0);
-    busy_wait_at_least_cycles(24u);
+    busy_wait_at_least_cycles(JES_CLOCKS(200u));
 }
 
 static void run_hw_bringup_selftest(const jes_psram_info_t *psram) {
@@ -615,7 +530,7 @@ static void launch_jacc_cartridge_hw(void) {
 }
 
 /* ============================================================================
- * Core 1: HSTX HDMI+Audio, ESP32 Bluepad32 Polling, J_ACC CC/Fault & PIO-USB
+ * Core 1: HSTX HDMI+Audio, Picture Lines, ESP32 Bluepad32 Polling & PIO-USB
  * ============================================================================ */
 static void core1_media_and_ipc_entry(void) {
     jes_hstx_hdmi_init();
@@ -636,6 +551,7 @@ static void core1_media_and_ipc_entry(void) {
         g_core1_ipc_paused = false;
         __dmb();
 
+        (void)jes_painter_work(&g_painter); /* One picture line at most, then the USB host gets its turn */
         jacc_pio_usb_task();
 
         uint32_t now_ms = to_ms_since_boot(get_absolute_time());
@@ -667,7 +583,7 @@ static void core1_media_and_ipc_entry(void) {
  * Core 0 Entrypoint
  * ============================================================================ */
 int main(void) {
-    /* 1. Exact integer dual-PLL clocks: clk_sys=120MHz, clk_usb=48MHz, clk_hstx=126MHz */
+    /* 1. Exact integer dual-PLL clocks: clk_sys=144MHz, clk_usb=48MHz, clk_hstx=126MHz */
     configure_jes_clocks();
 
     /* Initialize native USB-C Device CDC stdio driver (RHPort 0 / J_USB) */
@@ -675,7 +591,7 @@ int main(void) {
 
     /* 2. Initialize U5 8 MB QSPI PSRAM (APS6404L-3SQR-SN on GPIO8 = QMI CS1n) */
     jes_psram_info_t psram_info;
-    g_psram_ok = jes_psram_init(120 * MHZ, &psram_info);
+    g_psram_ok = jes_psram_init(JES_SYS_MHZ * MHZ, &psram_info);
 
     /* 3. Configure shared dual-CPU bus GPIOs BEFORE U10 reset/BUSACK clocking */
     for (uint u = 0; u < 8; u++)  { gpio_init(JES_PIN_CPU_D_BASE + u); gpio_set_dir(JES_PIN_CPU_D_BASE + u, GPIO_IN); }
@@ -689,13 +605,13 @@ int main(void) {
     gpio_init(JES_PIN_Z80_MREQ_QUAL_N); gpio_set_dir(JES_PIN_Z80_MREQ_QUAL_N, GPIO_IN);
     gpio_init(JES_PIN_Z80_IORQ_N);      gpio_set_dir(JES_PIN_Z80_IORQ_N, GPIO_IN);
 
-    /* 4. Configure shared SPI1 in SPI Mode 3 (CPOL=1, CPHA=1) @ 7.5 MHz for U10 MCP23S17 + U3 ESP32.
-     * Asking for 8 MHz gives 7.5 MHz from the 120 MHz clock. Not faster: the ESP32 puts out its data up to
-     * 44 ns after the clock edge (native pins), U16 adds 5 ns, and half a clock is 67 ns (50 ns at 10 MHz). */
+    /* 4. Configure shared SPI1 in SPI Mode 3 (CPOL=1, CPHA=1) @ 7.2 MHz for U10 MCP23S17 + U3 ESP32.
+     * Asking for 7.5 MHz gives 7.2 MHz from the 144 MHz clock. Not faster: the ESP32 puts out its data up to
+     * 44 ns after the clock edge (native pins), U16 adds 5 ns, and half a clock is 69 ns (50 ns at 10 MHz). */
     mutex_init(&g_spi1_lock);
     gpio_init(JES_PIN_EXP_CS_N); gpio_set_dir(JES_PIN_EXP_CS_N, GPIO_OUT); gpio_put(JES_PIN_EXP_CS_N, 1);
     gpio_init(JES_PIN_ESP_CS_N); gpio_set_dir(JES_PIN_ESP_CS_N, GPIO_OUT); gpio_put(JES_PIN_ESP_CS_N, 1);
-    spi_init(spi1, 8000000);
+    spi_init(spi1, 7500000);
     spi_set_format(spi1, 8, SPI_CPOL_1, SPI_CPHA_1, SPI_MSB_FIRST);
     gpio_set_function(JES_PIN_SPI1_SCK,  GPIO_FUNC_SPI);
     gpio_set_function(JES_PIN_SPI1_MOSI, GPIO_FUNC_SPI);
@@ -715,6 +631,8 @@ int main(void) {
     jes_init(&g_sys,
              g_psram_ok ? g_prg_arena : s_fallback_prg,
              g_psram_ok ? g_chr_arena : s_fallback_chr);
+    jes_painter_init(&g_painter, &g_sys, jes_hstx_framebuffer_rgb565());
+    jes_pace_init(&g_pace);
     /* Register live Z80 bus-servicing ~BUSREQ drain hook AFTER g_sys memory arenas are valid */
     jes_mcp_set_z80_service_cb(&g_mcp, hw_z80_drain_service_cb, NULL);
     jes_osd_init(&g_osd, true);
@@ -903,8 +821,12 @@ int main(void) {
         }
 
         /* Execute one full 262-scanline NTSC frame on physical silicon */
+        uint32_t frame_start_us = time_us_32();
         jes_begin_frame(&g_sys);
         bool turbo = g_sys.native_unlocked && ((g_sys.sys_ctrl & JES_SYS_TURBO_3M58) != 0);
+        const bool counts_cycles = g_sys.cpu_mode == JES_CPU_MODE_SMS ||
+                                   (g_sys.cpu_mode == JES_CPU_MODE_6502_SOLO && !g_sys.native_unlocked); /* and NES */
+        if (counts_cycles) jes_pace_init(&g_pace);
 
         /* Pre-cushion 48 kHz HDMI audio ringbuffer (>= 256 stereo frames = 5.3 ms) */
         while (jes_hstx_audio_level() < 256u) {
@@ -922,7 +844,7 @@ int main(void) {
                        g_sys.cpu_mode == JES_CPU_MODE_TI85) {
                 uint32_t ts = (g_sys.cpu_mode == JES_CPU_MODE_TI85) ? 382u
                             : (g_sys.cpu_mode == JES_CPU_MODE_SMS)  ? 228u : 254u;
-                run_physical_z80_tstates(ts);
+                run_physical_z80_tstates(jes_pace_cycles(&g_pace, 1u, ts));
                 if (g_sys.cpu_mode == JES_CPU_MODE_Z80_SOLO) {
                     jes_audio_tick_cpu_cycles(&g_sys, 114u, false);
                 }
@@ -937,17 +859,14 @@ int main(void) {
                 if (coop_z80_pending_ts > 0u &&
                     (((y & 7u) == 7u) || (y == 261u) ||
                      g_sys.z80_reset_req || ((g_sys.z80_ctrl & JES_Z80_RUN) == 0u))) {
-                    run_physical_z80_tstates(coop_z80_pending_ts);
+                    run_physical_z80_tstates(jes_pace_cycles(&g_pace, 1u, coop_z80_pending_ts));
                     coop_z80_pending_ts = 0u;
                 }
             }
 
             if (g_pending_launch) break;
 
-            if (y < JES_SCREEN_H) {
-                jes_render_scanline(&g_sys, y, g_scanline_argb);
-                jes_hstx_submit_scanline(y, g_scanline_argb);
-            }
+            jes_painter_line(&g_painter, y);
             jes_end_scanline(&g_sys, y);
 
             /* 16 slices * 50 stereo frames = exact 800 samples/frame (48.000 kHz / 60.00 Hz)
@@ -962,8 +881,17 @@ int main(void) {
             }
         }
 
+        /* Average over about 16 frames, for the menu */
+        uint32_t frame_us = time_us_32() - frame_start_us;
+        g_osd.frame_us = (g_osd.frame_us == 0u) ? frame_us : (g_osd.frame_us * 15u + frame_us + 8u) / 16u;
+        jes_pace_frame(&g_pace, frame_us, !counts_cycles);
+        g_osd.cpu_percent = (g_pace.speed * 100u + JES_PACE_FULL / 2u) / JES_PACE_FULL;
+
         if (g_pending_launch) {
             g_pending_launch = false;
+            g_osd.frame_us = 0u;
+            jes_pace_init(&g_pace);
+            jes_painter_finish(&g_painter);
             launch_sdcard_rom_hw(g_pending_rom_idx);
         }
     }

@@ -38,7 +38,7 @@ static void __no_inline_not_in_flash_func(aps6404l_probe_and_configure)(
     /* Ensure any in-flight QMI XIP fetches complete before entering direct mode */
     qmi_direct_wait_idle();
 
-    /* Direct mode at conservative slow clock (~4 MHz @ 120 MHz sys) for SPI ID probe */
+    /* Direct mode at conservative slow clock (~5 MHz @ 144 MHz sys) for SPI ID probe */
     qmi_hw->direct_csr = (30u << QMI_DIRECT_CSR_CLKDIV_LSB) | QMI_DIRECT_CSR_EN_BITS;
     qmi_direct_wait_idle();
 
@@ -51,14 +51,14 @@ static void __no_inline_not_in_flash_func(aps6404l_probe_and_configure)(
     (void)qmi_hw->direct_rx;
     qmi_hw->direct_csr &= ~QMI_DIRECT_CSR_ASSERT_CS1N_BITS;
     qmi_direct_wait_idle();
-    busy_wait_at_least_cycles(32u); /* >= 250 ns t_CPH between 0xF5 and 0x66 */
+    busy_wait_at_least_cycles(40u); /* >= 250 ns t_CPH between 0xF5 and 0x66 */
 
     /* 2. Reset Enable (0x66) + Reset (0x99) in 1-bit SPI mode */
     qmi_hw->direct_csr |= QMI_DIRECT_CSR_ASSERT_CS1N_BITS;
     (void)qmi_direct_xfer_byte(0x66u);
     qmi_hw->direct_csr &= ~QMI_DIRECT_CSR_ASSERT_CS1N_BITS;
     qmi_direct_wait_idle();
-    busy_wait_at_least_cycles(32u); /* >= 250 ns t_CPH between 0x66 and 0x99 */
+    busy_wait_at_least_cycles(40u); /* >= 250 ns t_CPH between 0x66 and 0x99 */
 
     qmi_hw->direct_csr |= QMI_DIRECT_CSR_ASSERT_CS1N_BITS;
     (void)qmi_direct_xfer_byte(0x99u);
@@ -93,8 +93,8 @@ static void __no_inline_not_in_flash_func(aps6404l_probe_and_configure)(
         qmi_direct_wait_idle();
 
         /* 5. Configure QMI M1 Timing for APS6404L-3SQR-SN (133 MHz max, 1024B page, 8us tCEM):
-         *    Target SCK <= 66 MHz -> clkdiv = ceil(clk_sys / 66 MHz), min 2 (60 MHz @ 120 MHz) */
-        uint32_t clkdiv = (clk_sys_hz + 65999999u) / 66000000u;
+         *    Target SCK <= 75 MHz -> clkdiv = ceil(clk_sys / 75 MHz), min 2 (72 MHz @ 144 MHz) */
+        uint32_t clkdiv = (clk_sys_hz + 74999999u) / 75000000u;
         if (clkdiv < 2u) clkdiv = 2u;
         if (clkdiv > 255u) clkdiv = 255u;
 

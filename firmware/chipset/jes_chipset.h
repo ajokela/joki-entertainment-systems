@@ -170,7 +170,29 @@ typedef void (*jes_launch_cb_t)(jes_system_t *sys, uint8_t rom_index, void *user
 /* Optional host callback invoked whenever RetroShield Z80 SBC writes a UART TX byte */
 typedef void (*jes_uart_tx_cb_t)(uint8_t ch, void *user_data);
 
+/*
+ * Where each 2 KB of a processor's address space is in memory. An entry holds the block's address minus the bus address it
+ * starts at, so *(entry + bus address) is the byte. jes_system.map_none means that jes_bus_read() and friends have to look:
+ * registers, mappers, and blocks that are not one piece. Reading through it is harmless, so the bus loops can read first
+ * and check later.
+ */
+typedef struct {
+    uintptr_t rd[32];
+    uintptr_t wr[32];
+} jes_memory_map_t;
+
 struct jes_system {
+    /* For the bus loops of the console. First in the struct, so the code reaches them with one short instruction. */
+    jes_memory_map_t map_65c02;
+    jes_memory_map_t map_z80;
+    uintptr_t        map_none;
+
+    /* Lines that another core may still be drawing. The chipset calls finish_lines() before it changes tiles, maps or
+     * sprites, and before it gives out sprite flags, so the picture is the same as if every line was drawn at once.
+     * Always 0 in the simulator, which does draw them at once. */
+    uint32_t lines_open;
+    void   (*finish_lines)(struct jes_system *sys);
+
     /* Operating Mode & Unlock State */
     bool     native_unlocked;
     uint8_t  unlock_stage;
@@ -197,6 +219,8 @@ struct jes_system {
     /* JES Native 9-Bit JPU Video Memory */
     uint8_t  jpu_vram[65536];     /* 64KB dedicated JPU 4bpp tiles + BG0/BG1 tilemaps */
     uint16_t jpu_pal[256];        /* 256 x 16-bit $0RGB 9-bit palette words */
+    uint16_t jpu_pal_565[256];    /* The same colours as RGB565, updated with every write */
+    uint32_t jpu_pal_writes;      /* Counts them, so the drawing side sees when its copy is old */
     uint8_t  jpu_oam[512];        /* 128 sprites (first 256B shared with NES OAM) */
 
     /* NES 2C02 Video Memory & Loopy Latches */
@@ -337,6 +361,8 @@ struct jes_system {
     uint8_t  sbc_ansi_state;      /* 0=normal, 1=ESC, 2=CSI */
     uint8_t  sbc_ansi_param;      /* Numeric CSI parameter accumulator */
     uint16_t sbc_bel_samples;     /* Remaining 48 kHz samples for 880 Hz terminal BEL beep */
+    uint32_t psg_frac, apu_frac;  /* Sound clock ticks left over from the last sample */
+
     uint32_t sbc_frame_cnt;       /* Blinking block cursor timer */
     jes_uart_tx_cb_t uart_tx_cb;
     void            *uart_tx_user_data;
@@ -359,6 +385,31 @@ struct jes_system {
     bool     ti85_on_pressed;     /* Live [ON] key state (Port $03 bit 3 is active-low) */
     bool     ti85_on_prev;        /* Previous timer tick [ON] state for rising-edge IRQ */
 };
+
+/*
+ * One picture line. jes_line_prepare() copies the registers and colours that the line needs, so it can be drawn later or
+ * on another core. Tiles, maps and sprites are read live while drawing.
+ */
+enum { JES_LINE_NES = 0, JES_LINE_JPU, JES_LINE_SMS, JES_LINE_TERMINAL, JES_LINE_TI85 };
+#define JES_LINE_SPR0_HIT      0x40u /* NES: as in $2002 */
+#define JES_LINE_SPR_OVERFLOW  0x20u /* NES: as in $2002. Master System: more than 8 sprites */
+#define JES_LINE_SPR_COLLISION 0x80u /* Master System */
+
+typedef struct {
+    uint16_t y;
+    uint8_t  kind;
+    uint8_t  ctrl;             /* NES $2000 or JPU $4110 */
+    uint8_t  mask;             /* NES $2001 */
+    uint8_t  fine_x;
+    uint8_t  mirror;           /* NES name table arrangement */
+    uint16_t v;                /* NES scroll and name table address */
+    uint8_t  vscroll;          /* Master System */
+    uint16_t scroll[4];        /* JPU: BG0 x, y, BG1 x, y */
+    const uint16_t *jpu_565;   /* JPU colours */
+    uint16_t chr_1k[8];        /* NES CHR banks */
+    uint8_t  reg[16];          /* Master System VDP registers */
+    uint8_t  pal[32];          /* NES or Master System colours */
+} jes_line_job_t;
 
 /* Lifecycle & ROM Loading */
 void jes_init(jes_system_t *sys, uint8_t *prg_arena, uint8_t *chr_arena);
@@ -393,9 +444,55 @@ void    jes_z80_mem_write(jes_system_t *sys, uint16_t addr, uint8_t val);
 uint8_t jes_z80_io_read(jes_system_t *sys, uint16_t port);
 void    jes_z80_io_write(jes_system_t *sys, uint16_t port, uint8_t val);
 
+/* Bring the memory maps up to date. Call them before a processor runs and after a write that can move a bank. */
+void jes_map_65c02(jes_system_t *sys);
+void jes_map_z80(jes_system_t *sys);
+
+/* The same as the four functions above, but one table look-up for ROM and RAM. `*slow` becomes true when a register was
+ * read or written, which can change interrupts, banks or the processor mode. */
+static inline uint8_t jes_65c02_read(jes_system_t *sys, uint16_t addr, bool is_opcode_fetch, bool *slow) {
+    uintptr_t m = sys->map_65c02.rd[addr >> 11];
+    if (m == sys->map_none) {
+        *slow = true;
+        return jes_bus_read(sys, addr, is_opcode_fetch);
+    }
+    uint8_t val = *(const uint8_t *)(m + addr);
+    /* No decimal mode on the NES: SED becomes NOP */
+    return (val == 0xF8u && is_opcode_fetch && !sys->native_unlocked) ? 0xEAu : val;
+}
+
+static inline void jes_65c02_write(jes_system_t *sys, uint16_t addr, uint8_t val, bool *slow) {
+    uintptr_t m = sys->map_65c02.wr[addr >> 11];
+    if (m != sys->map_none) {
+        *(uint8_t *)(m + addr) = val;
+        return;
+    }
+    *slow = true;
+    jes_bus_write(sys, addr, val);
+    if (addr >= 0x4020u) jes_map_65c02(sys);
+}
+
+static inline uint8_t jes_z80_read(jes_system_t *sys, uint16_t addr) {
+    uintptr_t m = sys->map_z80.rd[addr >> 11];
+    return (m != sys->map_none) ? *(const uint8_t *)(m + addr) : jes_z80_mem_read(sys, addr);
+}
+
+static inline void jes_z80_write(jes_system_t *sys, uint16_t addr, uint8_t val) {
+    uintptr_t m = sys->map_z80.wr[addr >> 11];
+    if (m != sys->map_none) {
+        *(uint8_t *)(m + addr) = val;
+        return;
+    }
+    jes_z80_mem_write(sys, addr, val);
+    jes_map_z80(sys);
+}
+
 /* Video Scanline Pipeline (called by Core 1 on RP2350B, or SDL2 frame loop in sim) */
 void jes_begin_frame(jes_system_t *sys);
-void jes_render_scanline(jes_system_t *sys, uint16_t y, uint32_t *argb_out_256);
+void jes_render_scanline(jes_system_t *sys, uint16_t y, uint32_t *argb_out_256); /* prepare + draw + finish */
+void jes_line_prepare(jes_system_t *sys, uint16_t y, jes_line_job_t *job);
+uint32_t jes_line_draw_565(const jes_system_t *sys, const jes_line_job_t *job, uint16_t *out_256); /* returns JES_LINE_SPR* */
+void jes_line_finish(jes_system_t *sys, uint8_t kind, uint32_t flags);           /* sprite flags -> status register */
 void jes_end_scanline(jes_system_t *sys, uint16_t y);
 
 /* Audio Pipeline (48 kHz 16-bit Stereo Interleaved L, R) */
@@ -411,6 +508,14 @@ static inline uint32_t jes_rgb333_to_argb(uint16_t rgb333) {
     uint32_t g8 = (g3 << 5) | (g3 << 2) | (g3 >> 1);
     uint32_t b8 = (b3 << 5) | (b3 << 2) | (b3 >> 1);
     return 0xFF000000u | (r8 << 16) | (g8 << 8) | b8;
+}
+
+/* 9-bit $0RGB -> RGB565, the same colour that jes_rgb333_to_argb() gives */
+static inline uint16_t jes_rgb333_to_565(uint16_t rgb333) {
+    uint32_t r3 = (rgb333 >> 8) & 0x7u;
+    uint32_t g3 = (rgb333 >> 4) & 0x7u;
+    uint32_t b3 = (rgb333 >> 0) & 0x7u;
+    return (uint16_t)((((r3 << 2) | (r3 >> 1)) << 11) | (((g3 << 3) | g3) << 5) | ((b3 << 2) | (b3 >> 1)));
 }
 
 #ifdef __cplusplus

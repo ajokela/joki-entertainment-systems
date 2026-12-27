@@ -17,6 +17,7 @@
 #include "jacc_cart_bridge.h"
 #include "jes_chipset.h"
 #include "jes_osd.h"
+#include "jes_pace.h"
 #include "cpu_65c02.h"
 #include "cpu_z80.h"
 #include "dock_hw.h"
@@ -1793,9 +1794,10 @@ static void test_z80_first_opcode_after_reset(void) {
 enum { DMA_WORDS = 1, DMA_WORDS_IRQ, DMA_PIXELS, DMA_RESTART };
 #define SIM_FIFO      0xF1F0u
 #define SIM_PIXEL     0x40000000u /* Marks an RGB565 pixel. TMDS symbols are 30 bits. */
-/* Time in 1/2520 us: one 120 MHz clock is 21, one 25.2 MHz pixel is 100 */
-#define T_CLK         21
-#define T_PIXEL       100
+/* Time in 1/5040 us: one 144 MHz clock is 35, one 25.2 MHz pixel is 200 */
+#define T_CLK         (5040 / (int)JES_SYS_MHZ)
+#define T_PIXEL       200
+_Static_assert(5040 % JES_SYS_MHZ == 0, "choose another unit of time");
 #define DMA_SWITCH    (30 * T_CLK) /* Loading the next block. About 15 clocks are expected, so this is pessimistic. */
 #define DMA_LATENCY   (8 * T_CLK)  /* From a free place in the FIFO to the write that fills it */
 
@@ -2129,6 +2131,95 @@ static void test_selftest_result_is_seen(void) {
     printf("  [PASS] Self-test result: sent to every terminal that opens the port, and shown in the menu OK!\n");
 }
 
+/* ============================================================================
+ * 16. A game that needs too much time gets fewer processor cycles, not fewer frames
+ * ============================================================================ */
+static uint32_t pace_frame(jes_pace_t *p, uint32_t other_us, uint32_t ns_65c02, uint32_t ns_z80, uint32_t *cycles) {
+    uint64_t ns = 0u;
+    *cycles = 0u;
+    for (int y = 0; y < 262; y++) {
+        uint32_t a = jes_pace_cycles(p, 0u, 227u), b = jes_pace_cycles(p, 1u, 254u);
+        ns += (uint64_t)a * ns_65c02 + (uint64_t)b * ns_z80;
+        *cycles += a;
+    }
+    return other_us + (uint32_t)(ns / 1000u);
+}
+
+static void test_pace(void) {
+    jes_pace_t p;
+    uint32_t cycles, us = 0u, late = 0u, lowest = UINT32_MAX;
+    jes_pace_init(&p);
+
+    /* Enough time: all cycles, for ever */
+    for (int f = 0; f < 200; f++) {
+        us = pace_frame(&p, 2000u, 225u, 0u, &cycles);
+        assert(cycles == 227u * 262u);
+        jes_pace_frame(&p, us, true);
+    }
+
+    /* Both processors: 24 ms of work in a frame of 16.7 ms. Two frames are late, then no more. */
+    for (int f = 0; f < 600; f++) {
+        us = pace_frame(&p, 2500u, 230u, 165u, &cycles);
+        jes_pace_frame(&p, us, true);
+        if (us > JES_FRAME_US) late = (uint32_t)f + 1u;
+        if (f > 60 && cycles < lowest) lowest = cycles;
+    }
+    assert(late >= 1u && late <= 4u);
+    assert(us <= JES_FRAME_US && us > JES_FRAME_US - 1000u); /* and no time is wasted */
+    assert(lowest * 100u / (227u * 262u) >= 55u);
+
+    /* Some frames have more work than others: up to 6 % between them. The speed must not run up and down with them. */
+    late = 0u;
+    for (int f = 0; f < 3000; f++) {
+        us = pace_frame(&p, 2500u, 230u, 165u, &cycles);
+        us += us * ((uint32_t)f * 7919u % 61u) / 1000u;
+        jes_pace_frame(&p, us, true);
+        if (us > JES_FRAME_US) late++;
+    }
+    assert(late <= 3000u * 5u / 100u);
+
+    /* The game needs less again: back to all cycles within 5 seconds */
+    for (int f = 0; f < 300; f++) {
+        us = pace_frame(&p, 2500u, 200u, 0u, &cycles);
+        jes_pace_frame(&p, us, true);
+        assert(us <= JES_FRAME_US);
+    }
+    assert(cycles == 227u * 262u);
+
+    /* A program that counts cycles gets all of them at once, whatever it takes */
+    p.speed = JES_PACE_FULL / 2u;
+    jes_pace_frame(&p, 30000u, false);
+    (void)pace_frame(&p, 0u, 1u, 1u, &cycles);
+    assert(cycles == 227u * 262u);
+
+    /* The menu shows it. The three signs of the line that are easy to forget in the font must not come out as a gap. */
+    {
+        static uint32_t fb[JES_SCREEN_W * JES_SCREEN_H];
+        static jes_system_t sys;
+        static uint8_t prg[32768], chr[8192];
+        jes_init(&sys, prg, chr);
+        jes_osd_state_t osd;
+        jes_osd_init(&osd, true);
+        osd.frame_us = 16340u;
+        osd.cpu_percent = 54u;
+        jes_osd_render_argb(&osd, &sys, fb);
+        const char *line = "SPEED 100%  CPU 54%  TIME USED 98%";
+        for (int i = 0; line[i] != 0; i++) {
+            int lit = 0;
+            for (int y = 51; y < 58; y++) {
+                for (int x = 16 + 6 * i; x < 21 + 6 * i; x++) lit += fb[y * JES_SCREEN_W + x] == 0xFF98B4D0u;
+            }
+            assert((lit != 0) == (line[i] != ' '));
+        }
+    }
+
+    /* A frame that takes for ever (memory card, debugger) does not stop the processor */
+    for (int f = 0; f < 50; f++) jes_pace_frame(&p, UINT32_MAX, true);
+    (void)pace_frame(&p, 0u, 1u, 1u, &cycles);
+    assert(cycles >= 227u * 262u / 4u - 1u);
+    printf("  [PASS] Speed: 60 frames per second when the time is short, all cycles for NES and Master System OK!\n");
+}
+
 int main(void) {
     printf("=== JES-01 Rev 0.7 Console Firmware Verification Suite ===\n");
     test_mcp23s17_arbiter();
@@ -2146,6 +2237,7 @@ int main(void) {
     test_z80_first_opcode_after_reset();
     test_hdmi_dma_lines();
     test_selftest_result_is_seen();
+    test_pace();
     printf("=== ALL CONSOLE FIRMWARE TESTS PASSED! ===\n");
     return 0;
 }

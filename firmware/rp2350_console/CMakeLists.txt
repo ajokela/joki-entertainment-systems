@@ -33,6 +33,7 @@ add_executable(jes_phase0_console
     src/jes_selftest.c
     src/hstx_hdmi.c
     src/jes_hdmi_lines.c
+    src/jes_painter.c
     src/jes_hdmi_audio.c
     src/esp32_ipc_client.c
     src/jacc_cart_bridge.c

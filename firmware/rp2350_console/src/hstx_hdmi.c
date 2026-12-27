@@ -9,7 +9,7 @@
  *
  * Clocking:
  *   clk_hstx = 126.000 MHz (driven from pll_usb = 126 MHz, completely decoupled
- *   from clk_sys = 120 MHz / clk_usb = 48 MHz!) -> 252 Mbps/lane DDR = 25.200 MHz
+ *   from clk_sys = 144 MHz / clk_usb = 48 MHz!) -> 252 Mbps/lane DDR = 25.200 MHz
  *   exact CEA-861 pixel clock for 640x480p60 and exact N=6144/CTS=25200 48 kHz audio.
  *
  * DMA:
@@ -62,18 +62,6 @@ uint16_t *jes_hstx_framebuffer_rgb565(void) {
 
 uint32_t jes_hstx_frame_count(void) {
     return g_lines.frames;
-}
-
-void __not_in_flash_func(jes_hstx_submit_scanline)(uint16_t nes_y, const uint32_t *argb_256) {
-    if (nes_y >= JES_SCREEN_H) return;
-    uint16_t *dst = g_fb_rgb565[nes_y];
-    for (uint32_t x = 0; x < JES_SCREEN_W; x++) {
-        uint32_t c = argb_256[x];
-        uint16_t r5 = (uint16_t)((c >> 19) & 0x1Fu);
-        uint16_t g6 = (uint16_t)((c >> 10) & 0x3Fu);
-        uint16_t b5 = (uint16_t)((c >> 3)  & 0x1Fu);
-        dst[x] = (uint16_t)((r5 << 11) | (g6 << 5) | b5);
-    }
 }
 
 uint32_t jes_hstx_push_audio(const int16_t *stereo_lr, uint32_t frames) {

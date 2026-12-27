@@ -12,6 +12,11 @@
  * (Header path retained as jes_board_rev04.h for #include compatibility.)
  * ============================================================================ */
 
+/* Clock of the RP2350B, and the whole number of clocks that take at least `ns` */
+#define JES_SYS_MHZ    144u
+#define JES_CLOCKS(ns) (((ns) * JES_SYS_MHZ + 999u) / 1000u)
+#define JES_BIT(pin)   (1u << (pin))
+
 /* Shared Pure-3.3V Dual-CPU Bus (U1A W65C02S + U1B Z84C00 CMOS Z80) */
 #define JES_PIN_CPU_D_BASE      0u   /* GPIO0..7   CPU_D0..CPU_D7 (PIO byte) */
 #define JES_PIN_PSRAM_CS_N      8u   /* GPIO8      U5 APS6404L-3SQR 8MB QSPI PSRAM */
@@ -46,7 +51,7 @@
 #define JES_PIN_CPU_A_BASE      32u  /* GPIO32..47 CPU_A0..CPU_A15 (PIO halfword) */
 
 /* ============================================================================
- * U10 MCP23S17-E/SS (POR Hi-Z Safe Control Expander, SPI1 Mode 3 @ 7.5MHz, Addr 0)
+ * U10 MCP23S17-E/SS (POR Hi-Z Safe Control Expander, SPI1 Mode 3 @ 7.2MHz, Addr 0)
  * ============================================================================ */
 #define MCP23S17_OP_WRITE       0x40u
 #define MCP23S17_OP_READ        0x41u
@@ -184,6 +189,8 @@ typedef struct {
     bool     prev_iorq_n;
     bool     driving_data;
     uint8_t  latched_read;
+    bool     int_low;       /* Level that the shared interrupt line was last set to for the Z80 */
+    bool     int_seen;      /* It was low at some time in this slice or at the end of the last one */
     uint32_t tstate_overrun;
 } jes_z80_bus_state_t;
 
@@ -192,7 +199,26 @@ static inline void jes_z80_bus_state_reset(jes_z80_bus_state_t *st) {
     st->prev_iorq_n    = true;
     st->driving_data   = false;
     st->latched_read   = 0xFFu;
+    st->int_low        = true;
+    st->int_seen       = true;
     st->tstate_overrun = 0u;
+}
+
+/*
+ * An interrupt acknowledge looks like a port read, and only ~M1 tells them apart. ~M1 is on U10, and reading it takes 4 us:
+ * more than ten instructions. But the Z80 acknowledges only an interrupt that it saw, so while the line has been high for a
+ * whole slice, every read is a port read.
+ */
+static inline void jes_hw_z80_begin_slice(jes_z80_bus_state_t *st) {
+    st->int_seen = st->int_low;
+}
+
+/* Returns the level for the interrupt line, true = low, and remembers it */
+static inline bool jes_hw_z80_note_int(jes_z80_bus_state_t *st, const jes_system_t *sys) {
+    bool low = jes_hw_z80_irq_low(sys);
+    st->int_low = low;
+    if (low) st->int_seen = true;
+    return low;
 }
 
 static inline uint32_t jes_hw_z80_budget_for_slice(jes_z80_bus_state_t *st, uint32_t requested_tstates) {
@@ -240,7 +266,7 @@ static inline void jes_hw_z80_on_clk_high(jes_z80_bus_state_t *st,
         }
     } else if (!iorq_n && st->prev_iorq_n) {
         if (wr_n) {
-            st->latched_read = jes_hw_z80_handle_iorq_read(mcp, sys, addr);
+            st->latched_read = st->int_seen ? jes_hw_z80_handle_iorq_read(mcp, sys, addr) : jes_z80_io_read(sys, addr);
             st->driving_data = true;
         } else {
             st->driving_data = false;

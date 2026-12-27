@@ -1,4 +1,5 @@
 #include "jes_osd.h"
+#include <stdio.h>
 #include <string.h>
 
 /* Minimal 5x7 pixel OSD font shared across desktop simulator and RP2350B HDMI */
@@ -8,6 +9,7 @@ static const uint8_t k_osd_font5x7[64][7] = {
     [')' - 32] = {0x10,0x08,0x04,0x04,0x04,0x08,0x10},
     ['+' - 32] = {0x00,0x04,0x04,0x1F,0x04,0x04,0x00},
     ['-' - 32] = {0x00,0x00,0x00,0x1F,0x00,0x00,0x00},
+    ['%' - 32] = {0x18,0x19,0x02,0x04,0x08,0x13,0x03},
     ['.' - 32] = {0x00,0x00,0x00,0x00,0x00,0x0C,0x0C},
     ['/' - 32] = {0x01,0x02,0x04,0x08,0x10,0x00,0x00},
     ['0' - 32] = {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E},
@@ -166,8 +168,19 @@ static void render_osd_common(const jes_osd_state_t *osd,
     } else if ((sys->z80_ctrl & JES_Z80_RUN) != 0) {
         cpu_banner = "CPU: DUAL 65C02 + Z80 (HALTED)";
     }
-    draw_text(fb32, fb16, 16, 36, cpu_banner, 0xFF98B4D0u);
-    draw_text(fb32, fb16, 16, 46, vid_banner, 0xFF98B4D0u);
+    draw_text(fb32, fb16, 16, 33, cpu_banner, 0xFF98B4D0u);
+    draw_text(fb32, fb16, 16, 42, vid_banner, 0xFF98B4D0u);
+
+    if (osd->is_hardware && osd->frame_us != 0u) {
+        /* A frame of the picture is 16667 us. When a game frame needs less, the console waits for the next one. */
+        const uint32_t frame = 16667u;
+        char line[64];
+        uint32_t game = (osd->frame_us <= frame) ? 100u : frame * 100u / osd->frame_us;
+        uint32_t used = (osd->frame_us < 160000u) ? (osd->frame_us * 100u + frame / 2u) / frame : 999u;
+        snprintf(line, sizeof(line), "SPEED %u%%  CPU %u%%  TIME USED %u%%", (unsigned)game, (unsigned)osd->cpu_percent,
+                 (unsigned)used);
+        draw_text(fb32, fb16, 16, 51, line, (game == 100u) ? 0xFF98B4D0u : 0xFFFFB420u);
+    }
 
     const char *items[JES_OSD_MAX_ITEMS];
     int count = jes_osd_item_count(osd);

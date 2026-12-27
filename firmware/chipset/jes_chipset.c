@@ -7,6 +7,12 @@
 #ifndef __not_in_flash_func
 #define __not_in_flash_func(fn) fn
 #endif
+/* A constant table that the console keeps in SRAM, next to the code that reads it on every line */
+#if defined(PICO_RP2350) || defined(PICO_ON_DEVICE)
+#define JES_FAST_TABLE(name) __attribute__((section(".time_critical.jes_tables." #name))) name
+#else
+#define JES_FAST_TABLE(name) name
+#endif
 
 /* Official NTSC 2C02 64-color RGB palette (0xFFRRGGBB) */
 static const uint32_t k_nes_palette_argb[64] = {
@@ -940,10 +946,14 @@ void jes_ti85_clear_keys(jes_system_t *sys) {
 }
 
 /* --- Internal NES PPU VRAM helpers ($0000-$3FFF) --- */
-static inline uint16_t map_ciram_addr(const jes_system_t *sys, uint16_t v) {
+static inline void finish_open_lines(jes_system_t *sys) {
+    if (sys->lines_open != 0u) sys->finish_lines(sys);
+}
+
+static inline uint16_t map_ciram_addr(uint8_t mirror_mode, uint16_t v) {
     uint16_t nt = (v >> 10) & 3u;
     uint16_t off = v & 0x03FFu;
-    switch (sys->mirror_mode) {
+    switch (mirror_mode) {
         case JES_MIRROR_HORIZONTAL: return ((nt >> 1) * 1024u) + off;
         case JES_MIRROR_VERTICAL:   return ((nt & 1u) * 1024u) + off;
         case JES_MIRROR_SINGLE0:    return off;
@@ -962,7 +972,7 @@ static uint8_t __not_in_flash_func(nes_ppu_read)(const jes_system_t *sys, uint16
         if (phys < csz) return sys->chr_mem[phys];
         return ((csz & (csz - 1u)) == 0u) ? sys->chr_mem[phys & (csz - 1u)] : sys->chr_mem[phys % csz];
     } else if (addr < 0x3F00u) {
-        return sys->nes_ciram[map_ciram_addr(sys, addr)];
+        return sys->nes_ciram[map_ciram_addr((uint8_t)sys->mirror_mode, addr)];
     } else {
         uint8_t p = addr & 0x1Fu;
         if ((p & 0x13u) == 0x10u) p &= ~0x10u;
@@ -974,6 +984,7 @@ static void __not_in_flash_func(nes_ppu_write)(jes_system_t *sys, uint16_t addr,
     addr &= 0x3FFFu;
     if (addr < 0x2000u) {
         if (sys->chr_is_ram) {
+            finish_open_lines(sys);
             uint16_t bank = sys->bank_chr_1k[addr >> 10];
             uint32_t phys = ((uint32_t)bank << 10) | (addr & 0x03FFu);
             uint32_t csz  = sys->chr_mem_size;
@@ -982,7 +993,8 @@ static void __not_in_flash_func(nes_ppu_write)(jes_system_t *sys, uint16_t addr,
             sys->chr_mem[idx] = val;
         }
     } else if (addr < 0x3F00u) {
-        sys->nes_ciram[map_ciram_addr(sys, addr)] = val;
+        finish_open_lines(sys);
+        sys->nes_ciram[map_ciram_addr((uint8_t)sys->mirror_mode, addr)] = val;
     } else {
         uint8_t p = addr & 0x1Fu;
         if ((p & 0x13u) == 0x10u) p &= ~0x10u;
@@ -1034,6 +1046,7 @@ uint8_t __not_in_flash_func(jes_bus_read)(jes_system_t *sys, uint16_t addr, bool
 
         switch (addr & 0x0007u) {
             case 2: { /* $2002 PPUSTATUS */
+                finish_open_lines(sys);
                 uint8_t st = sys->ppu_status;
                 sys->ppu_status &= ~0x80u;
                 sys->ppu_w = false;
@@ -1139,12 +1152,20 @@ static uint8_t dma_read_src_byte(jes_system_t *sys, uint16_t addr) {
     return sys->z80_bus_active ? jes_z80_mem_read(sys, addr) : jes_bus_read(sys, addr, false);
 }
 
+/* Write one JPU colour and its RGB565 copy, which the console draws with */
+static inline void jpu_set_colour(jes_system_t *sys, uint8_t i, uint16_t c) {
+    sys->jpu_pal[i] = c;
+    sys->jpu_pal_565[i] = jes_rgb333_to_565(c);
+    sys->jpu_pal_writes++;
+}
+
 static void execute_jpu_dma(jes_system_t *sys, uint8_t cmd) {
     uint32_t count = (sys->dma_len == 0) ? 65536u : sys->dma_len;
     uint8_t target = cmd & 0x03u;
     bool fill_mode = (cmd & 0x04u) != 0;
     uint8_t fixed_byte = dma_read_src_byte(sys, sys->dma_src);
 
+    if (target <= 1u) finish_open_lines(sys);
     for (uint32_t i = 0; i < count; i++) {
         uint8_t b = fill_mode ? fixed_byte : dma_read_src_byte(sys, (uint16_t)(sys->dma_src + i));
         uint32_t dst = (uint32_t)sys->dma_dst + i;
@@ -1156,9 +1177,9 @@ static void execute_jpu_dma(jes_system_t *sys, uint8_t cmd) {
             uint32_t bidx = dst & 0x01FFu;
             uint16_t cur = sys->jpu_pal[bidx >> 1];
             if ((bidx & 1u) == 0) {
-                sys->jpu_pal[bidx >> 1] = (cur & 0xFF00u) | b;
+                jpu_set_colour(sys, (uint8_t)(bidx >> 1), (uint16_t)((cur & 0xFF00u) | b));
             } else {
-                sys->jpu_pal[bidx >> 1] = (cur & 0x00FFu) | ((uint16_t)(b & 0x0Fu) << 8);
+                jpu_set_colour(sys, (uint8_t)(bidx >> 1), (uint16_t)((cur & 0x00FFu) | ((uint16_t)(b & 0x0Fu) << 8)));
             }
         }
     }
@@ -1191,6 +1212,7 @@ void __not_in_flash_func(jes_bus_write)(jes_system_t *sys, uint16_t addr, uint8_
                 case 0x2008: sys->jpu_vaddr = (sys->jpu_vaddr & 0xFF00u) | val; break;
                 case 0x2009: sys->jpu_vaddr = (sys->jpu_vaddr & 0x00FFu) | ((uint16_t)val << 8); break;
                 case 0x200A:
+                    finish_open_lines(sys);
                     sys->jpu_vram[sys->jpu_vaddr] = val;
                     sys->jpu_vaddr = (uint16_t)(sys->jpu_vaddr + jpu_vaddr_step(sys));
                     break;
@@ -1203,7 +1225,7 @@ void __not_in_flash_func(jes_bus_write)(jes_system_t *sys, uint16_t addr, uint8_
                         sys->jpu_pload_lo = val;
                         sys->jpu_pbyte_hi = true;
                     } else {
-                        sys->jpu_pal[sys->jpu_paddr] = ((uint16_t)(val & 0x07u) << 8) | sys->jpu_pload_lo;
+                        jpu_set_colour(sys, sys->jpu_paddr, (uint16_t)(((uint16_t)(val & 0x07u) << 8) | sys->jpu_pload_lo));
                         sys->jpu_paddr++;
                         sys->jpu_pbyte_hi = false;
                     }
@@ -1225,7 +1247,10 @@ void __not_in_flash_func(jes_bus_write)(jes_system_t *sys, uint16_t addr, uint8_
             }
             case 1: sys->ppu_mask = val; break;
             case 3: sys->oam_addr = val; break;
-            case 4: sys->jpu_oam[sys->oam_addr++] = val; break;
+            case 4:
+                finish_open_lines(sys);
+                sys->jpu_oam[sys->oam_addr++] = val;
+                break;
             case 5: /* $2005 PPUSCROLL */
                 if (!sys->ppu_w) {
                     sys->ppu_t = (sys->ppu_t & ~0x001Fu) | (val >> 3);
@@ -1313,6 +1338,7 @@ void __not_in_flash_func(jes_bus_write)(jes_system_t *sys, uint16_t addr, uint8_
                 break;
             case 0x4014: { /* OAM DMA */
                 uint16_t base = (uint16_t)val << 8;
+                finish_open_lines(sys);
                 for (int i = 0; i < 256; i++) {
                     sys->jpu_oam[(sys->oam_addr + i) & 0xFFu] = jes_bus_read(sys, (uint16_t)(base + i), false);
                 }
@@ -1551,352 +1577,7 @@ void jes_begin_frame(jes_system_t *sys) {
     }
 }
 
-static void render_nes_scanline(jes_system_t *sys, uint16_t y, uint32_t *out) {
-    uint32_t backdrop = k_nes_palette_argb[sys->nes_pal[0] & 0x3Fu];
-    uint8_t bg_opaque[256];
-    memset(bg_opaque, 0, sizeof(bg_opaque));
-
-    for (int x = 0; x < 256; x++) out[x] = backdrop;
-
-    /* 1. NES 2C02 Background Layer (using live Loopy ppu_v + fine ppu_x) */
-    if (sys->ppu_mask & 0x08u) {
-        uint16_t v = sys->ppu_v;
-        uint8_t fine_y = (uint8_t)((v >> 12) & 0x07u);
-        uint16_t pat_base = (sys->ppu_ctrl & 0x10u) ? 0x1000u : 0x0000u;
-
-        int px = -(int)sys->ppu_x;
-        while (px < 256) {
-            uint16_t nt_addr = 0x2000u | (v & 0x0FFFu);
-            uint8_t tile_id = nes_ppu_read(sys, nt_addr);
-            uint16_t attr_addr = 0x23C0u | (v & 0x0C00u) | ((v >> 4) & 0x38u) | ((v >> 2) & 0x07u);
-            uint8_t attr_byte = nes_ppu_read(sys, attr_addr);
-            uint8_t shift = (uint8_t)(((v >> 4) & 4u) | (v & 2u));
-            uint8_t pal_hi = (uint8_t)(((attr_byte >> shift) & 0x03u) << 2);
-
-            uint16_t chr_addr = (uint16_t)(pat_base + ((uint16_t)tile_id << 4) + fine_y);
-            uint8_t p0 = nes_ppu_read(sys, chr_addr);
-            uint8_t p1 = nes_ppu_read(sys, (uint16_t)(chr_addr + 8u));
-
-            for (int bit = 0; bit < 8; bit++, px++) {
-                if (px >= 0 && px < 256) {
-                    if (px >= 8 || (sys->ppu_mask & 0x02u)) {
-                        uint8_t c = (uint8_t)(((p0 >> (7 - bit)) & 1u) | (((p1 >> (7 - bit)) & 1u) << 1));
-                        if (c != 0) {
-                            bg_opaque[px] = 1;
-                            out[px] = k_nes_palette_argb[sys->nes_pal[pal_hi | c] & 0x3Fu];
-                        }
-                    }
-                }
-            }
-
-            /* Increment coarse X in v across nametable boundary */
-            if ((v & 0x001Fu) == 31u) {
-                v &= ~0x001Fu;
-                v ^= 0x0400u;
-            } else {
-                v++;
-            }
-        }
-    }
-
-    /* 2. NES 2C02 Sprites (64 OAM entries, 8 per scanline + Sprite 0 Hit) */
-    if (sys->ppu_mask & 0x10u) {
-        int spr_h = (sys->ppu_ctrl & 0x20u) ? 16 : 8;
-        int count = 0;
-        for (int i = 0; i < 64; i++) {
-            uint8_t sy   = sys->jpu_oam[i * 4 + 0];
-            uint8_t tile = sys->jpu_oam[i * 4 + 1];
-            uint8_t attr = sys->jpu_oam[i * 4 + 2];
-            uint8_t sx   = sys->jpu_oam[i * 4 + 3];
-
-            int row = (int)y - ((int)sy + 1);
-            if (row < 0 || row >= spr_h) continue;
-            if (count >= 8) {
-                sys->ppu_status |= 0x20u;
-                break;
-            }
-            count++;
-
-            if (attr & 0x80u) row = (spr_h - 1) - row;
-            uint16_t pat_addr;
-            if (spr_h == 8) {
-                uint16_t base = (sys->ppu_ctrl & 0x08u) ? 0x1000u : 0x0000u;
-                pat_addr = (uint16_t)(base + ((uint16_t)tile << 4) + row);
-            } else {
-                uint16_t base = (tile & 1u) ? 0x1000u : 0x0000u;
-                uint8_t t = (uint8_t)((tile & 0xFEu) + (row >= 8 ? 1 : 0));
-                pat_addr = (uint16_t)(base + ((uint16_t)t << 4) + (row & 7));
-            }
-
-            uint8_t p0 = nes_ppu_read(sys, pat_addr);
-            uint8_t p1 = nes_ppu_read(sys, (uint16_t)(pat_addr + 8u));
-            uint8_t pal_hi = (uint8_t)(0x10u | ((attr & 0x03u) << 2));
-            bool behind_bg = (attr & 0x20u) != 0;
-            bool hflip = (attr & 0x40u) != 0;
-
-            /* Sprites with lower OAM index win priority; iterate or guard overwrites */
-            for (int bit = 0; bit < 8; bit++) {
-                int px = (int)sx + bit;
-                if (px >= 256) break;
-                if (px < 8 && !(sys->ppu_mask & 0x04u)) continue;
-
-                int b = hflip ? bit : (7 - bit);
-                uint8_t c = (uint8_t)(((p0 >> b) & 1u) | (((p1 >> b) & 1u) << 1));
-                if (c == 0) continue;
-
-                if (i == 0 && bg_opaque[px] && px < 255) {
-                    sys->ppu_status |= 0x40u; /* Sprite 0 Hit! */
-                }
-                /* Only draw if higher-priority sprite hasn't claimed this pixel yet */
-                if ((bg_opaque[px] & 2u) == 0) {
-                    bg_opaque[px] |= 2u;
-                    if (!behind_bg || !(bg_opaque[px] & 1u)) {
-                        out[px] = k_nes_palette_argb[sys->nes_pal[pal_hi | c] & 0x3Fu];
-                    }
-                }
-            }
-        }
-    }
-}
-
-static void render_jpu_layer(
-    const jes_system_t *sys,
-    uint16_t map_base,
-    uint16_t scroll_x,
-    uint16_t scroll_y,
-    uint16_t y,
-    uint32_t *out,
-    uint8_t *prio_buf,
-    uint8_t layer_prio_bit
-) {
-    uint16_t wy = (scroll_y + y) & 0x01FFu;
-    uint16_t tile_y = wy >> 3;
-    uint8_t  fine_y = (uint8_t)(wy & 7u);
-
-    for (int x = 0; x < 256; x++) {
-        uint16_t wx = (scroll_x + (uint16_t)x) & 0x01FFu;
-        uint16_t tile_x = wx >> 3;
-        uint8_t  fine_x = (uint8_t)(wx & 7u);
-
-        uint32_t entry_addr = (uint32_t)map_base + (((uint32_t)tile_y * 64u + tile_x) * 2u);
-        uint16_t entry = (uint16_t)sys->jpu_vram[entry_addr]
-                       | ((uint16_t)sys->jpu_vram[entry_addr + 1u] << 8);
-
-        uint16_t tile_idx = entry & 0x03FFu;
-        uint8_t  pal_idx  = (uint8_t)((entry >> 10) & 0x07u);
-        bool     hi_prio  = (entry & 0x2000u) != 0;
-        bool     hflip    = (entry & 0x4000u) != 0;
-        bool     vflip    = (entry & 0x8000u) != 0;
-
-        uint8_t py = vflip ? (uint8_t)(7u - fine_y) : fine_y;
-        uint8_t px = hflip ? (uint8_t)(7u - fine_x) : fine_x;
-
-        /* 4bpp packed chunky tile: 32 bytes/tile, 4 bytes/row, 2 pixels/byte */
-        uint32_t t_addr = ((uint32_t)tile_idx * 32u) + ((uint32_t)py * 4u) + (px >> 1);
-        uint8_t packed = sys->jpu_vram[t_addr & 0xFFFFu];
-        uint8_t color4 = (px & 1u) ? (packed & 0x0Fu) : (packed >> 4);
-
-        if (color4 != 0) {
-            out[x] = jes_rgb333_to_argb(sys->jpu_pal[(pal_idx * 16u) + color4]);
-            prio_buf[x] = (uint8_t)(layer_prio_bit | (hi_prio ? 0x80u : 0x00u));
-        }
-    }
-}
-
-static void render_jpu_9bit_scanline(jes_system_t *sys, uint16_t y, uint32_t *out) {
-    uint32_t backdrop = jes_rgb333_to_argb(sys->jpu_pal[0]);
-    uint8_t prio_buf[256];
-    memset(prio_buf, 0, sizeof(prio_buf));
-    for (int x = 0; x < 256; x++) out[x] = backdrop;
-
-    /* Optional 256x240 8bpp Linear Chunky Bitmap Mode (uses full 256-entry 9-bit palette!) */
-    if (sys->jpu_ctrl & JES_JPU_BITMAP_MODE) {
-        uint32_t row_base = (uint32_t)y * 256u;
-        for (int x = 0; x < 256; x++) {
-            uint8_t idx = sys->jpu_vram[(row_base + (uint32_t)x) & 0xFFFFu];
-            out[x] = jes_rgb333_to_argb(sys->jpu_pal[idx]);
-        }
-    } else {
-        /* 1. BG1 Parallax Background ($A000) */
-        if (sys->jpu_ctrl & JES_JPU_BG1_EN) {
-            render_jpu_layer(sys, 0xA000u, sys->bg1_scroll_x, sys->bg1_scroll_y, y, out, prio_buf, 1u);
-        }
-        /* 2. BG0 Main Foreground ($8000) */
-        if (sys->jpu_ctrl & JES_JPU_BG0_EN) {
-            render_jpu_layer(sys, 0x8000u, sys->bg0_scroll_x, sys->bg0_scroll_y, y, out, prio_buf, 2u);
-        }
-    }
-
-    /* 3. Extended 128-Sprite Engine (Up to 32 sprites/scanline, 4bpp Palettes 8..15) */
-    if (sys->jpu_ctrl & JES_JPU_SPR_EN) {
-        uint8_t spr_claimed[256];
-        memset(spr_claimed, 0, sizeof(spr_claimed));
-        uint16_t bank_hi = (sys->jpu_ctrl & JES_JPU_SPR_BANK_HI) ? 512u : 0u;
-        int count = 0;
-
-        for (int i = 0; i < 128; i++) {
-            uint8_t sy   = sys->jpu_oam[i * 4 + 0];
-            uint8_t t_lo = sys->jpu_oam[i * 4 + 1];
-            uint8_t attr = sys->jpu_oam[i * 4 + 2];
-            uint8_t sx   = sys->jpu_oam[i * 4 + 3];
-
-            if (sy >= 240u) continue;
-            int spr_size = (attr & 0x10u) ? 16 : 8;
-            int row = (int)y - (int)sy;
-            if (row < 0 || row >= spr_size) continue;
-            if (count >= 32) break;
-            count++;
-
-            bool vflip = (attr & 0x80u) != 0;
-            bool hflip = (attr & 0x40u) != 0;
-            bool behind = (attr & 0x20u) != 0;
-            uint8_t pal = (uint8_t)(8u + (attr & 0x07u));
-            uint16_t base_tile = (uint16_t)(bank_hi | (((uint16_t)(attr & 0x08u)) << 5) | t_lo);
-
-            int ry = vflip ? (spr_size - 1 - row) : row;
-            for (int col = 0; col < spr_size; col++) {
-                int screen_x = (int)sx + col;
-                if (screen_x >= 256) break;
-                if (spr_claimed[screen_x]) continue;
-
-                int rx = hflip ? (spr_size - 1 - col) : col;
-                uint16_t sub_tile = base_tile;
-                if (spr_size == 16) {
-                    sub_tile = (uint16_t)(base_tile + (rx >= 8 ? 1u : 0u) + (ry >= 8 ? 16u : 0u));
-                }
-                uint32_t t_addr = ((uint32_t)(sub_tile & 0x07FFu) * 32u)
-                                + ((uint32_t)(ry & 7) * 4u)
-                                + ((uint32_t)(rx & 7) >> 1);
-                uint8_t packed = sys->jpu_vram[t_addr & 0xFFFFu];
-                uint8_t color4 = (rx & 1) ? (packed & 0x0Fu) : (packed >> 4);
-                if (color4 == 0) continue;
-
-                spr_claimed[screen_x] = 1;
-                bool bg_above = (prio_buf[screen_x] & 0x80u) != 0 || (behind && prio_buf[screen_x] != 0);
-                if (!bg_above) {
-                    out[screen_x] = jes_rgb333_to_argb(sys->jpu_pal[(pal * 16u) + color4]);
-                }
-            }
-        }
-    }
-}
-
-static void render_sms_scanline(jes_system_t *sys, uint16_t y, uint32_t *out) {
-    uint32_t backdrop = sms_rgb222_to_argb(sys->sms_cram[16u + (sys->sms_vdp_reg[7] & 0x0Fu)]);
-
-    /* Center 192-line SMS active area cleanly inside 240-line HDMI frame (24px top/bottom border) */
-    if (y < 24u || y >= 216u || !(sys->sms_vdp_reg[1] & 0x40u)) {
-        for (int x = 0; x < 256; x++) out[x] = backdrop;
-        return;
-    }
-
-    uint16_t sms_y = (uint16_t)(y - 24u);
-    uint8_t r0 = sys->sms_vdp_reg[0];
-    uint8_t r1 = sys->sms_vdp_reg[1];
-    uint16_t nt_base = (uint16_t)((sys->sms_vdp_reg[2] & 0x0Eu) << 10);
-    uint8_t scroll_x = sys->sms_vdp_reg[8];
-    uint8_t scroll_y = sys->sms_vscroll_latch;
-    bool lock_top2  = (r0 & 0x40u) != 0 && sms_y < 16u;
-    bool lock_rcol  = (r0 & 0x80u) != 0;
-
-    uint8_t bg_prio[256]; /* bit0: non-zero BG pixel, bit7: BG high priority over sprites */
-
-    /* 1. SMS VDP Mode 4 Background Tilemap (32x28 tiles, 4bpp planar) */
-    for (int x = 0; x < 256; x++) {
-        uint8_t sx = lock_top2 ? (uint8_t)x : (uint8_t)(x - scroll_x);
-        uint16_t sy = (lock_rcol && x >= 192) ? sms_y : (uint16_t)((sms_y + scroll_y) % 224u);
-
-        uint16_t tile_x = sx >> 3;
-        uint16_t tile_y = sy >> 3;
-        uint16_t entry_addr = (uint16_t)((nt_base + ((tile_y * 32u + tile_x) * 2u)) & 0x3FFFu);
-        uint16_t entry = (uint16_t)sys->jpu_vram[entry_addr]
-                       | ((uint16_t)sys->jpu_vram[(entry_addr + 1u) & 0x3FFFu] << 8);
-
-        uint16_t tile_idx = entry & 0x01FFu;
-        bool hflip = (entry & 0x0200u) != 0;
-        bool vflip = (entry & 0x0400u) != 0;
-        uint8_t pal_off = (entry & 0x0800u) ? 16u : 0u;
-        bool hi_prio = (entry & 0x1000u) != 0;
-
-        uint8_t px = hflip ? (uint8_t)(7u - (sx & 7u)) : (uint8_t)(sx & 7u);
-        uint8_t py = vflip ? (uint8_t)(7u - (sy & 7u)) : (uint8_t)(sy & 7u);
-
-        uint16_t row_addr = (uint16_t)(((tile_idx * 32u) + (py * 4u)) & 0x3FFFu);
-        uint8_t bit = (uint8_t)(7u - px);
-        uint8_t c = (uint8_t)(((sys->jpu_vram[row_addr + 0u] >> bit) & 1u)
-                            | (((sys->jpu_vram[row_addr + 1u] >> bit) & 1u) << 1)
-                            | (((sys->jpu_vram[row_addr + 2u] >> bit) & 1u) << 2)
-                            | (((sys->jpu_vram[row_addr + 3u] >> bit) & 1u) << 3));
-
-        out[x] = sms_rgb222_to_argb(sys->sms_cram[pal_off + c]);
-        bg_prio[x] = (c != 0) ? (uint8_t)(1u | (hi_prio ? 0x80u : 0u)) : 0u;
-    }
-
-    /* 2. SMS VDP Mode 4 Sprites (64 in SAT, up to 8 per scanline, 0xD0 terminator) */
-    uint16_t sat_base = (uint16_t)((sys->sms_vdp_reg[5] & 0x7Eu) << 7);
-    uint16_t spr_pat_hi = (sys->sms_vdp_reg[6] & 0x04u) ? 256u : 0u;
-    int spr_h = (r1 & 0x02u) ? 16 : 8;
-    bool spr_zoom = (r1 & 0x01u) != 0;
-    int eff_h = spr_zoom ? (spr_h * 2) : spr_h;
-    int eff_w = spr_zoom ? 16 : 8;
-    int x_shift = (r0 & 0x08u) ? -8 : 0;
-
-    uint8_t spr_drawn[256];
-    memset(spr_drawn, 0, sizeof(spr_drawn));
-    int count = 0;
-
-    for (int i = 0; i < 64; i++) {
-        uint8_t raw_y = sys->jpu_vram[(sat_base + (uint16_t)i) & 0x3FFFu];
-        if (raw_y == 0xD0u) break;
-
-        int sy = (int)raw_y;
-        if (sy > 0xD0) sy -= 256;
-        sy += 1;
-        int row = (int)sms_y - sy;
-        if (row < 0 || row >= eff_h) continue;
-        if (count >= 8) {
-            sys->sms_vdp_status |= 0x40u; /* Sprite Overflow */
-            break;
-        }
-        count++;
-
-        uint16_t xn_addr = (uint16_t)((sat_base + 128u + (uint16_t)i * 2u) & 0x3FFFu);
-        int sx = (int)sys->jpu_vram[xn_addr] + x_shift;
-        uint16_t pat = sys->jpu_vram[(xn_addr + 1u) & 0x3FFFu];
-        if (spr_h == 16) pat &= 0xFEu;
-        pat |= spr_pat_hi;
-
-        int py = spr_zoom ? (row >> 1) : row;
-        uint16_t tile = (uint16_t)(pat + (py >= 8 ? 1u : 0u));
-        uint16_t row_addr = (uint16_t)(((tile * 32u) + ((py & 7) * 4u)) & 0x3FFFu);
-
-        for (int col = 0; col < eff_w; col++) {
-            int screen_x = sx + col;
-            if (screen_x < 0 || screen_x >= 256) continue;
-            int px = spr_zoom ? (col >> 1) : col;
-            uint8_t bit = (uint8_t)(7 - px);
-            uint8_t c = (uint8_t)(((sys->jpu_vram[row_addr + 0u] >> bit) & 1u)
-                                | (((sys->jpu_vram[row_addr + 1u] >> bit) & 1u) << 1)
-                                | (((sys->jpu_vram[row_addr + 2u] >> bit) & 1u) << 2)
-                                | (((sys->jpu_vram[row_addr + 3u] >> bit) & 1u) << 3));
-            if (c == 0) continue;
-
-            if (spr_drawn[screen_x]) {
-                sys->sms_vdp_status |= 0x20u; /* Sprite Collision */
-                continue;
-            }
-            spr_drawn[screen_x] = 1;
-            if ((bg_prio[screen_x] & 0x80u) == 0) {
-                out[screen_x] = sms_rgb222_to_argb(sys->sms_cram[16u + c]);
-            }
-        }
-    }
-
-    /* Leftmost 8-pixel scroll-hide mask (R0 bit 5) */
-    if (r0 & 0x20u) {
-        for (int x = 0; x < 8; x++) out[x] = backdrop;
-    }
-}
+#include "jes_draw.h"
 
 static void render_sbc_terminal_scanline(const jes_system_t *sys, uint16_t y, uint32_t *out) {
     uint32_t bg, fg, hdr_bg, hdr_fg, div_col;
@@ -2103,22 +1784,77 @@ static void render_ti85_lcd_scanline(const jes_system_t *sys, uint16_t y, uint32
     }
 }
 
-void jes_render_scanline(jes_system_t *sys, uint16_t y, uint32_t *argb_out_256) {
+void __not_in_flash_func(jes_line_prepare)(jes_system_t *sys, uint16_t y, jes_line_job_t *job) {
     sys->jpu_scanline = y;
-    if (y >= JES_SCREEN_H) return;
-
-    if (sys->cpu_mode == JES_CPU_MODE_TI85) {
-        render_ti85_lcd_scanline(sys, y, argb_out_256);
-    } else if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
-        render_sbc_terminal_scanline(sys, y, argb_out_256);
-    } else if (sys->cpu_mode == JES_CPU_MODE_SMS) {
-        if (y == 24u) sys->sms_vscroll_latch = sys->sms_vdp_reg[9];
-        render_sms_scanline(sys, y, argb_out_256);
-    } else if (sys->native_unlocked && (sys->sys_ctrl & JES_SYS_JPU_EN)) {
-        render_jpu_9bit_scanline(sys, y, argb_out_256);
-    } else {
-        render_nes_scanline(sys, y, argb_out_256);
+    job->y = y;
+    switch (sys->cpu_mode) {
+        case JES_CPU_MODE_TI85:    job->kind = JES_LINE_TI85; return;
+        case JES_CPU_MODE_Z80_SBC: job->kind = JES_LINE_TERMINAL; return;
+        case JES_CPU_MODE_SMS:
+            job->kind = JES_LINE_SMS;
+            if (y == 24u) sys->sms_vscroll_latch = sys->sms_vdp_reg[9];
+            job->vscroll = sys->sms_vscroll_latch;
+            memcpy(job->reg, sys->sms_vdp_reg, 16);
+            memcpy(job->pal, sys->sms_cram, 32);
+            return;
+        default: break;
     }
+    if (sys->native_unlocked && (sys->sys_ctrl & JES_SYS_JPU_EN)) {
+        job->kind = JES_LINE_JPU;
+        job->ctrl = sys->jpu_ctrl;
+        job->scroll[0] = sys->bg0_scroll_x;
+        job->scroll[1] = sys->bg0_scroll_y;
+        job->scroll[2] = sys->bg1_scroll_x;
+        job->scroll[3] = sys->bg1_scroll_y;
+        job->jpu_565 = sys->jpu_pal_565;
+        return;
+    }
+    job->kind   = JES_LINE_NES;
+    job->ctrl   = sys->ppu_ctrl;
+    job->mask   = sys->ppu_mask;
+    job->fine_x = sys->ppu_x;
+    job->mirror = (uint8_t)sys->mirror_mode;
+    job->v      = sys->ppu_v;
+    memcpy(job->chr_1k, sys->bank_chr_1k, 16);
+    memcpy(job->pal, sys->nes_pal, 32);
+}
+
+uint32_t __not_in_flash_func(jes_line_draw_565)(const jes_system_t *sys, const jes_line_job_t *job, uint16_t *out) {
+    switch (job->kind) {
+        case JES_LINE_NES: return draw_nes(sys, job, out, false);
+        case JES_LINE_JPU: return draw_jpu(sys, job, out, false);
+        case JES_LINE_SMS: return draw_sms(sys, job, out, false);
+        default: break;
+    }
+    uint32_t argb[JES_SCREEN_W];
+    if (job->kind == JES_LINE_TI85) render_ti85_lcd_scanline(sys, job->y, argb);
+    else                            render_sbc_terminal_scanline(sys, job->y, argb);
+    for (uint32_t x = 0; x < JES_SCREEN_W; x++) out[x] = draw_argb_to_565(argb[x]);
+    return 0u;
+}
+
+void __not_in_flash_func(jes_line_finish)(jes_system_t *sys, uint8_t kind, uint32_t flags) {
+    if (kind == JES_LINE_NES)      sys->ppu_status     |= (uint8_t)(flags & (JES_LINE_SPR0_HIT | JES_LINE_SPR_OVERFLOW));
+    else if (kind == JES_LINE_SMS) sys->sms_vdp_status |= (uint8_t)(((flags & JES_LINE_SPR_OVERFLOW) << 1)
+                                                                  | ((flags & JES_LINE_SPR_COLLISION) >> 2));
+}
+
+void jes_render_scanline(jes_system_t *sys, uint16_t y, uint32_t *argb_out_256) {
+    if (y >= JES_SCREEN_H) {
+        sys->jpu_scanline = y;
+        return;
+    }
+    jes_line_job_t job;
+    uint32_t flags = 0u;
+    jes_line_prepare(sys, y, &job);
+    switch (job.kind) {
+        case JES_LINE_NES:  flags = draw_nes(sys, &job, argb_out_256, true); break;
+        case JES_LINE_JPU:  flags = draw_jpu(sys, &job, argb_out_256, true); break;
+        case JES_LINE_SMS:  flags = draw_sms(sys, &job, argb_out_256, true); break;
+        case JES_LINE_TI85: render_ti85_lcd_scanline(sys, y, argb_out_256); break;
+        default:            render_sbc_terminal_scanline(sys, y, argb_out_256); break;
+    }
+    jes_line_finish(sys, job.kind, flags);
 }
 
 void jes_end_scanline(jes_system_t *sys, uint16_t y) {
@@ -2448,6 +2184,7 @@ uint8_t __not_in_flash_func(jes_z80_io_read)(jes_system_t *sys, uint16_t port) {
                 return out;
             }
             case 0x81: { /* $BF: VDP Status Read (clears flags & releases ~INT) */
+                finish_open_lines(sys);
                 uint8_t st = sys->sms_vdp_status;
                 sys->sms_vdp_status = 0;
                 sys->sms_line_irq = false;
@@ -2589,6 +2326,7 @@ void __not_in_flash_func(jes_z80_io_write)(jes_system_t *sys, uint16_t port, uin
                 if (sys->sms_vdp_code == 3u) {
                     sys->sms_cram[sys->sms_vdp_addr & 0x1Fu] = val & 0x3Fu;
                 } else {
+                    finish_open_lines(sys);
                     sys->jpu_vram[sys->sms_vdp_addr & 0x3FFFu] = val;
                 }
                 sys->sms_vdp_read_buf = val;
@@ -2635,6 +2373,105 @@ void __not_in_flash_func(jes_z80_io_write)(jes_system_t *sys, uint16_t port, uin
     } else if (p == 0xFFu) {
         jes_bus_write(sys, 0x41FFu, val);
     }
+}
+
+/* --- Memory maps for the bus loops --- */
+#define MAP_BLOCK(ptr, addr) ((uintptr_t)(ptr) - (uintptr_t)(addr))
+
+/* `kb` KB from bus address `addr` on: `block` is their address minus `addr` */
+static inline void map_set(uintptr_t *table, uint32_t addr, uint32_t kb, uintptr_t block) {
+    for (uintptr_t *e = table + (addr >> 11), *end = e + (kb >> 1); e != end; e++) *e = block;
+}
+
+static inline uintptr_t map_none(jes_system_t *sys) {
+    return sys->map_none = (uintptr_t)sys->jpu_vram; /* 64 KB that can always be read, and that no map points to */
+}
+
+void __not_in_flash_func(jes_map_65c02)(jes_system_t *sys) {
+    uintptr_t *rd = sys->map_65c02.rd, *wr = sys->map_65c02.wr;
+    const uintptr_t none = map_none(sys);
+    if (sys->native_unlocked) {
+        map_set(rd, 0u, 8u, MAP_BLOCK(sys->low_ram, 0u));
+    } else { /* NES: 2 KB, four times */
+        for (uint32_t a = 0; a < 0x2000u; a += 0x0800u) map_set(rd, a, 2u, MAP_BLOCK(sys->low_ram, a));
+    }
+    for (uint32_t i = 0; i < 4u; i++) wr[i] = rd[i];
+    map_set(rd, 0x2000u, 16u, none);
+    map_set(wr, 0x2000u, 16u, none);
+    const uintptr_t save = MAP_BLOCK(sys->wram + (sys->bank_wram & 7u) * 8192u, 0x6000u);
+    map_set(rd, 0x6000u, 8u, save);
+    map_set(wr, 0x6000u, 8u, save);
+    for (uint32_t i = 0; i < 4u; i++) {
+        uint32_t a = 0x8000u + i * 0x2000u;
+        map_set(rd, a, 8u, MAP_BLOCK(sys->prg_rom + clamp_bank(sys->bank_prg[i], sys->prg_rom_size, 8192u) * 8192u, a));
+    }
+    map_set(wr, 0x8000u, 32u, none);
+}
+
+void __not_in_flash_func(jes_map_z80)(jes_system_t *sys) {
+    uintptr_t *rd = sys->map_z80.rd, *wr = sys->map_z80.wr;
+    const uintptr_t none = map_none(sys);
+    const uint8_t  *rom  = sys->prg_rom;
+    const uint32_t  size = sys->prg_rom_size;
+    map_set(wr, 0u, 64u, none);
+
+    if (sys->cpu_mode == JES_CPU_MODE_SMS) {
+        const bool codemasters = sys->mapper_id == 1u;
+        const uint32_t b0 = clamp_bank(sys->sms_slot[0], size, 16384u);
+        map_set(rd, 0x0000u, 16u, MAP_BLOCK(rom + b0 * 16384u, 0x0000u));
+        if (!codemasters && (b0 != 0u || size < 0x0400u)) rd[0] = none; /* the first 1 KB is always bank 0 */
+        map_set(rd, 0x4000u, 16u, MAP_BLOCK(rom + clamp_bank(sys->sms_slot[1], size, 16384u) * 16384u, 0x4000u));
+        map_set(rd, 0x8000u, 16u, MAP_BLOCK(rom + clamp_bank(sys->sms_slot[2], size, 16384u) * 16384u, 0x8000u));
+        if (codemasters) {
+            if (sys->sms_ram_ctrl & 0x80u) {
+                map_set(rd, 0xA000u, 8u, MAP_BLOCK(sys->wram, 0xA000u));
+                map_set(wr, 0xA000u, 8u, MAP_BLOCK(sys->wram, 0xA000u));
+            }
+        } else if (sys->sms_ram_ctrl & 0x08u) {
+            const uintptr_t save = MAP_BLOCK(sys->wram + ((sys->sms_ram_ctrl & 0x04u) ? 16384u : 0u), 0x8000u);
+            map_set(rd, 0x8000u, 16u, save);
+            map_set(wr, 0x8000u, 16u, save);
+        }
+        map_set(rd, 0xC000u, 8u, MAP_BLOCK(sys->z80_ram, 0xC000u));
+        map_set(rd, 0xE000u, 8u, MAP_BLOCK(sys->z80_ram, 0xE000u));
+        map_set(wr, 0xC000u, 8u, MAP_BLOCK(sys->z80_ram, 0xC000u));
+        map_set(wr, 0xE000u, 8u, MAP_BLOCK(sys->z80_ram, 0xE000u));
+        if (!codemasters) wr[31] = none; /* the bank registers are at $FFFC */
+        return;
+    }
+    if (sys->cpu_mode == JES_CPU_MODE_TI85) {
+        map_set(rd, 0x0000u, 16u, MAP_BLOCK(rom, 0u));
+        map_set(rd, 0x4000u, 16u, MAP_BLOCK(rom + ((uint32_t)(sys->ti85_rom_page & 7u) << 14), 0x4000u));
+        map_set(rd, 0x8000u, 32u, MAP_BLOCK(sys->wram, 0x8000u));
+        map_set(wr, 0x8000u, 32u, MAP_BLOCK(sys->wram, 0x8000u));
+        return;
+    }
+    if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
+        const uint32_t end = sys->sbc_rom_end;
+        for (uint32_t i = 0; i < 32u; i++) {
+            uint32_t from = i * 2048u, to = from + 2048u;
+            if (from >= end)                  rd[i] = wr[i] = MAP_BLOCK(sys->wram, 0u);
+            else if (to <= end && to <= size) rd[i] = MAP_BLOCK(rom, 0u);
+            else                              rd[i] = none;
+        }
+        return;
+    }
+    if (sys->z80_ctrl & JES_Z80_RAMBOOT) {
+        map_set(rd, 0x0000u, 8u, MAP_BLOCK(sys->wram, 0u));
+        map_set(wr, 0x0000u, 8u, MAP_BLOCK(sys->wram, 0u));
+    } else {
+        map_set(rd, 0x0000u, 8u, MAP_BLOCK(rom + clamp_bank(sys->z80_bank, size, 8192u) * 8192u, 0u));
+    }
+    map_set(rd, 0x2000u, 8u, MAP_BLOCK(rom + clamp_bank((uint32_t)sys->z80_bank + 1u, size, 8192u) * 8192u, 0x2000u));
+    for (uint32_t i = 0; i < 4u; i++) {
+        uint32_t a = 0x4000u + i * 0x2000u;
+        map_set(rd, a, 8u, MAP_BLOCK(rom + clamp_bank(sys->bank_prg[i], size, 8192u) * 8192u, a));
+    }
+    const uintptr_t shared = MAP_BLOCK(sys->wram + (sys->bank_wram & 7u) * 8192u, 0xE000u);
+    map_set(rd, 0xC000u, 8u, MAP_BLOCK(sys->z80_ram, 0xC000u));
+    map_set(wr, 0xC000u, 8u, MAP_BLOCK(sys->z80_ram, 0xC000u));
+    map_set(rd, 0xE000u, 8u, shared);
+    map_set(wr, 0xE000u, 8u, shared);
 }
 
 /* --- Audio Engine: 2A03 APU + 6-Channel Stereo Wavetable/PCM --- */
@@ -2719,7 +2556,34 @@ void __not_in_flash_func(jes_audio_tick_cpu_cycles)(jes_system_t *sys, uint32_t 
     }
 }
 
-void jes_audio_render_samples(jes_system_t *sys, int16_t *stereo_lr_out, size_t frames, bool turbo_3m58) {
+/* Run a 2A03 timer for `ticks` clocks and return how often it went round. It reloads on the clock after 0. */
+static inline uint32_t apu_run_timer(uint16_t *val, uint32_t period, uint32_t ticks) {
+    uint32_t v = *val;
+    if (ticks <= v) {
+        *val = (uint16_t)(v - ticks);
+        return 0u;
+    }
+    ticks -= v + 1u;
+    uint32_t more = (ticks > period) ? ticks / (period + 1u) : 0u; /* a silent channel often has period 0 */
+    *val = (uint16_t)(period - (ticks - more * (period + 1u)));
+    return more + 1u;
+}
+
+/* The same for an SN76489 counter, which reloads on the clock that reaches 0 (a reload value of 0 counts as 1) */
+static inline uint32_t psg_run_counter(uint16_t *cnt, uint32_t reload, uint32_t ticks) {
+    uint32_t c = *cnt;
+    uint32_t first = c ? c : 1u, each = reload ? reload : 1u;
+    if (ticks < first) {
+        *cnt = (uint16_t)(c - ticks);
+        return 0u;
+    }
+    ticks -= first;
+    uint32_t more = (ticks >= each) ? ticks / each : 0u;
+    *cnt = (uint16_t)(reload - (ticks - more * each));
+    return more + 1u;
+}
+
+void __not_in_flash_func(jes_audio_render_samples)(jes_system_t *sys, int16_t *stereo_lr_out, size_t frames, bool turbo_3m58) {
     (void)turbo_3m58;
     if (sys->cpu_mode == JES_CPU_MODE_TI85) {
         memset(stereo_lr_out, 0, frames * 2u * sizeof(int16_t));
@@ -2741,33 +2605,27 @@ void jes_audio_render_samples(jes_system_t *sys, int16_t *stereo_lr_out, size_t 
     if (sys->cpu_mode == JES_CPU_MODE_SMS) {
         /* TI SN76489 PSG @ 3.579545 MHz / 16 = 223,721.56 Hz -> 4.660866 ticks / 48 kHz sample */
         const uint32_t psg_step_fp = 1193u; /* 8.8 fixed-point */
-        static uint32_t psg_frac = 0;
 
         for (size_t s = 0; s < frames; s++) {
-            psg_frac += psg_step_fp;
-            uint32_t ticks = psg_frac >> 8;
-            psg_frac &= 0xFFu;
+            sys->psg_frac += psg_step_fp;
+            uint32_t ticks = sys->psg_frac >> 8;
+            sys->psg_frac &= 0xFFu;
 
-            for (uint32_t t = 0; t < ticks; t++) {
-                for (int i = 0; i < 3; i++) {
-                    if (sys->psg_cnt[i] > 0) sys->psg_cnt[i]--;
-                    if (sys->psg_cnt[i] == 0) {
-                        sys->psg_cnt[i] = sys->psg_tone[i];
-                        if (sys->psg_tone[i] > 1u) sys->psg_out[i] = (int8_t)-sys->psg_out[i];
-                        else                       sys->psg_out[i] = 1;
-                    }
-                }
-                if (sys->psg_cnt[3] > 0) sys->psg_cnt[3]--;
-                if (sys->psg_cnt[3] == 0) {
-                    uint8_t nr = (uint8_t)(sys->psg_tone[3] & 3u);
-                    sys->psg_cnt[3] = (nr == 0) ? 0x10u : (nr == 1) ? 0x20u : (nr == 2) ? 0x40u : sys->psg_tone[2];
-                    sys->psg_out[3] = (int8_t)-sys->psg_out[3];
-                    if (sys->psg_out[3] > 0) {
-                        uint16_t fb = (sys->psg_tone[3] & 4u)
-                            ? ((sys->psg_lfsr & 1u) ^ ((sys->psg_lfsr >> 3) & 1u))
-                            : (sys->psg_lfsr & 1u);
-                        sys->psg_lfsr = (uint16_t)((sys->psg_lfsr >> 1) | (fb << 15));
-                    }
+            for (int i = 0; i < 3; i++) {
+                uint32_t rounds = psg_run_counter(&sys->psg_cnt[i], sys->psg_tone[i], ticks);
+                if (rounds == 0u) continue;
+                if (sys->psg_tone[i] <= 1u) sys->psg_out[i] = 1;
+                else if (rounds & 1u)       sys->psg_out[i] = (int8_t)-sys->psg_out[i];
+            }
+            uint32_t nr = sys->psg_tone[3] & 3u;
+            uint32_t noise_reload = (nr == 3u) ? sys->psg_tone[2] : (0x10u << nr);
+            for (uint32_t rounds = psg_run_counter(&sys->psg_cnt[3], noise_reload, ticks); rounds != 0u; rounds--) {
+                sys->psg_out[3] = (int8_t)-sys->psg_out[3];
+                if (sys->psg_out[3] > 0) {
+                    uint16_t fb = (sys->psg_tone[3] & 4u)
+                        ? ((sys->psg_lfsr & 1u) ^ ((sys->psg_lfsr >> 3) & 1u))
+                        : (sys->psg_lfsr & 1u);
+                    sys->psg_lfsr = (uint16_t)((sys->psg_lfsr >> 1) | (fb << 15));
                 }
             }
 
@@ -2784,45 +2642,28 @@ void jes_audio_render_samples(jes_system_t *sys, int16_t *stereo_lr_out, size_t 
 
     /* 1.789773 MHz / 48000 Hz = 37.2869 CPU cycles per output sample (2A03 pulse/noise clock at CPU/2 = 18.643) */
     const uint32_t apu_step_fp = (uint32_t)(18.64346 * 256.0); /* 8-bit fractional */
-    static uint32_t frac_acc = 0;
 
     for (size_t s = 0; s < frames; s++) {
-        frac_acc += apu_step_fp;
-        uint32_t half_ticks = frac_acc >> 8;
-        frac_acc &= 0xFFu;
+        sys->apu_frac += apu_step_fp;
+        uint32_t half_ticks = sys->apu_frac >> 8;
+        sys->apu_frac &= 0xFFu;
 
         /* Step 2A03 Timers */
-        for (uint32_t t = 0; t < half_ticks; t++) {
-            for (int i = 0; i < 2; i++) {
-                jes_apu_pulse_t *p = &sys->pulse[i];
-                if (p->timer_val == 0) {
-                    p->timer_val = p->timer_period;
-                    p->duty_pos = (p->duty_pos + 1u) & 7u;
-                } else {
-                    p->timer_val--;
-                }
-            }
-            /* Triangle clocks at 2x APU rate (full 1.79 MHz CPU rate) */
-            for (int tt = 0; tt < 2; tt++) {
-                if (sys->tri.timer_val == 0) {
-                    sys->tri.timer_val = sys->tri.timer_period;
-                    if (sys->tri.length_cnt > 0 && sys->tri.linear_cnt > 0 && sys->tri.timer_period >= 2) {
-                        sys->tri.seq_pos = (sys->tri.seq_pos + 1u) & 31u;
-                    }
-                } else {
-                    sys->tri.timer_val--;
-                }
-            }
-            /* Noise LFSR */
-            uint16_t np = sys->noise.timer_period ? (sys->noise.timer_period >> 1) : 2;
-            if (sys->noise.timer_val == 0) {
-                sys->noise.timer_val = np;
-                uint8_t tap = (sys->noise.regs[2] & 0x80u) ? 6 : 1;
-                uint16_t fb = (sys->noise.lfsr & 1u) ^ ((sys->noise.lfsr >> tap) & 1u);
-                sys->noise.lfsr = (uint16_t)((sys->noise.lfsr >> 1) | (fb << 14));
-            } else {
-                sys->noise.timer_val--;
-            }
+        for (int i = 0; i < 2; i++) {
+            jes_apu_pulse_t *p = &sys->pulse[i];
+            p->duty_pos = (uint8_t)((p->duty_pos + apu_run_timer(&p->timer_val, p->timer_period, half_ticks)) & 7u);
+        }
+        /* Triangle clocks at 2x APU rate (full 1.79 MHz CPU rate) */
+        uint32_t tri_steps = apu_run_timer(&sys->tri.timer_val, sys->tri.timer_period, half_ticks * 2u);
+        if (sys->tri.length_cnt > 0 && sys->tri.linear_cnt > 0 && sys->tri.timer_period >= 2) {
+            sys->tri.seq_pos = (uint8_t)((sys->tri.seq_pos + tri_steps) & 31u);
+        }
+        /* Noise LFSR */
+        uint32_t np = sys->noise.timer_period ? (uint32_t)(sys->noise.timer_period >> 1) : 2u;
+        for (uint32_t n = apu_run_timer(&sys->noise.timer_val, np, half_ticks); n != 0u; n--) {
+            uint8_t tap = (sys->noise.regs[2] & 0x80u) ? 6 : 1;
+            uint16_t fb = (sys->noise.lfsr & 1u) ^ ((sys->noise.lfsr >> tap) & 1u);
+            sys->noise.lfsr = (uint16_t)((sys->noise.lfsr >> 1) | (fb << 14));
         }
 
         /* Mix 2A03 Channels (zero-centered so idle output is exact 0 with zero DC offset!) */

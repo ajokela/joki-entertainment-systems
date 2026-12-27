@@ -41,6 +41,8 @@ typedef struct {
     int     active_rom_idx; /* -1 when running Boot BIOS */
     uint16_t prev_buttons;  /* Edge detector for gamepad OSD navigation */
     const char *status;     /* Hardware only: self-test result, up to 37 characters (NULL = none) */
+    uint32_t frame_us;      /* Hardware only: time that one game frame takes, in microseconds (0 = not known) */
+    uint32_t cpu_percent;   /* Hardware only: share of the processor cycles that fit into it */
 } jes_osd_state_t;
 
 void jes_osd_init(jes_osd_state_t *osd, bool is_hardware);
