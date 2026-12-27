@@ -30,7 +30,8 @@ test: roms
 	  -Ifirmware/rp2350_console/include -Ifirmware/chipset -Ifirmware/common \
 	  -Ifirmware/cart_dock/include -Ifirmware/esp32_coproc/src \
 	  firmware/rp2350_console/src/mcp23s17.c firmware/rp2350_console/src/jes_selftest.c \
-	  firmware/rp2350_console/src/jes_hdmi_audio.c firmware/rp2350_console/src/esp32_ipc_client.c \
+	  firmware/rp2350_console/src/jes_hdmi_audio.c firmware/rp2350_console/src/jes_hdmi_lines.c \
+	  firmware/rp2350_console/src/esp32_ipc_client.c \
 	  firmware/rp2350_console/src/jacc_cart_bridge.c firmware/esp32_coproc/src/jes_esp_ipc.c \
 	  firmware/cart_dock/src/dock_protocol.c firmware/cart_dock/src/nes_reader.c firmware/cart_dock/src/sms_reader.c \
 	  firmware/chipset/jes_chipset.c firmware/chipset/jes_osd.c firmware/chipset/cpu_65c02.c firmware/chipset/cpu_z80.c \

@@ -3,6 +3,7 @@
  */
 
 #include "jes_selftest.h"
+#include <stdio.h>
 #include <string.h>
 
 /* ============================================================================
@@ -171,4 +172,52 @@ bool jes_selftest_run(jes_mcp23s17_t *mcp,
     if (out_report) *out_report = r;
     return r.mcp_spi_ok && r.ap2171_vbus_ok && r.cpu_65c02_ok &&
            r.cpu_z80_3v3_ok && r.z80_io_ok;
+}
+
+bool jes_selftest_describe(const jes_selftest_report_t *rep, const jes_psram_info_t *psram,
+                           char text[JES_SELFTEST_TEXT_SIZE], char line[JES_SELFTEST_LINE_SIZE]) {
+    const struct { bool ok; const char *name; } parts[] = {
+        { psram->memtest_ok,   " PSRAM"  },
+        { rep->mcp_spi_ok,     " U10"    },
+        { rep->ap2171_vbus_ok, " U11"    },
+        { rep->cpu_65c02_ok,   " 65C02"  },
+        { rep->cpu_z80_3v3_ok, " Z80"    },
+        { rep->z80_io_ok,      " Z80-IO" },
+    };
+    bool ok = true;
+    size_t n = (size_t)snprintf(line, JES_SELFTEST_LINE_SIZE, "CHECK:");
+    for (size_t i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
+        if (parts[i].ok) continue;
+        ok = false;
+        n += (size_t)snprintf(&line[n], JES_SELFTEST_LINE_SIZE - n, "%s", parts[i].name);
+    }
+    if (ok) snprintf(line, JES_SELFTEST_LINE_SIZE, "SELF-TEST: OK");
+
+    n = 0u;
+    if (!psram->memtest_ok) {
+        n = (size_t)snprintf(text, JES_SELFTEST_TEXT_SIZE,
+                             "[JES ERROR] U5 APS6404L QSPI PSRAM init failed (MFID=0x%02X KGD=0x%02X memtest=0)\r\n",
+                             psram->mfid, psram->kgd);
+    }
+    snprintf(&text[n], JES_SELFTEST_TEXT_SIZE - n,
+             "[JES SELFTEST] %s | U5_PSRAM=%d(ID=%02X/%02X) U10_MCP=%d U11_AP2171=%d "
+             "U1A_65C02=%d(0x%02X) U1B_Z80_3V3=%d(0x%02X) Z80_IO=%d(0x%02X)\r\n",
+             ok ? "PASS" : "CHECK",
+             psram->memtest_ok, psram->mfid, psram->kgd,
+             rep->mcp_spi_ok, rep->ap2171_vbus_ok,
+             rep->cpu_65c02_ok, rep->w65c02_observed_val,
+             rep->cpu_z80_3v3_ok, rep->z80_observed_mem_val,
+             rep->z80_io_ok, rep->z80_observed_io_val);
+    return ok;
+}
+
+uint32_t jes_greeting_next(jes_greeting_t *g, bool port_open, uint32_t now_ms, uint32_t room) {
+    if (port_open && !g->open) {
+        g->opened_ms = now_ms;
+        g->sent = 0u;
+    }
+    g->open = port_open;
+    if (!port_open || !g->text || (now_ms - g->opened_ms) < JES_GREETING_DELAY_MS) return 0u;
+    uint32_t left = (uint32_t)strlen(g->text) - g->sent;
+    return (left < room) ? left : room;
 }

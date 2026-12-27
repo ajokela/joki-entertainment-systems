@@ -2,6 +2,7 @@
 #define JES_SELFTEST_H
 
 #include "jes_board_rev04.h"
+#include "jes_psram.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -56,5 +57,28 @@ typedef struct {
 bool jes_selftest_run(jes_mcp23s17_t *mcp,
                       const jes_selftest_hal_t *hal,
                       jes_selftest_report_t *out_report);
+
+#define JES_SELFTEST_TEXT_SIZE 256u /* For the USB serial port */
+#define JES_SELFTEST_LINE_SIZE 38u  /* For the menu: 37 characters, as many as fit on the screen */
+
+/* Describe the result for the USB serial port and for the on-screen menu. Returns true iff everything passed. */
+bool jes_selftest_describe(const jes_selftest_report_t *rep, const jes_psram_info_t *psram,
+                           char text[JES_SELFTEST_TEXT_SIZE], char line[JES_SELFTEST_LINE_SIZE]);
+
+/*
+ * A text for everyone who opens the serial port. Whatever is written before a PC has opened it is lost, and the self-test
+ * is long over by then. So the text waits here and goes out again each time the port is opened.
+ */
+#define JES_GREETING_DELAY_MS 200u /* Time for the terminal to get ready to read */
+
+typedef struct {
+    const char *text;
+    uint32_t    sent;      /* Bytes sent since the port was opened. The caller adds what it has sent. */
+    uint32_t    opened_ms;
+    bool        open;
+} jes_greeting_t;
+
+/* How many bytes to send now, from &text[sent]. Never more than `room`. */
+uint32_t jes_greeting_next(jes_greeting_t *g, bool port_open, uint32_t now_ms, uint32_t room);
 
 #endif /* JES_SELFTEST_H */

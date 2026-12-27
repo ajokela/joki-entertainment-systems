@@ -105,6 +105,7 @@ typedef struct {
     bool reset_released;      /* W65C02S CPU_RESB == 1 */
     bool z80_reset_released;  /* Z84C00  Z80_RESB == 1 */
     bool z80_busack_confirmed;
+    bool z80_start_over;      /* The Z80 was only parked since its reset: reset it again before it gets the bus */
     bool acc_vbus_en;
     bool acc_fault_latched;
     uint8_t acc_attach_cnt;

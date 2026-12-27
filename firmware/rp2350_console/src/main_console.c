@@ -15,7 +15,7 @@
  *     Select+Start reset, and J_ACC NES/SMS Cartridge Reader Dock hot-loading
  *
  * Core 1 (HDMI Video+Audio / ESP32 Bluepad32 IPC / J_ACC PIO-USB Host):
- *   - Runs 640x480p60 HDMI + 48 kHz L-PCM Audio Data Islands via chained 2-channel HSTX DMA IRQ
+ *   - Runs 640x480p60 HDMI + 48 kHz L-PCM Audio Data Islands. The DMA plays a ring of 32 prepared lines by itself
  *   - Polls U3 (ESP32-WROOM-32E) over mutex-guarded SPI1 (Mode 3) for 4x BT gamepads + keyboard
  *   - Runs serialized TinyUSB Host (PIO-USB GPIO20/21); Core 0 exclusively owns U10 MCP23S17!
  */
@@ -54,6 +54,8 @@ extern uint16_t *jes_hstx_framebuffer_rgb565(void);
 extern void      jes_hstx_set_aspect_4_3(bool wide_4_3);
 extern uint32_t  jes_hstx_frame_count(void);
 extern void      jes_usb_cdc_stdio_init(void);
+extern void      jes_usb_cdc_set_greeting(const char *text);
+extern void      jes_usb_cdc_task(void);
 
 static jes_system_t       g_sys;
 static jes_mcp23s17_t     g_mcp;
@@ -62,6 +64,8 @@ static jacc_cart_client_t g_jacc;
 static jes_osd_state_t    g_osd;
 static mutex_t            g_spi1_lock;
 static bool               g_psram_ok = false;
+static char               g_selftest_text[JES_SELFTEST_TEXT_SIZE]; /* For the USB serial port */
+static char               g_selftest_line[JES_SELFTEST_LINE_SIZE]; /* For the on-screen menu */
 
 /* Diagnostic SRAM fallback arenas if U5 QSPI PSRAM fails bring-up self-test (prevents BusFault) */
 static uint8_t s_fallback_prg[32768];
@@ -187,7 +191,7 @@ static inline uint8_t read_data_bus(void) {
  * Mutex-Guarded Shared SPI1 Transport (Mode 3: U10 MCP23S17 + U3 ESP32 IPC)
  *
  * A mutex and not a critical_section, because interrupts must stay on during a transfer: one 32-byte ESP32
- * packet takes 34 us at 7.5 MHz and Core 1 has to serve the HDMI interrupt every 31.75 us.
+ * packet takes 34 us at 7.5 MHz, and the USB host on Core 1 cannot wait that long.
  * No interrupt handler may use SPI1.
  * ============================================================================ */
 static void spi1_mcp_xfer(const uint8_t *tx, uint8_t *rx, size_t len, void *ctx) {
@@ -383,15 +387,15 @@ static void __not_in_flash_func(hw_z80_drain_service_cb)(void *ctx) {
 
 /* Execute `tstates` clocked cycles on physical U1B (Z84C0010PEG CMOS Z80) from SRAM */
 static void __no_inline_not_in_flash_func(run_physical_z80_tstates)(uint32_t tstates) {
+    jes_mcp_set_bus_owner(&g_mcp, JES_BUS_OWNER_Z80);
     if (g_sys.z80_reset_req) {
         g_sys.z80_reset_req = false;
         jes_z80_bus_state_reset(&g_z80_bus);
         set_data_bus_in();
-        /* Independent Z84C00 reset on U10 GPB0 — never resets W65C02S! */
+        /* Independent Z84C00 reset on U10 GPB0 — never resets W65C02S! The Z80 owns the bus here, so it starts at $0000
+         * with its first opcode read in the loop below. */
         jes_mcp_pulse_z80_reset(&g_mcp, 50u);
     }
-
-    jes_mcp_set_bus_owner(&g_mcp, JES_BUS_OWNER_Z80);
     uint32_t target = jes_hw_z80_budget_for_slice(&g_z80_bus, tstates);
     if (target == 0u) {
         return;
@@ -475,7 +479,7 @@ static void selftest_hw_z80_step(uint8_t (*mem_read)(uint16_t, void *),
     busy_wait_at_least_cycles(24u);
 }
 
-static bool run_hw_bringup_selftest(const jes_psram_info_t *psram) {
+static void run_hw_bringup_selftest(const jes_psram_info_t *psram) {
     jes_selftest_hal_t hal = {
         .ctx = NULL,
         .step_65c02_cycle = selftest_hw_65c02_step,
@@ -483,16 +487,9 @@ static bool run_hw_bringup_selftest(const jes_psram_info_t *psram) {
         .on_cpu_reset     = NULL,
     };
     jes_selftest_report_t rep;
-    bool ok = jes_selftest_run(&g_mcp, &hal, &rep);
-    printf("[JES SELFTEST] %s | U5_PSRAM=%d(ID=%02X/%02X) U10_MCP=%d U11_AP2171=%d "
-           "U1A_65C02=%d(0x%02X) U1B_Z80_3V3=%d(0x%02X) Z80_IO=%d(0x%02X)\n",
-           (ok && psram->memtest_ok) ? "PASS" : "CHECK",
-           psram->memtest_ok ? 1 : 0, psram->mfid, psram->kgd,
-           rep.mcp_spi_ok, rep.ap2171_vbus_ok,
-           rep.cpu_65c02_ok, rep.w65c02_observed_val,
-           rep.cpu_z80_3v3_ok, rep.z80_observed_mem_val,
-           rep.z80_io_ok, rep.z80_observed_io_val);
-    return ok && psram->memtest_ok;
+    (void)jes_selftest_run(&g_mcp, &hal, &rep);
+    (void)jes_selftest_describe(&rep, psram, g_selftest_text, g_selftest_line);
+    jes_usb_cdc_set_greeting(g_selftest_text);
 }
 
 /* ============================================================================
@@ -679,10 +676,6 @@ int main(void) {
     /* 2. Initialize U5 8 MB QSPI PSRAM (APS6404L-3SQR-SN on GPIO8 = QMI CS1n) */
     jes_psram_info_t psram_info;
     g_psram_ok = jes_psram_init(120 * MHZ, &psram_info);
-    if (!g_psram_ok) {
-        printf("[JES ERROR] U5 APS6404L QSPI PSRAM init failed (MFID=0x%02X KGD=0x%02X memtest=%d)\n",
-               psram_info.mfid, psram_info.kgd, psram_info.memtest_ok ? 1 : 0);
-    }
 
     /* 3. Configure shared dual-CPU bus GPIOs BEFORE U10 reset/BUSACK clocking */
     for (uint u = 0; u < 8; u++)  { gpio_init(JES_PIN_CPU_D_BASE + u); gpio_set_dir(JES_PIN_CPU_D_BASE + u, GPIO_IN); }
@@ -714,8 +707,9 @@ int main(void) {
     esp_ipc_transport_t esp_io = { .spi_xfer = spi1_esp_xfer, .delay_us = bus_delay_us, .ctx = NULL };
     esp_ipc_init(&g_esp, esp_io);
 
-    /* 5. Run non-destructive bring-up self-test (logs over USB-CDC; keeps J_ACC cold!) */
-    (void)run_hw_bringup_selftest(&psram_info);
+    /* 5. Run non-destructive bring-up self-test (keeps J_ACC cold!). Its result goes to every terminal that opens the
+     * USB serial port, and into the on-screen menu. */
+    run_hw_bringup_selftest(&psram_info);
 
     /* 6. Initialize portable JES chipset, shared OSD & Boot Menu BIOS */
     jes_init(&g_sys,
@@ -724,6 +718,7 @@ int main(void) {
     /* Register live Z80 bus-servicing ~BUSREQ drain hook AFTER g_sys memory arenas are valid */
     jes_mcp_set_z80_service_cb(&g_mcp, hw_z80_drain_service_cb, NULL);
     jes_osd_init(&g_osd, true);
+    g_osd.status = g_selftest_line;
     g_sys.launch_cb = on_bios_launch_cb;
     g_sys.launch_user_data = NULL;
     g_sys.uart_tx_cb = hw_sbc_uart_tx_cb;
@@ -742,7 +737,7 @@ int main(void) {
     /* 7. Launch Core 1 HSTX HDMI+Audio, ESP32 Bluepad32 IPC & J_ACC PIO-USB Host */
     multicore_launch_core1(core1_media_and_ipc_entry);
     while (!g_core1_started) {
-        tight_loop_contents();
+        jes_usb_cdc_task();
     }
 
     /* 8. Grant bus to W65C02S (with Z84C00 verified in ~BUSACK=0 High-Z!) and boot the BIOS Menu! */
@@ -753,11 +748,11 @@ int main(void) {
 
     /* 9. Main 60 Hz frame-locked dual-CPU execution loop */
     while (true) {
-        /* Sync game frame pacing cleanly to the 60 Hz HSTX HDMI vertical refresh */
-        while (jes_hstx_frame_count() == last_hdmi_frame) {
-            tud_task();
-            tight_loop_contents();
-        }
+        /* Sync game frame pacing cleanly to the 60 Hz HSTX HDMI vertical refresh. The USB serial port gets its turn at
+         * least once, even when a game needs longer than a frame. */
+        do {
+            jes_usb_cdc_task();
+        } while (jes_hstx_frame_count() == last_hdmi_frame);
         last_hdmi_frame = jes_hstx_frame_count();
 
         /* Service J_ACC USB-C cold-socket CC1/CC2 Rd attach gating & AP2171WG-7 ~FLG cutoff on Core 0

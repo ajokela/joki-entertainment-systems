@@ -8,6 +8,7 @@
 
 #include "pico/stdlib.h"
 #include "pico/stdio/driver.h"
+#include "jes_selftest.h"
 #include "tusb.h"
 #include <string.h>
 
@@ -86,7 +87,28 @@ uint16_t const *tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
     return g_desc_str;
 }
 
+/* TinyUSB's device side belongs to core 0. What core 1 prints (devices on J_ACC) waits here for jes_usb_cdc_task(). */
+#define CORE1_TEXT_SIZE 512u /* Power of 2 */
+static char              g_core1_text[CORE1_TEXT_SIZE];
+static volatile uint32_t g_core1_wr;
+static volatile uint32_t g_core1_rd;
+
+static jes_greeting_t g_greeting;
+
+static void core1_text_put(const char *buf, int length) {
+    uint32_t wr = g_core1_wr;
+    for (int i = 0; i < length && (wr - g_core1_rd) < CORE1_TEXT_SIZE; i++) {
+        g_core1_text[wr++ & (CORE1_TEXT_SIZE - 1u)] = buf[i];
+    }
+    __dmb();
+    g_core1_wr = wr;
+}
+
 static void jes_cdc_out_chars(const char *buf, int length) {
+    if (get_core_num() != 0u) {
+        core1_text_put(buf, length);
+        return;
+    }
     if (!tud_cdc_connected()) return;
     int sent = 0;
     absolute_time_t deadline = make_timeout_time_ms(50);
@@ -102,7 +124,7 @@ static void jes_cdc_out_chars(const char *buf, int length) {
 }
 
 static void jes_cdc_out_flush(void) {
-    if (tud_cdc_connected()) {
+    if (get_core_num() == 0u && tud_cdc_connected()) {
         tud_cdc_write_flush();
         tud_task();
     }
@@ -119,6 +141,39 @@ static stdio_driver_t g_jes_cdc_stdio_driver = {
     .in_chars  = jes_cdc_in_chars,
     .crlf_enabled = true,
 };
+
+/* `text` goes to every terminal that opens the port. It must stay valid. */
+void jes_usb_cdc_set_greeting(const char *text) {
+    g_greeting = (jes_greeting_t){ .text = text };
+}
+
+/* Serve the USB serial port. Core 0 only, as often as possible. Never waits. */
+void jes_usb_cdc_task(void) {
+    tud_task();
+    const bool open = tud_cdc_connected();
+
+    uint32_t n = jes_greeting_next(&g_greeting, open, to_ms_since_boot(get_absolute_time()),
+                                   open ? tud_cdc_write_available() : 0u);
+    if (n > 0u) {
+        g_greeting.sent += tud_cdc_write(&g_greeting.text[g_greeting.sent], n);
+        tud_cdc_write_flush();
+    }
+
+    const uint32_t wr = g_core1_wr;
+    uint32_t rd = g_core1_rd;
+    if (rd == wr) return;
+    __dmb();
+    if (open) {
+        while (rd != wr && tud_cdc_write_available() > 0u) {
+            tud_cdc_write_char(g_core1_text[rd++ & (CORE1_TEXT_SIZE - 1u)]);
+        }
+        tud_cdc_write_flush();
+    } else {
+        rd = wr; /* Nobody is listening */
+    }
+    __dmb();
+    g_core1_rd = rd;
+}
 
 void jes_usb_cdc_stdio_init(void) {
     tud_init(BOARD_TUD_RHPORT);

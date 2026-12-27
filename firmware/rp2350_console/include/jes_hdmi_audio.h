@@ -24,6 +24,8 @@ extern "C" {
 #define JES_HDMI_ACR_N          6144u
 #define JES_HDMI_ACR_CTS        25200u
 #define JES_HDMI_AUDIO_RING_LEN 2048u /* Stereo frames (power of 2, ~42.6 ms @ 48 kHz) */
+#define JES_HDMI_ISLAND_WORDS   44u   /* One Data Island with one packet, in pixel clocks and in HSTX words */
+#define JES_HDMI_ISLAND_SAMPLES 2u    /* Stereo samples in each sound packet */
 
 /* 10-bit TMDS control symbols */
 #define JES_TMDS_CTRL_00        0x354u
@@ -81,6 +83,14 @@ void     jes_hdmi_audio_ring_init(jes_hdmi_audio_ring_t *r);
 uint32_t jes_hdmi_audio_ring_level(const jes_hdmi_audio_ring_t *r);
 uint32_t jes_hdmi_audio_ring_push(jes_hdmi_audio_ring_t *r, const int16_t *stereo_lr, uint32_t frames);
 uint32_t jes_hdmi_audio_ring_pop(jes_hdmi_audio_ring_t *r, int16_t *stereo_lr, uint32_t max_frames);
+
+/*
+ * The fast way for the HDMI interrupt: take two stereo samples from the ring and write the finished Data Island. Gives
+ * the same 44 words as jes_hdmi_build_audio_sample_packet() + jes_hdmi_encode_data_island(HSYNC=0, VSYNC=1), with tables
+ * instead of bit loops. Returns false and writes nothing when fewer than two samples are there.
+ */
+void jes_hdmi_audio_tables_init(void);
+bool jes_hdmi_audio_ring_pop_island(jes_hdmi_audio_ring_t *r, uint32_t out[JES_HDMI_ISLAND_WORDS]);
 
 #ifdef __cplusplus
 }

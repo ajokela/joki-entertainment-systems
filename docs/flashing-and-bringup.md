@@ -32,7 +32,7 @@ This guide walks through bringing up all three JES Phase 0 boards safely in orde
    ```bash
    screen /dev/cu.usbmodem* 115200
    ```
-4. Reset the board and verify the bring-up self-test line. *Today's firmware prints it before the serial port is open, so it is always lost. Until that is fixed (`firmware-todo.md`, point 3), a missing line says nothing about the board:*
+4. Read the bring-up self-test line. The console sends it each time a terminal opens the port, and the hardware menu (Home button) shows the short form:
    ```text
    [JES SELFTEST] PASS | U5_PSRAM=1(ID=0D/5D) U10_MCP=1 U11_AP2171=1 U1A_65C02=1(0x5A) U1B_Z80_3V3=1(0xC3) Z80_IO=1(0xC3)
    ```
@@ -66,7 +66,7 @@ Remove the `ESP_IO0` jumper and power-cycle the console. The blue `BT_LED` (`D2`
 
 1. Format a microSD card as **FAT32** and create `/roms/` (and optionally `/saves/`).
 2. Copy the 5 built-in JES/SMS test ROMs from `sdcard/roms/` plus any `.nes` / `.sms` dumps into `/roms/`, and insert the card into the console's microSD slot.
-3. Connect an HDMI cable from `J_HDMI` to a TV/monitor — you should see the 640×480p60 **JES Boot Menu** with crisp 48 kHz HDMI audio. *Today's firmware loses the picture while it sends sound. Do point 1 of `firmware-todo.md` first, or a good board will look dead.*
+3. Connect an HDMI cable from `J_HDMI` to a TV/monitor — you should see the 640×480p60 **JES Boot Menu** with crisp 48 kHz HDMI audio. *If there is no picture, `firmware-todo.md`, point 1, says how to try it without sound.*
 4. Put your **8BitDo SN30 Pro (Hall Effect)** into pairing mode:
    - Press **Start + Y** (Switch mode, recommended) or **Start + B** (D-Input), then hold the top **Pair** button until the LEDs cycle.
    - Wait 2–5 seconds: the controller gives a short rumble confirmation, its Player 1 LED lights, and `BT_LED` turns solid blue.

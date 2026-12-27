@@ -334,3 +334,82 @@ uint32_t __not_in_flash_func(jes_hdmi_audio_ring_pop)(jes_hdmi_audio_ring_t *r, 
     r->rd_idx = rd + max_frames;
     return max_frames;
 }
+
+/* --- Two samples from the ring to a finished Data Island, with tables --- */
+
+static uint8_t  g_bch_table[256];     /* ECC after one more byte, index = ECC so far ^ byte */
+static uint32_t g_header_lane[2][32]; /* Lane 0 of the packet body. [1] = the first sample starts a 192-frame block */
+static uint32_t g_sample_lanes[16];   /* Lanes 1 and 2 of one clock. Index: 2 bits of subpacket 0, 2 bits of subpacket 1 */
+static uint32_t g_island_edge[2];     /* Preamble and guard band */
+
+void jes_hdmi_audio_tables_init(void) {
+    for (uint32_t i = 0; i < 256u; i++) {
+        uint8_t byte = (uint8_t)i;
+        g_bch_table[i] = jes_hdmi_bch_ecc(&byte, 1u);
+    }
+    for (uint32_t i = 0; i < 16u; i++) {
+        uint8_t even = (uint8_t)((i & 1u) | ((i >> 1) & 2u));
+        uint8_t odd  = (uint8_t)(((i >> 1) & 1u) | ((i >> 2) & 2u));
+        g_sample_lanes[i] = pack_tmds_triplet(0u, k_terc4[even], k_terc4[odd]);
+    }
+    /* Everything but the samples is the same in every packet, so take it from the normal encoder */
+    static const int16_t silence[2u * JES_HDMI_ISLAND_SAMPLES];
+    uint32_t words[JES_HDMI_ISLAND_WORDS];
+    for (uint32_t start = 0; start < 2u; start++) {
+        jes_hdmi_packet_t pkt;
+        uint8_t frame = start ? 0u : 2u;
+        jes_hdmi_build_audio_sample_packet(&pkt, silence, JES_HDMI_ISLAND_SAMPLES, &frame);
+        jes_hdmi_encode_data_island(&pkt, false, true, words);
+        for (uint32_t i = 0; i < 32u; i++) {
+            g_header_lane[start][i] = words[10u + i] & 0x3FFu;
+        }
+    }
+    g_island_edge[0] = words[0];
+    g_island_edge[1] = words[8];
+}
+
+/* One stereo sample as a subpacket: lo = SB0..3, hi = SB4..7 (24-bit samples with 8 zero bits at the bottom) */
+static inline void sample_subpacket(uint32_t left, uint32_t right, uint8_t frame, uint32_t *lo, uint32_t *hi) {
+    uint32_t c  = iec60958_channel_status_bit(frame);
+    uint32_t pl = even_parity24(left) ^ c;
+    uint32_t pr = even_parity24(right) ^ c;
+    uint32_t status = (c << 2) | (pl << 3) | (c << 6) | (pr << 7);
+    uint32_t ecc = g_bch_table[left & 0xFFu]; /* SB0 is 0 and changes nothing */
+    ecc = g_bch_table[ecc ^ (left >> 8)];
+    ecc = g_bch_table[ecc];                   /* SB3 = 0 */
+    ecc = g_bch_table[ecc ^ (right & 0xFFu)];
+    ecc = g_bch_table[ecc ^ (right >> 8)];
+    ecc = g_bch_table[ecc ^ status];
+    *lo = left << 8;
+    *hi = right | (status << 16) | (ecc << 24);
+}
+
+bool __not_in_flash_func(jes_hdmi_audio_ring_pop_island)(jes_hdmi_audio_ring_t *r, uint32_t out[JES_HDMI_ISLAND_WORDS]) {
+    uint32_t rd = r->rd_idx;
+    if (r->wr_idx - rd < JES_HDMI_ISLAND_SAMPLES) return false;
+    __asm__ volatile ("" ::: "memory");
+
+    uint32_t a[2], b[2];
+    uint8_t frame = r->iec_frame_cnt;
+    const uint32_t *header = g_header_lane[frame == 0u];
+    const int16_t *s0 = &r->samples[(rd & (JES_HDMI_AUDIO_RING_LEN - 1u)) * 2u];
+    const int16_t *s1 = &r->samples[((rd + 1u) & (JES_HDMI_AUDIO_RING_LEN - 1u)) * 2u];
+    sample_subpacket((uint16_t)s0[0], (uint16_t)s0[1], frame, &a[0], &a[1]);
+    sample_subpacket((uint16_t)s1[0], (uint16_t)s1[1], (uint8_t)(frame + 1u), &b[0], &b[1]);
+    r->iec_frame_cnt = (frame + 2u >= 192u) ? 0u : (uint8_t)(frame + 2u);
+    __asm__ volatile ("" ::: "memory");
+    r->rd_idx = rd + JES_HDMI_ISLAND_SAMPLES;
+
+    for (uint32_t i = 0; i < 8u; i++) out[i] = g_island_edge[0];
+    out[8] = out[9] = out[42] = out[43] = g_island_edge[1];
+    out += 10;
+    for (uint32_t half = 0; half < 2u; half++) {
+        uint32_t wa = a[half], wb = b[half];
+        for (uint32_t i = 0; i < 16u; i++) {
+            *out++ = *header++ | g_sample_lanes[(wa & 3u) | ((wb & 3u) << 2)];
+            wa >>= 2;
+            wb >>= 2;
+        }
+    }
+    return true;
+}

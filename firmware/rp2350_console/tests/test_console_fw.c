@@ -11,6 +11,7 @@
 #include "jes_hid_kbd.h"
 #include "jes_selftest.h"
 #include "jes_hdmi_audio.h"
+#include "jes_hdmi_lines.h"
 #include "esp32_ipc_client.h"
 #include "jes_esp_ipc.h"
 #include "jacc_cart_bridge.h"
@@ -41,6 +42,8 @@ typedef struct {
     uint32_t z80_clks_since_busrq;
     uint32_t busack_delay_clks; /* Required Z80_CLK edges before ~BUSACK asserts LOW (default 6) */
     bool     z80_in_busack_hiz;
+    uint32_t z80_reset_clks;    /* Z80_CLK cycles since ~RESET went low. The Z84C00 needs 3 */
+    bool     z80_floating_op;   /* The Z80 has read an opcode while nobody was driving D0..7, and will run it */
     bool     z80_m1_low;
     bool     cc1_rd_attached;
     bool     cc2_rd_attached;
@@ -60,10 +63,17 @@ static void mock_pulse_z80_clk(uint32_t cycles, void *ctx) {
     uint8_t olata = m->regs[MCP23S17_REG_OLATA];
     uint8_t olatb = m->regs[MCP23S17_REG_OLATB];
     m->z80_clks += cycles;
+    if ((olatb & MCP_BITB_Z80_RESB) == 0u) {
+        m->z80_reset_clks += cycles;
+        if (m->z80_reset_clks >= 3u) m->z80_floating_op = false; /* Starts again at $0000 */
+    }
     if ((olatb & MCP_BITB_Z80_RESB) != 0u && (olata & MCP_BIT_Z80_BUSRQ_N) == 0u) {
         assert((olata & MCP_BIT_BE_6502) == 0u);
         m->z80_clks_since_busrq += cycles;
-        if (m->z80_clks_since_busrq >= m->busack_delay_clks) {
+        if (m->z80_clks_since_busrq >= m->busack_delay_clks && !m->z80_in_busack_hiz) {
+            /* ~BUSREQ is only honoured at the end of an M-cycle (Zilog UM0080). The Z80 has read one more byte by
+             * then, and these clocks come with D0..7 floating. */
+            m->z80_floating_op   = true;
             m->z80_in_busack_hiz = true;
         }
     }
@@ -87,6 +97,10 @@ static void mock_mcp_spi(const uint8_t *tx, uint8_t *rx, size_t len, void *ctx) 
                 assert((olatb & MCP_BITB_ESP_RST_N) == 0u);
             }
             /*Per Zilog UM0080, ~RESET=0 exits ~BUSACK and drives ~WR (BUS_RW_N) HIGH! */
+            if (reg == MCP23S17_REG_OLATB && ((m->olatb_prev ^ olatb) & MCP_BITB_Z80_RESB) != 0u) {
+                if ((olatb & MCP_BITB_Z80_RESB) != 0u) assert(m->z80_reset_clks >= 3u);
+                else                                   m->z80_reset_clks = 0u;
+            }
             if ((olatb & MCP_BITB_Z80_RESB) == 0u) {
                 m->z80_in_busack_hiz = false;
                 m->z80_clks_since_busrq = 0u;
@@ -446,6 +460,11 @@ static void sim_step_z80(uint8_t (*rd)(uint16_t, void *),
     /* Assert Z80 actually owns the bus! */
     assert((s->hw->regs[MCP23S17_REG_OLATA] & MCP_BIT_Z80_BUSRQ_N) != 0);
     assert((s->hw->regs[MCP23S17_REG_OLATA] & MCP_BIT_BE_6502) == 0);
+    if (s->hw->z80_floating_op) { /* The pull-ups on D0..7 make it 0xFF: RST 38h */
+        s->hw->z80_floating_op = false;
+        s->pcz80 = 0x0038u;
+        return;
+    }
     uint8_t op = rd(s->pcz80++, mctx);
     if (op == 0x3Eu) { /* LD A, imm */
         s->az80 = rd(s->pcz80++, mctx);
@@ -1703,6 +1722,413 @@ static void test_separate_nmi_lines(void) {
            hw.z80_nmi_falls);
 }
 
+/* ============================================================================
+ * 13. The Z80 starts every program at its first byte
+ *     After ~RESET the Z84C00 reads one opcode before it honours ~BUSREQ. If that read is not served from memory, the
+ *     program goes on at $0001 with a wrong first instruction. However the Z80 gets the bus for the first time after a
+ *     reset, its first opcode read has to happen in the bus loop.
+ * ============================================================================ */
+static void check_z80_owns_fresh_start(const mock_mcp_t *hw, const jes_mcp23s17_t *mcp) {
+    assert(mcp->owner == JES_BUS_OWNER_Z80 && !mcp->z80_busack_confirmed);
+    assert((hw->regs[MCP23S17_REG_OLATA] & (MCP_BIT_BE_6502 | MCP_BIT_Z80_BUSRQ_N | MCP_BIT_LED_6502 | MCP_BIT_LED_Z80)) ==
+           (MCP_BIT_Z80_BUSRQ_N | MCP_BIT_LED_Z80));
+    assert((hw->regs[MCP23S17_REG_OLATB] & MCP_BITB_Z80_RESB) != 0u);
+    assert(!hw->z80_floating_op && !hw->z80_in_busack_hiz);
+    check_z80_nmi_idle(hw);
+}
+
+static void test_z80_first_opcode_after_reset(void) {
+    mock_mcp_t hw;
+    mock_mcp_reset_hw(&hw);
+    jes_mcp23s17_t mcp;
+    jes_mcp_init(&mcp, mock_mcp_spi, mock_delay, &hw);
+    jes_mcp_set_z80_clock_cb(&mcp, mock_pulse_z80_clk);
+
+    /* A. First use after power-on, without any reset pulse before it */
+    jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_Z80);
+    check_z80_owns_fresh_start(&hw, &mcp);
+
+    /* B. The Z80 owns the bus and both CPUs are reset: SMS, Z80 computer, TI-85, soft reset */
+    jes_mcp_pulse_reset(&mcp, 5000u);
+    check_z80_owns_fresh_start(&hw, &mcp);
+    assert((hw.regs[MCP23S17_REG_OLATA] & MCP_BIT_CPU_RESB) != 0u);
+
+    /* C. The Z80 owns the bus and only it is reset */
+    jes_mcp_pulse_z80_reset(&mcp, 50u);
+    check_z80_owns_fresh_start(&hw, &mcp);
+
+    /* D. Both CPUs are reset for the 65C02, which gets a parked Z80. The Z80 comes later (co-op games, self-test). */
+    jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_65C02);
+    jes_mcp_pulse_reset(&mcp, 5000u);
+    assert(mcp.owner == JES_BUS_OWNER_65C02 && mcp.z80_busack_confirmed && hw.z80_in_busack_hiz);
+    jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_Z80);
+    check_z80_owns_fresh_start(&hw, &mcp);
+
+    /* E. The same with a reset of the Z80 alone, once with the 65C02 on the bus and once with nobody */
+    static const jes_bus_owner_t before[2] = { JES_BUS_OWNER_65C02, JES_BUS_OWNER_NONE };
+    for (int i = 0; i < 2; i++) {
+        jes_mcp_set_bus_owner(&mcp, before[i]);
+        jes_mcp_pulse_z80_reset(&mcp, 50u);
+        assert(mcp.owner == before[i]);
+        jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_Z80);
+        check_z80_owns_fresh_start(&hw, &mcp);
+    }
+
+    /* F. A Z80 that is running already is never reset by a change of the bus owner */
+    const uint32_t olatb_writes = hw.olatb_writes;
+    for (int i = 0; i < 20; i++) {
+        jes_mcp_set_bus_owner(&mcp, (i & 1) ? JES_BUS_OWNER_NONE : JES_BUS_OWNER_65C02);
+        jes_mcp_set_bus_owner(&mcp, JES_BUS_OWNER_Z80);
+    }
+    assert(hw.olatb_writes == olatb_writes);
+
+    printf("  [PASS] Z80 start: first opcode read is served from memory after every kind of reset, no reset while it runs OK!\n");
+}
+
+/* ============================================================================
+ * 14. HDMI lines: the DMA list plays a correct picture and sound without the CPU
+ *     A model of the two DMA channels, the 8-word HSTX FIFO and the HSTX command expander plays the real list. Every
+ *     pixel clock is compared with what 640x480p60 asks for.
+ * ============================================================================ */
+enum { DMA_WORDS = 1, DMA_WORDS_IRQ, DMA_PIXELS, DMA_RESTART };
+#define SIM_FIFO      0xF1F0u
+#define SIM_PIXEL     0x40000000u /* Marks an RGB565 pixel. TMDS symbols are 30 bits. */
+/* Time in 1/2520 us: one 120 MHz clock is 21, one 25.2 MHz pixel is 100 */
+#define T_CLK         21
+#define T_PIXEL       100
+#define DMA_SWITCH    (30 * T_CLK) /* Loading the next block. About 15 clocks are expected, so this is pessimistic. */
+#define DMA_LATENCY   (8 * T_CLK)  /* From a free place in the FIFO to the write that fills it */
+
+typedef struct {
+    jes_hdmi_lines_t *l;
+    uintptr_t loader;          /* Read address of the loader channel */
+    uintptr_t restart_reg;
+    bool      irq;
+    uint32_t  irq_wait;        /* Blocks until the handler gets to run */
+    /* HSTX expander */
+    uint32_t  cmd, left;
+    bool      want_data;
+    uint32_t *out;             /* Symbols of the current line */
+    uint32_t  out_n, out_max;
+    /* FIFO timing */
+    int64_t   t_push, t_need, pop[8], min_slack;
+    uint32_t  n_words;
+    bool      first_of_block;
+} hstx_sim_t;
+
+static void hstx_sim_emit(hstx_sim_t *h, uint32_t sym, uint32_t n) {
+    while (n--) { assert(h->out_n < h->out_max); h->out[h->out_n++] = sym; h->t_need += T_PIXEL; }
+}
+
+static void hstx_sim_word(hstx_sim_t *h, uint32_t w) {
+    /* When could the DMA write this word, and when does the output need it? */
+    int64_t t = h->t_push + 2 * T_CLK + (h->first_of_block ? DMA_SWITCH : 0);
+    int64_t room = h->pop[h->n_words % 8u] + DMA_LATENCY;
+    if (h->n_words >= 8u && room > t) t = room;
+    if (h->n_words < 2u) h->t_need = t; /* The very first command waits for its data, before there is a picture */
+    else if (h->t_need - t < h->min_slack) h->min_slack = h->t_need - t;
+    h->pop[h->n_words % 8u] = h->t_need;
+    h->t_push = t;
+    h->n_words++;
+    h->first_of_block = false;
+
+    if (!h->want_data) {
+        h->cmd = w & 0xF000u;
+        h->left = w & 0x0FFFu;
+        assert((w >> 16) == 0u);
+        assert(h->cmd == JES_HSTX_NOP || h->left != 0u);
+        h->want_data = (h->cmd != JES_HSTX_NOP);
+    } else if (h->cmd == JES_HSTX_RAW_REPEAT) {
+        hstx_sim_emit(h, w, h->left);
+        h->want_data = false;
+    } else if (h->cmd == JES_HSTX_RAW) {
+        hstx_sim_emit(h, w, 1u);
+        h->want_data = (--h->left != 0u);
+    } else {
+        assert(h->cmd == JES_HSTX_TMDS && h->left >= 2u);
+        hstx_sim_emit(h, SIM_PIXEL | (w & 0xFFFFu), 1u);
+        hstx_sim_emit(h, SIM_PIXEL | (w >> 16), 1u);
+        h->left -= 2u;
+        h->want_data = (h->left != 0u);
+    }
+}
+
+static uint32_t rnd32(void) {
+    static uint32_t x = 2463534242u;
+    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+    return x;
+}
+
+/* Play one block. Returns true at the end of a line. */
+static bool hstx_sim_block(hstx_sim_t *h) {
+    const jes_hdmi_seg_t *s = (const jes_hdmi_seg_t *)h->loader;
+    h->loader += sizeof(*s);
+    if (s->ctrl == DMA_RESTART) {
+        assert(s->count == 1u && s->write_addr == (uintptr_t)&h->restart_reg);
+        h->loader = *(const uintptr_t *)s->read_addr;
+        assert(h->loader == (uintptr_t)&h->l->seg[0]);
+        h->t_push += DMA_SWITCH;
+        s = (const jes_hdmi_seg_t *)h->loader;
+        h->loader += sizeof(*s);
+    }
+    /* The channel holds its own copy of the block now, but reads the data while it plays. The handler may run right here:
+     * at any block, up to 28 lines after its interrupt. */
+    const uint32_t slot_seg = (uint32_t)(((uintptr_t)s - (uintptr_t)&h->l->seg[0]) / sizeof(*s));
+    const jes_hdmi_seg_t playing = *s;
+    s = &playing;
+    if (h->irq && h->irq_wait-- == 0u) {
+        h->irq = false;
+        jes_hdmi_lines_refill(h->l, h->loader);
+    }
+    assert(s->write_addr == SIM_FIFO && s->count != 0u);
+    h->first_of_block = true;
+    if (s->ctrl == DMA_PIXELS) {
+        const uint16_t *p = (const uint16_t *)s->read_addr;
+        for (uint32_t i = 0; i < s->count; i++) hstx_sim_word(h, p[i] * 0x10001u); /* The bus copies the halfword */
+    } else {
+        const uint32_t *w = (const uint32_t *)s->read_addr;
+        for (uint32_t i = 0; i < s->count; i++) hstx_sim_word(h, w[i]);
+    }
+    if (s->ctrl == DMA_WORDS_IRQ && !h->irq) {
+        h->irq = true;
+        h->irq_wait = rnd32() % ((JES_HDMI_SLOTS - JES_HDMI_IRQ_LINES) * JES_HDMI_SEGS);
+    }
+    return slot_seg % JES_HDMI_SEGS == JES_HDMI_SEGS - 1u;
+}
+
+static uint32_t sync_symbol(uint32_t line, uint32_t x) {
+    bool hsync = x >= 16u && x < 112u;      /* Both are low when active */
+    bool vsync = line >= 10u && line < 12u;
+    static const uint32_t ctrl[4] = { 0x354u, 0x0ABu, 0x154u, 0x2ABu };
+    return ctrl[(vsync ? 0u : 2u) | (hsync ? 0u : 1u)] | (0x354u << 10) | (0x354u << 20);
+}
+
+static void check_island_words(const uint32_t *sym, jes_hdmi_packet_t *pkt, bool hsync) {
+    uint32_t want[44];
+    jes_hdmi_encode_data_island(pkt, hsync, true, want);
+    assert(memcmp(sym, want, sizeof(want)) == 0);
+}
+
+static void test_hdmi_dma_lines(void) {
+    static uint16_t fb[JES_SCREEN_H][JES_SCREEN_W];
+    static jes_hdmi_audio_ring_t ring;
+    static jes_hdmi_lines_t l;
+
+    /* A. The fast encoder gives the same words as the normal one: random samples, a whole 192-frame block, ring wrap */
+    jes_hdmi_audio_tables_init();
+    jes_hdmi_audio_ring_init(&ring);
+    uint8_t iec = 0u;
+    uint32_t island[44], want[44];
+    assert(!jes_hdmi_audio_ring_pop_island(&ring, island));
+    for (int i = 0; i < 20000; i++) {
+        int16_t pcm[4];
+        for (int k = 0; k < 4; k++) pcm[k] = (i < 8) ? (int16_t)(((i >> 1) & 1) ? 0x7FFF : -0x8000) : (int16_t)rnd32();
+        jes_hdmi_packet_t pkt;
+        jes_hdmi_build_audio_sample_packet(&pkt, pcm, 2u, &iec);
+        jes_hdmi_encode_data_island(&pkt, false, true, want);
+        assert(jes_hdmi_audio_ring_push(&ring, pcm, 1u) == 1u);
+        assert(!jes_hdmi_audio_ring_pop_island(&ring, island)); /* One sample is not enough */
+        assert(jes_hdmi_audio_ring_push(&ring, &pcm[2], 1u) == 1u);
+        assert(jes_hdmi_audio_ring_pop_island(&ring, island));
+        assert(memcmp(island, want, sizeof(want)) == 0);
+        assert(jes_hdmi_audio_ring_level(&ring) == 0u && ring.iec_frame_cnt == iec);
+    }
+
+    /* B. Play frames. The interrupt is up to 28 lines late, the 4:3 setting and the frame buffer change now and then. */
+    for (uint32_t i = 0; i < JES_SCREEN_H * JES_SCREEN_W; i++) fb[0][i] = (uint16_t)rnd32();
+    jes_hdmi_audio_ring_init(&ring);
+    static int16_t sent[1 << 17][2]; /* Every sample that went into the ring */
+    uint32_t n_sent = 0u, n_heard = 0u;
+    iec = 0u;
+
+    hstx_sim_t h;
+    memset(&h, 0, sizeof(h));
+    h.l = &l;
+    h.min_slack = INT64_MAX;
+    h.loader = (uintptr_t)&l.seg[0];
+    const jes_hdmi_dma_t dma = {
+        .ctrl_words = DMA_WORDS, .ctrl_words_irq = DMA_WORDS_IRQ, .ctrl_pixels = DMA_PIXELS, .ctrl_restart = DMA_RESTART,
+        .fifo_addr = SIM_FIFO, .restart_addr = (uintptr_t)&h.restart_reg,
+    };
+    jes_hdmi_lines_init(&l, &dma, &fb[0][0], &ring);
+    assert(l.frames == 0u && l.next_line == JES_HDMI_SLOTS);
+
+    enum { FRAMES = 24 };
+    static uint32_t line_sym[800u + 28u];
+    uint32_t islands = 0u, wide_lines = 0u, rows_checked = 0u;
+    uint32_t gaps = 0u, last_island = 0u - 1000u;
+    int64_t early = 0, late = 0;
+    bool prev_wide = false;
+    /* The last block of a line also holds the first 28 clocks of the next one. Line 0 has none before it. */
+    for (uint32_t x = 0; x < 28u; x++) line_sym[x] = sync_symbol(0u, x);
+    h.out = line_sym;
+    h.out_n = 28u;
+    h.out_max = 828u;
+    for (uint32_t n = 0; n < FRAMES * 525u; n++) {
+        const uint32_t line = n % 525u;
+        if (line % 16u == 0u) { /* Core 0 adds sound, 800 samples in a frame. None in frames 8 and 9. */
+            uint32_t frame = n / 525u, add = (frame == 8u || frame == 9u) ? 0u : (line == 512u) ? 32u : 24u;
+            if (line == 0u && (frame == 0u || frame == 10u)) add = 256u; /* The main loop fills an empty ring up to this */
+            for (uint32_t i = 0; i < add; i++) {
+                sent[n_sent][0] = (int16_t)rnd32(); sent[n_sent][1] = (int16_t)rnd32();
+                assert(jes_hdmi_audio_ring_push(&ring, sent[n_sent], 1u) == 1u);
+                n_sent++;
+            }
+        }
+        if (rnd32() % 700u == 0u) l.wide_4_3 = !l.wide_4_3;
+
+        while (!hstx_sim_block(&h)) {}
+        assert(!h.want_data);
+        assert(h.out_n == h.out_max);
+        const uint32_t *got = line_sym;
+        for (uint32_t x = 0; x < 28u; x++) assert(got[x] == sync_symbol(line, x));
+
+        bool vis = line >= 45u, isl = (got[28] >> 10) != (sync_symbol(line, 28u) >> 10);
+        assert(!(isl && line >= 10u && line < 12u));
+        if (isl) {
+            jes_hdmi_packet_t pkt;
+            assert(n_heard + 2u <= n_sent);
+            jes_hdmi_build_audio_sample_packet(&pkt, sent[n_heard], 2u, &iec);
+            check_island_words(&got[28], &pkt, false);
+            n_heard += 2u;
+            islands++;
+            /* How early or late, in 1/32 lines, compared with an even flow. The gap in frame 8 and 9 starts a new flow. */
+            int64_t d = (int64_t)n * 32 - (int64_t)n_heard * 21;
+            if (n - last_island > 100u) {
+                gaps++;
+                early = late = d;
+            }
+            if (d < early) early = d;
+            if (d > late) late = d;
+            assert(late - early < 5 * 32);
+            last_island = n;
+        }
+        for (uint32_t x = isl ? 72u : 28u; x < (vis ? 150u : 160u); x++) {
+            assert(got[x] == sync_symbol(line, x));
+        }
+        if (!vis) {
+            uint32_t x = 160u;
+            if (line < 3u) {
+                jes_hdmi_packet_t pkt;
+                if (line == 0u)      jes_hdmi_build_acr_packet(&pkt, 6144u, 25200u);
+                else if (line == 1u) jes_hdmi_build_avi_infoframe(&pkt, true);
+                else                 jes_hdmi_build_audio_infoframe(&pkt);
+                for (; x < 176u; x++) assert(got[x] == sync_symbol(line, x));
+                check_island_words(&got[x], &pkt, true);
+                x += 44u;
+            }
+            for (; x < 800u; x++) assert(got[x] == sync_symbol(line, x));
+        } else {
+            for (uint32_t x = 150u; x < 158u; x++) assert(got[x] == (0x2ABu | (0x0ABu << 10) | (0x354u << 20)));
+            for (uint32_t x = 158u; x < 160u; x++) assert(got[x] == (0x2CCu | (0x133u << 10) | (0x2CCu << 20)));
+            const uint16_t *src = fb[(line - 45u) / 2u];
+            static const uint8_t five[5] = { 0, 0, 0, 1, 1 };
+            bool is11 = true, is43 = true;
+            for (uint32_t x = 0; x < 640u; x++) {
+                uint32_t a = (x < 64u || x >= 576u) ? 0u : src[(x - 64u) / 2u];
+                uint32_t b = src[x / 5u * 2u + five[x % 5u]];
+                if (got[160u + x] != (SIM_PIXEL | a)) is11 = false;
+                if (got[160u + x] != (SIM_PIXEL | b)) is43 = false;
+            }
+            assert(is11 != is43);
+            if ((line - 45u) & 1u) { assert(is43 == prev_wide); rows_checked++; }
+            prev_wide = is43;
+            wide_lines += is43;
+        }
+        if (line == 524u && n > 525u * 2u) { /* New picture between two frames */
+            for (uint32_t i = 0; i < 4000u; i++) fb[0][rnd32() % (JES_SCREEN_H * JES_SCREEN_W)] = (uint16_t)rnd32();
+        }
+
+        memcpy(line_sym, &line_sym[800], 28u * sizeof(line_sym[0]));
+        h.out_n = 28u;
+    }
+    assert(l.frames >= FRAMES - 1u && l.frames <= FRAMES + 1u);
+    assert(wide_lines > 1000u && rows_checked > 1000u);
+    assert(h.min_slack > 0); /* The FIFO never ran empty */
+
+    /* C. Two flows of sound, before and after the gap, with 800 samples in every frame */
+    assert(gaps == 2u);
+    assert(islands > (FRAMES - 3u) * 400u && islands <= FRAMES * 400u);
+
+    printf("  [PASS] HDMI lines: %u frames clock by clock, %u sound packets, interrupt up to 28 lines late, FIFO reserve %d clocks OK!\n",
+           (unsigned)FRAMES, islands, (int)(h.min_slack / T_CLK));
+}
+
+/* ============================================================================
+ * 15. Self-test result: every terminal that opens the USB serial port gets it, and the menu shows it
+ *     TinyUSB throws away everything that is written before that, which is why printing it once is not enough.
+ * ============================================================================ */
+static void test_selftest_result_is_seen(void) {
+    jes_selftest_report_t rep = {
+        .mcp_spi_ok = true, .ap2171_vbus_ok = true, .cpu_65c02_ok = true, .cpu_z80_3v3_ok = true, .z80_io_ok = true,
+        .w65c02_observed_val = 0x5Au, .z80_observed_mem_val = 0xC3u, .z80_observed_io_val = 0xC3u,
+    };
+    jes_psram_info_t ram = { .present = true, .memtest_ok = true, .mfid = 0x0Du, .kgd = 0x5Du, .size_bytes = JES_PSRAM_SIZE };
+    char text[JES_SELFTEST_TEXT_SIZE], line[JES_SELFTEST_LINE_SIZE];
+
+    /* The line that docs/flashing-and-bringup.md tells you to look for */
+    assert(jes_selftest_describe(&rep, &ram, text, line));
+    assert(strcmp(text, "[JES SELFTEST] PASS | U5_PSRAM=1(ID=0D/5D) U10_MCP=1 U11_AP2171=1 "
+                        "U1A_65C02=1(0x5A) U1B_Z80_3V3=1(0xC3) Z80_IO=1(0xC3)\r\n") == 0);
+    assert(strcmp(line, "SELF-TEST: OK") == 0);
+
+    rep.cpu_z80_3v3_ok = false;
+    rep.z80_observed_mem_val = 0x00u;
+    assert(!jes_selftest_describe(&rep, &ram, text, line));
+    assert(strstr(text, "[JES SELFTEST] CHECK | ") == text && strstr(text, "U1B_Z80_3V3=0(0x00)") != NULL);
+    assert(strcmp(line, "CHECK: Z80") == 0);
+
+    /* Everything broken: the longest texts still fit, and the menu line still fits on the screen */
+    memset(&rep, 0, sizeof(rep));
+    ram = (jes_psram_info_t){ .mfid = 0xFFu, .kgd = 0xFFu };
+    assert(!jes_selftest_describe(&rep, &ram, text, line));
+    assert(strstr(text, "[JES ERROR] U5 APS6404L QSPI PSRAM init failed (MFID=0xFF KGD=0xFF memtest=0)\r\n") == text);
+    assert(strcmp(strrchr(text, ' '), " Z80_IO=0(0x00)\r\n") == 0);
+    assert(strcmp(line, "CHECK: PSRAM U10 U11 65C02 Z80 Z80-IO") == 0);
+    assert(16u + 6u * strlen(line) <= JES_SCREEN_W);
+
+    /* The terminal opens late, reads slowly, closes, and opens again */
+    char got[2u * JES_SELFTEST_TEXT_SIZE] = "";
+    size_t n = 0u;
+    jes_greeting_t g = { .text = text };
+    for (uint32_t ms = 0u; ms < 60000u; ms++) {
+        bool open = (ms >= 20000u && ms < 30000u) || (ms >= 30100u && ms < 30205u) || ms >= 45000u;
+        if (ms == 30000u) { assert(strcmp(got, text) == 0); n = 0u; } /* All of it, once */
+        if (ms == 30205u) { assert(n == 0u); }                       /* Closed before it was ready to read */
+        uint32_t room = (ms % 7u == 0u) ? ms % 65u : 0u;
+        uint32_t len = jes_greeting_next(&g, open, ms, room);
+        assert(len <= room && (open || len == 0u));
+        memcpy(&got[n], &text[g.sent], len);
+        n += len;
+        got[n] = '\0';
+        g.sent += len;
+    }
+    assert(strcmp(got, text) == 0);
+
+    /* The menu shows the line on the console, and nothing changes in the simulator */
+    static uint8_t prg[16384], chr[8192];
+    static uint32_t before[JES_SCREEN_W * JES_SCREEN_H], after[JES_SCREEN_W * JES_SCREEN_H];
+    jes_system_t sys;
+    jes_init(&sys, prg, chr);
+    for (int hw = 0; hw < 2; hw++) {
+        jes_osd_state_t osd;
+        jes_osd_init(&osd, hw == 1);
+        jes_osd_render_argb(&osd, &sys, before);
+        osd.status = line;
+        jes_osd_render_argb(&osd, &sys, after);
+        int changed = 0;
+        for (int i = 0; i < JES_SCREEN_W * JES_SCREEN_H; i++) {
+            if (before[i] == after[i]) continue;
+            int y = i / JES_SCREEN_W;
+            assert(y >= 192 && y < 215); /* Between the last item and the line above the footer */
+            changed++;
+        }
+        assert(hw ? changed > 200 : changed == 0);
+    }
+
+    printf("  [PASS] Self-test result: sent to every terminal that opens the port, and shown in the menu OK!\n");
+}
+
 int main(void) {
     printf("=== JES-01 Rev 0.7 Console Firmware Verification Suite ===\n");
     test_mcp23s17_arbiter();
@@ -1717,6 +2143,9 @@ int main(void) {
     test_rev06_physical_cpu_signals_and_jacc_cold_socket();
     test_z80_mcycle_boundary_and_coop_interleave();
     test_separate_nmi_lines();
+    test_z80_first_opcode_after_reset();
+    test_hdmi_dma_lines();
+    test_selftest_result_is_seen();
     printf("=== ALL CONSOLE FIRMWARE TESTS PASSED! ===\n");
     return 0;
 }

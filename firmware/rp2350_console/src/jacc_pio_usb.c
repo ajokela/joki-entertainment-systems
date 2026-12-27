@@ -51,7 +51,7 @@ void jacc_pio_usb_init(void) {
     pio_cfg.sm_tx      = 0;
     pio_cfg.sm_rx      = 1;
     pio_cfg.sm_eop     = 2;
-    /* Probe an unused DMA channel index (after HSTX claimed its 2 ping-pong channels), then
+    /* Probe an unused DMA channel index (after HSTX claimed its 2 channels), then
      * unclaim immediately: Pico-PIO-USB's pio_usb_bus_init() calls dma_claim_mask(1 << tx_ch)
      * inside tuh_init() and panics if the channel bit is already claimed! */
     int free_dma_ch = dma_claim_unused_channel(true);

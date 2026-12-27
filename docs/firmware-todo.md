@@ -1,32 +1,31 @@
-# JES-01 firmware: what is still open (2026-12-23)
+# JES-01 firmware: what is still open (2026-12-26)
 
-**None of these points stops the board order.** Each one is fixed in firmware, and the boards already have every connection the fixes need. Three of them show up on the first day: the HDMI picture breaks because sound packets are switched on (1), Z80 programs start wrong and a good Z80 can fail the self-test (2), and the self-test text never appears (3). Fix those three before the first power-on, or a good board will look like a bad one.
+**None of these points stops the board order.** Each one is fixed in firmware, and the boards already have every connection the fixes need. The three that would have shown up on the first day (1, 2 and 3) were fixed on 2026-12-26: the HDMI picture that broke because of the sound packets, the Z80 programs that started wrong, and the self-test text that never appeared. They are tested in simulation only.
 
-Nothing here was measured on a board, because none has been made yet. Points 1, 5 and 6 are calculated, point 2 is simulated, and point 4 rests on estimated times. The others were read in the code and in reference documents. Each point says which.
+Nothing here was measured on a board, because none has been made yet. Points 5 and 6 are calculated, and point 4 rests on estimated times. The others were read in the code and in reference documents. Each point says which.
 
 Paths are inside `firmware/` in the repo. Build everything with `make fw-all` before you flash.
 
-## Before the first power-on
+## Before the first power-on: done
 
-### 1. HDMI loses the picture because sound packets are on
-- **What goes wrong:** One HDMI line lasts 31.75 us, which is 3810 clocks at 120 MHz. The interrupt that prepares the next line needs about 5200 instructions when it also builds a sound packet. It does that on almost every line, even in silence, because the main loop always keeps the sound buffer filled. The monitor loses the picture. Core 1 gets no time for anything else, so the controllers, the ESP32 link and the USB host stop, and core 0 hangs in `pause_core1_ipc()` at the next card scan or game start. It looks like a dead HDMI circuit.
-- **Where:** `rp2350_console/src/hstx_hdmi.c`, `hstx_dma_irq_handler()` and `build_hdmi_scanline()`. The slow part is in `rp2350_console/src/jes_hdmi_audio.c`.
-- **For the first picture:** set `emit_audio` to `false` in `build_hdmi_scanline()`. A line then needs 1500 to 2600 instructions. Nothing else waits for the sound buffer to empty.
-- **Fix:** build the sound packets outside the interrupt, with lookup tables, into a queue of finished 44-word blocks. Send the pixels from the frame buffer with DMA control blocks and let the hardware double them, so that the interrupt only swaps pointers.
-- **How it was found:** calculated. Two separate counts of the real code in an emulator gave 5178 and 5195 instructions.
+### 1. HDMI lost the picture because sound packets were on (fixed)
+- **What went wrong:** One HDMI line lasts 31.75 us, which is 3810 clocks at 120 MHz. The interrupt that prepared the next line needed about 5000 instructions when it also built a sound packet, on almost every line. The monitor would have lost the picture, and core 1 would have had no time for anything else.
+- **What it does now:** The DMA plays a ring of 32 prepared lines by itself, and the hardware doubles the pixels. The interrupt comes every 4 lines and has up to 28 lines (0.9 ms) to prepare new ones. If it is ever later than that, the DMA repeats old lines, which can show as a flicker, but the signal does not stop. Sound packets are built with lookup tables. One line now takes about 400 instructions with sound, or 850 in 4:3 mode, and never more than 1500.
+- **Where:** `rp2350_console/src/jes_hdmi_lines.c` (new), `hstx_hdmi.c` and `jes_hdmi_audio.c`.
+- **How it was tested:** `make test` plays 24 frames through a model of the DMA and the HSTX block and compares every pixel clock, with the interrupt up to 28 lines late. The instructions were counted in an emulator. The model assumes that the DMA needs at most 30 clocks to change to the next block. That has to be seen on a real chip.
+- **If the picture still fails on a real board:** make `sound_packet()` in `jes_hdmi_lines.c` return `false` at once. Then there is no sound, and you know whether the sound packets are the reason.
 
-### 2. The Z80 loses the first byte of every program
-- **What goes wrong:** After a reset the firmware asks the Z80 for the bus and gives it 16 clocks with the data lines floating. The Z80 finishes its first instruction read before it lets go of the bus, so it takes the first byte from floating lines and later goes on at address 0001. Programs that start with a jump crash. Some others may run by luck. On console Rev 0.9 the pull-ups on the data lines turn that byte into `FF`, an `RST 38h` that sends the Z80 to address 0038 first. This hits `.sms`, `.jez`, the Z80 computer, the TI-85 and co-op games. The self-test can call a good Z80 bad for the same reason, so do not take that result at face value.
-- **Where:** `rp2350_console/src/mcp23s17.c`, `jes_mcp_pulse_reset()` and `jes_mcp_pulse_z80_reset()`, which both call `jes_mcp_park_z80_busack()`. The floating clocks come from `hw_pulse_z80_clk()` in `main_console.c`.
-- **Fix:** If the Z80 runs next, set `BE_6502` to 0 and `Z80_BUSRQ_N` to 1 before `Z80_RESB` goes high, and go straight into the bus loop without parking. If the 65C02 runs next, answer the park clocks from memory with `hw_step_z80_bus_tstate()` instead of `hw_pulse_z80_clk()`. The self-test (`jes_selftest.c`) needs the same change and must answer from its own test program, because it runs before `jes_mcp_set_z80_service_cb()` is called.
-- **Also:** the simulated Z80 in `rp2350_console/tests/test_console_fw.c` gives up the bus without reading an instruction first, so the test does not see this. Make it read one.
-- **How it was found:** simulated, with a transistor-level model of the older NMOS Z80 running this exact sequence. Zilog's manual agrees: a bus request is only honoured at the end of the current machine cycle.
+### 2. The Z80 lost the first byte of every program (fixed)
+- **What went wrong:** The Z80 always reads one instruction after a reset before it lets go of the bus. The firmware asked for the bus during the reset, so that read came from floating data lines, and the program went on at its second byte. The self-test could call a good Z80 bad for the same reason.
+- **What it does now:** When the Z80 runs next, `Z80_BUSRQ_N` is 1 before the reset ends, and the first read is answered from memory. When the 65C02 runs next, the Z80 is parked as before and gets a new reset before it is used.
+- **Where:** `rp2350_console/src/mcp23s17.c`, `mcp_start_z80()` and `jes_mcp_set_bus_owner()`.
+- **How it was tested:** The simulated Z80 in `make test` now reads one instruction before it gives up the bus, and the old code fails that test. A transistor-level model of the older NMOS Z80 starts its program correctly with the new sequence, and not with the old one.
 
-### 3. The self-test result never appears
-- **What goes wrong:** The self-test prints its line once, right after the start. Text for the USB serial port is thrown away until a PC has opened the port, so this line is always lost, and so is the PSRAM error message before it. The bring-up guide (section 1, step 4) tells you to read this line. Until this is fixed, a missing line says nothing about the board.
-- **Where:** `rp2350_console/src/main_console.c`, `run_hw_bringup_selftest()`, and `rp2350_console/src/jes_usb_cdc.c`, `jes_cdc_out_chars()`.
-- **Fix:** keep the result in a static variable, print it each time `tud_cdc_connected()` changes from false to true, and show it in the on-screen menu. In the first builds, also call `tud_task()` for up to 3 seconds to wait for a terminal before the test prints.
-- **How it was found:** read in the code.
+### 3. The self-test result never appeared (fixed)
+- **What went wrong:** Text for the USB serial port is thrown away until a PC has opened the port. The self-test printed its line once, long before that.
+- **What it does now:** The result is kept and sent each time a terminal opens the port. The hardware menu (Home button) shows it too: `SELF-TEST: OK`, or for example `CHECK: U10 Z80`. Messages from core 1 are now sent by core 0.
+- **Where:** `rp2350_console/src/jes_selftest.c`, `jes_usb_cdc.c` and `chipset/jes_osd.c`.
+- **How it was tested:** `make test`, with a terminal that opens late, reads slowly, closes and opens again.
 
 ## Before you play
 
@@ -44,11 +43,10 @@ Paths are inside `firmware/` in the repo. Build everything with `make fw-all` be
 - **Start with:** 65C02 games at 1.79 MHz, which have the most time.
 - **How it was found:** calculated. 23 of the 57 clocks are fixed waits in the code, the other 34 are an estimate. The limits and clock edges were read in the WDC and Zilog documents.
 
-### 6. Docks and wired controllers on J_ACC hardly work
-- **What goes wrong:** The USB host for `J_ACC` is software on core 1, and the HDMI interrupt cuts into it every 31.75 us for 12 us or more, even without sound. A 64-byte USB packet takes about 45 us, so an interrupt always falls inside it. Bytes are lost and the answer goes out too late. Docks and wired controllers will rarely connect, and reading a cartridge into the console fails. The docks have their own USB connection and still work on a PC, so test them there first.
-- **Where:** `rp2350_console/src/jacc_pio_usb.c`, `jacc_pio_usb_init()`, called on core 1 by `core1_media_and_ipc_entry()` in `main_console.c`; `hstx_hdmi.c`, which gives the HDMI interrupt the highest priority.
-- **Fix:** the full fix for point 1 also solves this if the interrupt gets well under 1 us. Otherwise run `jacc_pio_usb_init()` and `tuh_task()` on core 0, where the processor clocks can pause for a USB packet.
-- **Also:** `jacc_pio_usb.c` prints its messages about plugged-in devices on core 1. When a terminal is open, the print routine then calls `tud_task()` there while core 0 calls it too, and TinyUSB does not protect itself against that. With the USB host on core 0 this is solved as well. With the fix from point 1, let core 0 print these messages.
+### 6. Docks and wired controllers on J_ACC: try them early
+- **What went wrong:** The USB host for `J_ACC` is software on core 1, and the HDMI interrupt cut into it on every line. A 64-byte USB packet takes about 45 us, so bytes were lost and answers went out too late.
+- **What it does now:** With the fix for point 1, the HDMI interrupt has a lower priority than the USB timer and can no longer cut into a packet. This should solve it, but no test covers it, because the USB host itself is not simulated. The docks also have their own USB connection and work on a PC, so test them there first.
+- **If it still fails:** run `jacc_pio_usb_init()` and `tuh_task()` on core 0, where the processor clocks can pause for a USB packet.
 - **Speed:** the library moves at most one 64-byte packet per millisecond. Even when everything works, the console needs about 1 second to load a 40 KB game from a dock and about 5 seconds for a 256 KB game.
 - **How it was found:** calculated, from the source code of the Pico-PIO-USB library. It must answer within 2 to 7 bit times, has room for 8 bytes, and gives up after 3 tries.
 

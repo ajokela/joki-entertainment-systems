@@ -40,6 +40,7 @@ typedef struct {
     uint8_t bt_connected;   /* Number of paired BT controllers (0..4) */
     int     active_rom_idx; /* -1 when running Boot BIOS */
     uint16_t prev_buttons;  /* Edge detector for gamepad OSD navigation */
+    const char *status;     /* Hardware only: self-test result, up to 37 characters (NULL = none) */
 } jes_osd_state_t;
 
 void jes_osd_init(jes_osd_state_t *osd, bool is_hardware);

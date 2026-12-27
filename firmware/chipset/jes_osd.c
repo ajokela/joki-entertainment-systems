@@ -206,6 +206,10 @@ static void render_osd_common(const jes_osd_state_t *osd,
         draw_text(fb32, fb16, 34, iy, items[i], sel ? 0xFFFFE860u : 0xFFE0E8F0u);
     }
 
+    if (osd->is_hardware && osd->status) {
+        draw_text(fb32, fb16, 16, 202, osd->status, 0xFF98B4D0u);
+    }
+
     const char *footer = osd->is_hardware
         ? "UP/DN:MOVE  A:OK  B/HOME:EXIT"
         : "UP/DN:SELECT  ENTER:OK  ESC:EXIT";

@@ -17,6 +17,9 @@
  *      Z80 -> NONE/65C02, Z80_CLK is pulsed (16..24 cycles) with BE_6502=0,
  *      D0..7 Hi-Z, and Z80_BUSRQ_N=0 while polling GPB1 (Z80_BUSAK_N == 0) before
  *      BE_6502 is ever asserted.
+ *      The Z80 always reads one opcode after ~RESET before it honours ~BUSREQ. In these parking clocks that read
+ *      comes from floating lines, so a Z80 that was only parked since its reset is reset once more when it gets the
+ *      bus, this time with ~BUSREQ=1. The bus loop then serves its first opcode read at $0000 from memory.
  *   3. Independent W65C02S (GPA0), Z84C00 (GPB0), and open-drain ESP32 (GPB3) resets.
  *   4. USB-C J_ACC cold-socket CC1/CC2 Rd sink attach gating + instant ~FLG cutoff.
  *   5. Z84C00 ~NMI (GPB6) idles at 1. Its latch bit is 1 before the pin becomes an output and in
@@ -110,6 +113,7 @@ static bool __not_in_flash_func(jes_mcp_park_z80_busack_ex)(jes_mcp23s17_t *m, b
         m->olatb |= MCP_BITB_Z80_RESB;
         mcp_write_reg(m, MCP23S17_REG_OLATB, m->olatb);
         m->z80_reset_released = true;
+        m->z80_start_over = true;
         service_active_z80 = false; /* Coming out of reset, not mid-instruction */
     }
 
@@ -149,6 +153,29 @@ bool __not_in_flash_func(jes_mcp_park_z80_busack)(jes_mcp23s17_t *m) {
     return jes_mcp_park_z80_busack_ex(m, false);
 }
 
+/* Take ~RESET low on the Z80 alone and clock it (it needs >= 3 CLK cycles). BE_6502 must be 0 already. */
+static void __not_in_flash_func(mcp_hold_z80_reset)(jes_mcp23s17_t *m) {
+    m->olatb &= (uint8_t)~MCP_BITB_Z80_RESB;
+    mcp_write_reg(m, MCP23S17_REG_OLATB, m->olatb);
+    m->z80_reset_released = false;
+    m->z80_busack_confirmed = false;
+    if (m->pulse_z80_clk) {
+        m->pulse_z80_clk(8u, m->ctx);
+    }
+}
+
+/* End the Z80's reset with the Z80 as bus owner. ~BUSREQ goes to 1 before ~RESET does and no clock follows here, so
+ * the first opcode read at $0000 happens in the bus loop. */
+static void __not_in_flash_func(mcp_start_z80)(jes_mcp23s17_t *m) {
+    m->olata |= (uint8_t)(MCP_BIT_Z80_BUSRQ_N | MCP_BIT_LED_Z80);
+    mcp_write_reg(m, MCP23S17_REG_OLATA, m->olata);
+    m->olatb |= MCP_BITB_Z80_RESB;
+    mcp_write_reg(m, MCP23S17_REG_OLATB, m->olatb);
+    m->z80_reset_released = true;
+    m->z80_start_over = false;
+    m->owner = JES_BUS_OWNER_Z80;
+}
+
 void __not_in_flash_func(jes_mcp_set_bus_owner)(jes_mcp23s17_t *m, jes_bus_owner_t owner) {
     if (m->owner == owner) return;
 
@@ -175,10 +202,10 @@ void __not_in_flash_func(jes_mcp_set_bus_owner)(jes_mcp23s17_t *m, jes_bus_owner
         mcp_write_reg(m, MCP23S17_REG_OLATA, m->olata);
         m->owner = JES_BUS_OWNER_65C02;
     } else if (owner == JES_BUS_OWNER_Z80) {
-        if (!m->z80_reset_released) {
-            m->olatb |= MCP_BITB_Z80_RESB;
-            mcp_write_reg(m, MCP23S17_REG_OLATB, m->olatb);
-            m->z80_reset_released = true;
+        if (!m->z80_reset_released || m->z80_start_over) {
+            mcp_hold_z80_reset(m);
+            mcp_start_z80(m);
+            return;
         }
         m->z80_busack_confirmed = false;
         m->olata |= (uint8_t)(MCP_BIT_Z80_BUSRQ_N | MCP_BIT_LED_Z80);
@@ -211,13 +238,18 @@ void jes_mcp_pulse_reset(jes_mcp23s17_t *m, uint32_t hold_us) {
     if (m->delay_us && hold_us > 0u) m->delay_us(hold_us, m->ctx);
 
     m->olata |= MCP_BIT_CPU_RESB;
-    m->olatb |= MCP_BITB_Z80_RESB;
     mcp_write_reg(m, MCP23S17_REG_OLATA, m->olata);
-    mcp_write_reg(m, MCP23S17_REG_OLATB, m->olatb);
     m->reset_released = true;
-    m->z80_reset_released = true;
+    if (prev_owner == JES_BUS_OWNER_Z80) {
+        mcp_start_z80(m);
+        return;
+    }
 
-    /* Immediately clock Z84C00 into ~BUSACK=0 High-Z before restoring bus owner! */
+    /* The Z80 is not next: end its reset and immediately clock it into ~BUSACK=0 High-Z before restoring bus owner! */
+    m->olatb |= MCP_BITB_Z80_RESB;
+    mcp_write_reg(m, MCP23S17_REG_OLATB, m->olatb);
+    m->z80_reset_released = true;
+    m->z80_start_over = true;
     (void)jes_mcp_park_z80_busack(m);
 
     if (prev_owner != JES_BUS_OWNER_NONE) {
@@ -246,20 +278,17 @@ void jes_mcp_pulse_z80_reset(jes_mcp23s17_t *m, uint32_t hold_us) {
         m->owner = JES_BUS_OWNER_NONE;
     }
 
-    m->olatb &= (uint8_t)~MCP_BITB_Z80_RESB;
-    mcp_write_reg(m, MCP23S17_REG_OLATB, m->olatb);
-    m->z80_reset_released = false;
-    m->z80_busack_confirmed = false;
-
-    if (m->pulse_z80_clk) {
-        m->pulse_z80_clk(8u, m->ctx); /* Z84C00 requires >= 3 CLK cycles while ~RESET=0 */
-    }
+    mcp_hold_z80_reset(m);
     if (m->delay_us && hold_us > 0u) m->delay_us(hold_us, m->ctx);
 
+    if (prev_owner == JES_BUS_OWNER_Z80) {
+        mcp_start_z80(m);
+        return;
+    }
     m->olatb |= MCP_BITB_Z80_RESB;
     mcp_write_reg(m, MCP23S17_REG_OLATB, m->olatb);
     m->z80_reset_released = true;
-
+    m->z80_start_over = true;
     (void)jes_mcp_park_z80_busack(m);
 
     if (prev_owner != JES_BUS_OWNER_NONE) {
