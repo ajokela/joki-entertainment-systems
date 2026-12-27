@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Comprehensive Automated Hardware IC, Connector, BOM-MPN, Footprint, Copper/Plane/DFM,
-PCBWay Gerber-CPL Origin Parity, and Firmware-GPIO-to-PCB Audit for all 3 JES PCBs:
+PCBWay-Files-to-PCB, and Firmware-GPIO-to-PCB Audit for all 3 JES PCBs:
   1. Model JES-01 Console Motherboard Rev 0.9 (hardware/jes_phase0.kicad_pcb)
   2. JES-DN72 NES 72-Pin Cart Dock Rev 0.6    (hardware/cart_dock_nes/jes_nes_cart_dock.kicad_pcb)
   3. JES-DS50 SMS 50-Pin Cart Dock Rev 0.6    (hardware/cart_dock_sms/jes_sms_cart_dock.kicad_pcb)
@@ -16,9 +16,13 @@ import math
 import os
 import re
 import sys
+import tempfile
 import zipfile
+import zlib
 import pcbnew
 import wx
+
+import export_cart_docks_fab_and_renders as fab_export
 
 wx.DisableAsserts()
 _WX_APP = wx.App(False)
@@ -139,6 +143,13 @@ VERIFIED_MPN_FOOTPRINT = {
 }
 
 
+# What PCBWay needs in the ZIP. Listed here as well, so that a layer the export script forgets does not go unnoticed
+ORDER_LAYERS = (
+    "F_Cu.gtl", "In1_Cu.g1", "In2_Cu.g2", "B_Cu.gbl", "F_Mask.gts", "B_Mask.gbs", "F_Paste.gtp", "B_Paste.gbp",
+    "F_Silkscreen.gto", "B_Silkscreen.gbo", "F_Fab.gbr", "Edge_Cuts.gm1", "PTH.drl", "NPTH.drl",
+)
+
+
 def check(cond: bool, msg: str):
     global PASS_COUNT
     if not cond:
@@ -182,6 +193,19 @@ def parse_c_defines(path: str) -> dict:
     return defs
 
 
+def mpn_fits_value(mpn: str, value: str) -> bool:
+    """
+    Does the parts list order what the board shows? A chip's part number starts with the value on the board. A resistor's
+    and a capacitor's has it inside: 4.7k is 4K7, 0.2R is R2, 100nF is 104 (10 and four zeros, in pF).
+    """
+    if m := re.fullmatch(r"([\d.]+)([pnu])F", value):
+        pf = f"{float(m[1]) * {'p': 1, 'n': 1e3, 'u': 1e6}[m[2]]:.0f}"
+        return re.search(f"[A-Z]{pf[:2]}{len(pf) - 2}[JKM]", mpn) is not None
+    if m := re.fullmatch(r"(?:4x)?0?(\d*)\.?(\d*)([Rk])", value):
+        return re.search(f"(-07|WSL1206){m[1]}{m[3].upper()}{m[2]}(L|0*FEA)$", mpn) is not None
+    return mpn.startswith({"RP2350B": "SC1510"}.get(value, value))  # Raspberry Pi sells the RP2350B as SC1510
+
+
 def verify_bom_and_footprints(board, bom_csv_path: str, board_name: str):
     rows = list(csv.DictReader(open(bom_csv_path)))
     bom_refs = {}
@@ -194,6 +218,8 @@ def verify_bom_and_footprints(board, bom_csv_path: str, board_name: str):
             bad.append(f"{refs}: unverified/invalid MPN '{mpn}' (fp='{fp_bom}')")
         elif VERIFIED_MPN_FOOTPRINT[mpn] != fp_bom:
             bad.append(f"{refs}: MPN '{mpn}' expects '{VERIFIED_MPN_FOOTPRINT[mpn]}', BOM has '{fp_bom}'")
+        if row["Quantity"] != str(len(refs)):
+            bad.append(f"{', '.join(refs)}: quantity {row['Quantity']}, but {len(refs)} listed")
         for ref in refs:
             bom_refs[ref] = (mpn, fp_bom)
             fp = board.FindFootprintByReference(ref)
@@ -203,6 +229,10 @@ def verify_bom_and_footprints(board, bom_csv_path: str, board_name: str):
                 pcb_fp_name = str(fp.GetFPID().GetLibItemName())
                 if pcb_fp_name != fp_bom:
                     bad.append(f"{ref}: PCB footprint '{pcb_fp_name}' != BOM '{fp_bom}'")
+                if fp.IsDNP() != ("DO NOT POPULATE" in row["Your Instructions / Notes"]):
+                    bad.append(f"{ref}: BOM and PCB disagree on whether PCBWay fits it")
+                if re.match(r"(RN?|C|U|Q)\d", ref) and not mpn_fits_value(mpn, fp.GetValue()):
+                    bad.append(f"{ref}: BOM orders '{mpn}', PCB has {fp.GetValue()}")
     for fp in board.GetFootprints():
         ref = fp.GetReference()
         if ref.startswith(("H", "FID")):
@@ -615,10 +645,99 @@ def verify_rp2350_gpio_parity(board, mcu_ref: str, gpio_to_expected_net: dict, l
                    + (f"; FAIL: {'; '.join(bad)}" if bad else ", 100% match") + ")")
 
 
+def without_dates(name: str, data: bytes) -> list:
+    """What counts in a factory file: its lines without export time and KiCad version, or the drawing streams of a PDF."""
+    if name.endswith(".pdf"):
+        streams = re.findall(rb"stream\r?\n(.*?)\r?\nendstream", data, re.S)
+        return [zlib.decompressobj().decompress(x) if x[:1] == b"\x78" else x for x in streams]
+    return [x for x in data.splitlines() if not re.search(rb'CreationDate|GenerationSoftware|Created by KiCad|DRILL file|"Version"', x)]
+
+
+def read_file(path: str) -> bytes:
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def verify_factory_files(board, fab_dir: str, prefix: str, board_name: str):
+    """PCBWay builds from these files, not from the KiCad board. So compare each of them with what the board gives right now."""
+    cfg = next(c for c in fab_export.BOARDS.values() if c["prefix"] == prefix)
+    zip_path, cpl_path, pdf_path = (os.path.join(fab_dir, f"{prefix}_pcbway_{x}") for x in ("gerbers.zip", "centroid_pos.csv", "assembly_top.pdf"))
+    with tempfile.TemporaryDirectory(prefix="jes_fresh_") as tmp:
+        fab_export.export_order_files(cfg, tmp)
+        fresh = {n: read_file(os.path.join(tmp, n)) for n in os.listdir(tmp)}
+        fab_export.export_assembly_pdf(cfg, os.path.join(tmp, "asm.pdf"))
+        fresh_pdf = read_file(os.path.join(tmp, "asm.pdf"))
+    cure = "if the board or KiCad has changed, export again with export_cart_docks_fab_and_renders.py"
+
+    # Gerbers and drills
+    bad = []
+    if not os.path.exists(zip_path):
+        bad.append(f"missing {os.path.basename(zip_path)}")
+    else:
+        with zipfile.ZipFile(zip_path) as zf:
+            have = {n: zf.read(n) for n in zf.namelist()}
+        for n in sorted({*have, *fresh, *(f"{prefix}-{x}" for x in ORDER_LAYERS)}):
+            if n not in have:
+                bad.append(f"{n} missing")
+            elif n not in fresh:
+                bad.append(f"{n} does not belong in the ZIP")
+            elif without_dates(n, have[n]) != without_dates(n, fresh[n]):
+                bad.append(f"{n} differs")
+        # Gerbers have to count from the board's lower left corner, as the placement file does
+        gm1 = have.get(f"{prefix}-Edge_Cuts.gm1", b"").decode("utf-8", errors="ignore")
+        xy = [(int(x) / 1e6, int(y) / 1e6) for x, y in re.findall(r"X(-?\d+)Y(-?\d+)", gm1)]
+        if not xy or abs(min(x for x, _ in xy)) > 0.005 or abs(min(y for _, y in xy)) > 0.005:
+            bad.append("the board outline does not start at (0, 0)")
+    check(not bad, f"{board_name} Gerber ZIP is what the board gives now, file by file ({'; '.join([*bad, cure]) if bad else f'{len(fresh)} files'})")
+
+    verify_placement(board, cpl_path, board_name)
+
+    ok = os.path.exists(pdf_path) and without_dates(pdf_path, read_file(pdf_path)) == without_dates(pdf_path, fresh_pdf)
+    check(ok, f"{board_name} assembly drawing shows this board ({'OK' if ok else f'{os.path.basename(pdf_path)} is missing or different; {cure}'})")
+
+
+def verify_placement(board, cpl_path: str, board_name: str):
+    """PCBWay's machine puts every part where this file says: all parts to be fitted, once each, where the board has them."""
+    if not os.path.exists(cpl_path):
+        check(False, f"{board_name} placement file: missing {os.path.basename(cpl_path)}")
+        return
+    origin = board.GetDesignSettings().GetAuxOrigin()
+    want = {}
+    for fp in board.GetFootprints():
+        if not fp.IsDNP() and not fp.GetReference().startswith(("H", "FID")):
+            at = fp.GetPosition()
+            want[fp.GetReference()] = (
+                pcbnew.ToMM(at.x - origin.x), pcbnew.ToMM(origin.y - at.y), fp.GetOrientationDegrees(),
+                "Bottom" if fp.IsFlipped() else "Top", fp.GetValue(), str(fp.GetFPID().GetLibItemName()),
+            )
+    with open(cpl_path, newline="") as f:
+        rows = list(csv.DictReader(f))
+    bad = []
+    seen = set()
+    for row in rows:
+        ref = row["Designator"]
+        if ref not in want:
+            bad.append(f"{ref} must not be fitted")
+            continue
+        if ref in seen:
+            bad.append(f"{ref} listed twice")
+        seen.add(ref)
+        x, y, rot, *rest = want[ref]
+        if math.hypot(float(row["Mid X (mm)"]) - x, float(row["Mid Y (mm)"]) - y) > 0.002:
+            bad.append(f"{ref} at ({row['Mid X (mm)']}, {row['Mid Y (mm)']}), board has ({x:.3f}, {y:.3f})")
+        if abs((float(row["Rotation"]) - rot + 180) % 360 - 180) > 0.06:
+            bad.append(f"{ref} turned {row['Rotation']}, board has {rot % 360:.1f}")
+        if [row["Layer"], row["Val"], row["Package"]] != rest:
+            bad.append(f"{ref} is {row['Layer']}, {row['Val']}, {row['Package']}, board has {', '.join(rest)}")
+    bad += [f"{ref} not listed" for ref in sorted(set(want) - seen)]
+    shown = "; ".join(bad[:12]) + (f"; and {len(bad) - 12} more" if len(bad) > 12 else "")
+    check(not bad, f"{board_name} placement file has every part where the board has it ({shown or f'{len(rows)} parts'})")
+
+
 def verify_copper_dfm_and_fab(board, mcu_ref: str, power_nets: set, dsn_path: str, fab_dir: str, prefix: str, board_name: str):
     """
     Enforce Red-Team physical copper, inner-plane continuity, thermal via, track-width,
-    silkscreen URL branding, DSN path sanitization, and 0.000mm Gerber/Drill/CPL origin parity!
+    silkscreen URL branding, DSN path sanitization, and files for PCBWay that match the board!
     """
     # 1. Silkscreen URL branding: https://tinycomputers.io/ on F.Silkscreen
     has_url = False
@@ -726,31 +845,8 @@ def verify_copper_dfm_and_fab(board, mcu_ref: str, power_nets: set, dsn_path: st
     dsn_txt = open(dsn_path, "r").read()
     check("/Users/" not in dsn_txt, f"{board_name} Specctra DSN sanitized (0 '/Users/' private paths)")
 
-    # 5. PCBWay Fab Package: 0.000mm Gerber/Drill/CPL Origin Parity + Separate PTH/NPTH + F.Fab + Top Assembly PDF
-    zip_path = os.path.join(fab_dir, f"{prefix}_pcbway_gerbers.zip")
-    asm_pdf = os.path.join(fab_dir, f"{prefix}_pcbway_assembly_top.pdf")
-    fab_bad = []
-    if not os.path.exists(zip_path):
-        fab_bad.append(f"missing {zip_path}")
-    else:
-        with zipfile.ZipFile(zip_path, "r") as zf:
-            names = set(zf.namelist())
-            for req in (f"{prefix}-PTH.drl", f"{prefix}-NPTH.drl", f"{prefix}-F_Fab.gbr", f"{prefix}-Edge_Cuts.gm1"):
-                if req not in names:
-                    fab_bad.append(f"missing {req} in ZIP")
-            if f"{prefix}.drl" in names:
-                fab_bad.append(f"stale merged {prefix}.drl present in ZIP")
-            if f"{prefix}-Edge_Cuts.gm1" in names:
-                gm1 = zf.read(f"{prefix}-Edge_Cuts.gm1").decode("utf-8", errors="ignore")
-                xs = [int(m.group(1)) / 1e6 for m in re.finditer(r"X(-?\d+)Y-?\d+", gm1)]
-                ys = [int(m.group(1)) / 1e6 for m in re.finditer(r"X-?\d+Y(-?\d+)", gm1)]
-                if not xs or not ys:
-                    fab_bad.append("could not parse Edge_Cuts coordinates")
-                elif abs(min(xs)) > 0.005 or abs(min(ys)) > 0.005:
-                    fab_bad.append(f"Gerber Edge_Cuts lower-left=({min(xs):.3f}, {min(ys):.3f}) != (0.000, 0.000) CPL origin")
-    if not os.path.exists(asm_pdf):
-        fab_bad.append(f"missing {asm_pdf}")
-    check(not fab_bad, f"{board_name} PCBWay fab package: 0.000mm Gerber/Drill/CPL origin parity + PTH/NPTH + F.Fab + Assembly PDF ({'; '.join(fab_bad) if fab_bad else 'OK'})")
+    # 5. What PCBWay gets
+    verify_factory_files(board, fab_dir, prefix, board_name)
 
 
 def verify_console():
@@ -1328,7 +1424,7 @@ def main() -> int:
         for f in FAILURES:
             print(f"  - {f}")
         return 1
-    print(f"ALL {PASS_COUNT} HARDWARE IC, CONNECTOR, BOM-MPN, COPPER/PLANE/DFM, ORIGIN-PARITY, AND FIRMWARE-GPIO CHECKS PASSED!")
+    print(f"ALL {PASS_COUNT} HARDWARE IC, CONNECTOR, BOM-MPN, COPPER/PLANE/DFM, PCBWAY-FILE, AND FIRMWARE-GPIO CHECKS PASSED!")
     return 0
 
 

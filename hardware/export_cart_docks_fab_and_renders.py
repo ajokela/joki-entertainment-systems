@@ -62,7 +62,9 @@ BOARDS = {
 
 
 def run(cmd):
-    subprocess.run(cmd, check=True)
+    res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"Command failed ({res.returncode}): {' '.join(cmd)}\n{res.stderr}")
 
 
 def write_job_specs(gbrjob_path: str, prepreg_2116: bool):
@@ -210,6 +212,39 @@ def assembly_pages(pcb_path: str, cfg: dict, workdir: str) -> list:
     return out
 
 
+def export_order_files(cfg: dict, gdir: str):
+    """Gerbers, drill files and job file for PCBWay. verify_all_ics.py calls this too, to compare the ZIP with the board."""
+    pcb_path = os.path.join(cfg["dir"], cfg["pcb"])
+    # 4-layer Gerbers (incl. F.Fab, AuxOrigin=(BX0,BY1) matching CPL 0,0!) + Separate PTH/NPTH Excellon Drills
+    run([
+        KICAD_CLI, "pcb", "export", "gerbers",
+        "--output", gdir,
+        "--layers", "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,F.Fab,Edge.Cuts",
+        "--use-drill-file-origin",
+        "--subtract-soldermask",
+        "--check-zones",
+        pcb_path,
+    ])
+    run([
+        KICAD_CLI, "pcb", "export", "drill",
+        "--output", gdir + "/",
+        "--format", "excellon",
+        "--drill-origin", "plot",
+        "--excellon-separate-th",
+        "--excellon-units", "mm",
+        "--generate-map",
+        "--map-format", "gerberx2",
+        pcb_path,
+    ])
+    write_job_specs(os.path.join(gdir, f"{cfg['prefix']}-job.gbrjob"), cfg["prepreg_2116"])
+
+
+def export_assembly_pdf(cfg: dict, pdf_path: str):
+    """Top assembly drawing: whole board on page 1, the RP2350B area enlarged on page 2. verify_all_ics.py calls this too."""
+    with tempfile.TemporaryDirectory(prefix="jes_asm_") as adir:
+        run([PDFUNITE, *assembly_pages(os.path.join(cfg["dir"], cfg["pcb"]), cfg, adir), pdf_path])
+
+
 def export_board(key: str, skip_renders: bool = False):
     cfg = BOARDS[key]
     bdir = cfg["dir"]
@@ -219,31 +254,9 @@ def export_board(key: str, skip_renders: bool = False):
     os.makedirs(fab_dir, exist_ok=True)
     os.makedirs(render_dir, exist_ok=True)
 
-    # 1. Export PCBWay 4-layer Gerbers (incl. F.Fab, AuxOrigin=(BX0,BY1) matching CPL 0,0!) + Separate PTH/NPTH Excellon Drills
+    # 1. Gerbers + PTH/NPTH drills -> ZIP
     with tempfile.TemporaryDirectory(prefix=f"jes_{key}_gerb_") as gdir:
-        run([
-            KICAD_CLI, "pcb", "export", "gerbers",
-            "--output", gdir,
-            "--layers", "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,F.Fab,Edge.Cuts",
-            "--use-drill-file-origin",
-            "--subtract-soldermask",
-            "--check-zones",
-            pcb_path,
-        ])
-        run([
-            KICAD_CLI, "pcb", "export", "drill",
-            "--output", gdir + "/",
-            "--format", "excellon",
-            "--drill-origin", "plot",
-            "--excellon-separate-th",
-            "--excellon-units", "mm",
-            "--generate-map",
-            "--map-format", "gerberx2",
-            pcb_path,
-        ])
-
-        gbrjob_path = os.path.join(gdir, f"{cfg['prefix']}-job.gbrjob")
-        write_job_specs(gbrjob_path, cfg["prepreg_2116"])
+        export_order_files(cfg, gdir)
 
         if cfg["sync_unpacked_dir"]:
             unpacked_dir = os.path.join(fab_dir, f"{cfg['prefix']}_pcbway_gerbers")
@@ -259,10 +272,9 @@ def export_board(key: str, skip_renders: bool = False):
                 zf.write(os.path.join(gdir, fn), arcname=fn)
         print(f"[{key.upper()}] Exported Gerbers+PTH/NPTH ZIP: {zip_path} ({os.path.getsize(zip_path)//1024} KB)")
 
-    # 2. Export Top Assembly Drawing PDF: whole board on page 1, the RP2350B area enlarged on page 2
+    # 2. Top assembly drawing
     asm_pdf = os.path.join(fab_dir, f"{cfg['prefix']}_pcbway_assembly_top.pdf")
-    with tempfile.TemporaryDirectory(prefix=f"jes_{key}_asm_") as adir:
-        run([PDFUNITE, *assembly_pages(pcb_path, cfg, adir), asm_pdf])
+    export_assembly_pdf(cfg, asm_pdf)
     print(f"[{key.upper()}] Exported Top Assembly PDF: {asm_pdf} ({os.path.getsize(asm_pdf)//1024} KB)")
 
     if skip_renders:
