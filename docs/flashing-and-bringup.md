@@ -66,6 +66,7 @@ Remove the `ESP_IO0` jumper and power-cycle the console. The blue `BT_LED` (`D2`
 
 1. Format a microSD card as **FAT32** and create `/roms/` (and optionally `/saves/`).
 2. Copy the 5 built-in JES/SMS test ROMs from `sdcard/roms/` plus any `.nes` / `.sms` dumps into `/roms/`, and insert the card into the console's microSD slot.
+   - **Micronix (optional):** download [`Micronix 2.0.mnx.gz`](https://jes.quest/roms/Micronix%202.0.mnx.gz), unpack it with `gunzip`, and copy the `.mnx` file into `/roms/` too. You need a Bluetooth keyboard, a USB keyboard on `J_ACC`, or a PC with a serial terminal on `J_USB`. Type `sync` before you leave it.
 3. Connect an HDMI cable from `J_HDMI` to a TV/monitor — you should see the 640×480p60 **JES Boot Menu** with crisp 48 kHz HDMI audio. *If there is no picture, `firmware-todo.md`, point 1, says how to try it without sound.*
 4. Put your **8BitDo SN30 Pro (Hall Effect)** into pairing mode:
    - Press **Start + Y** (Switch mode, recommended) or **Start + B** (D-Input), then hold the top **Pair** button until the LEDs cycle.

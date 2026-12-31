@@ -3,6 +3,7 @@ set(srcs
     "../src/jes_bluepad_platform.c"
     "../src/jes_esp_ipc.c"
     "../src/jes_esp_save.c"
+    "../src/jes_esp_disk.c"
 )
 
 idf_component_register(

@@ -31,6 +31,7 @@
 #include "hardware/dma.h"
 #include "hardware/gpio.h"
 #include "hardware/irq.h"
+#include "hardware/sync.h"
 #include "hardware/structs/bus_ctrl.h"
 #include "hardware/structs/hstx_ctrl.h"
 #include "hardware/structs/hstx_fifo.h"
@@ -40,7 +41,7 @@
 #define HDMI_IRQ_PRIORITY 0xC0u
 
 /* 256x240 RGB565 framebuffer (120 KB in RP2350B SRAM) */
-static uint16_t g_fb_rgb565[JES_SCREEN_H][JES_SCREEN_W];
+static uint16_t g_fb_rgb565[JES_SCREEN_H][JES_SCREEN_W] __attribute__((aligned(4)));
 
 /* Lock-free 48 kHz stereo audio ringbuffer */
 static jes_hdmi_audio_ring_t g_audio_ring;
@@ -62,6 +63,33 @@ uint16_t *jes_hstx_framebuffer_rgb565(void) {
 
 uint32_t jes_hstx_frame_count(void) {
     return g_lines.frames;
+}
+
+/* Returns when all prepared lines belong to a frame of the new kind, after one to two frames */
+static void show_now(jes_hdmi_show_t what) {
+    g_lines.show = what;
+    const uint32_t before = g_lines.frames;
+    while (g_lines.frames - before < 2u) {
+        tight_loop_contents();
+    }
+}
+
+/* Show this terminal, or the frame buffer again (NULL). Core 0 only, and only when nobody draws. The lines of the terminal
+ * are made in the frame buffer, so nobody may draw there until the terminal is gone. It is black then. */
+void jes_hstx_show_terminal(const jes_term80_t *terminal) {
+    if (terminal == g_lines.terminal) return;
+    if (terminal != NULL) {
+        g_lines.terminal = terminal;
+        __dmb();
+        show_now(JES_HDMI_TERMINAL);
+        memset(g_fb_rgb565[JES_HDMI_TERMINAL_ROWS], 0, sizeof(g_fb_rgb565) - JES_HDMI_TERMINAL_ROWS * sizeof(g_fb_rgb565[0]));
+    } else {
+        show_now(JES_HDMI_BLACK);
+        g_lines.terminal = NULL;
+        memset(g_fb_rgb565, 0, JES_HDMI_TERMINAL_ROWS * sizeof(g_fb_rgb565[0]));
+        __dmb();
+        show_now(JES_HDMI_PICTURE); /* A black frame is made of the last row, so nobody may draw until it is over */
+    }
 }
 
 uint32_t jes_hstx_push_audio(const int16_t *stereo_lr, uint32_t frames) {

@@ -1,4 +1,5 @@
 #include "esp32_ipc_client.h"
+#include "jes_micronix.h"
 #include <string.h>
 
 #define ESP_IPC_POLL_FRAME_LEN 32u
@@ -190,7 +191,9 @@ bool esp_ipc_load_rom(esp_ipc_client_t *c,
                         ((uint32_t)open_rsp[2] << 16) |
                         ((uint32_t)open_rsp[3] << 24);
     uint8_t rom_flags = open_rsp[4];
-    if (rom_size < 16u || rom_size > stage_cap) return false;
+    const uint32_t file_size = rom_size;
+    if (rom_flags & JES_DIR_MICRONIX) rom_size = JES_MNX_HEADER_SIZE;
+    if (rom_size < 16u || rom_size > stage_cap || rom_size > file_size) return false;
 
     uint32_t off = 0u;
     while (off < rom_size) {
@@ -205,6 +208,9 @@ bool esp_ipc_load_rom(esp_ipc_client_t *c,
         off += rlen;
     }
 
+    if (rom_flags & JES_DIR_MICRONIX) {
+        return jes_load_micronix(sys, stage_buf, rom_size, file_size);
+    }
     if (rom_flags & JES_DIR_TI85) {
         return jes_load_ti85_rom(sys, stage_buf, rom_size);
     }
@@ -215,6 +221,16 @@ bool esp_ipc_load_rom(esp_ipc_client_t *c,
         return jes_load_sms_rom(sys, stage_buf, rom_size);
     }
     return jes_load_rom_image(sys, stage_buf, rom_size);
+}
+
+bool esp_ipc_read_disk(esp_ipc_client_t *c, uint32_t offset, uint8_t *dst, uint16_t len) {
+    const uint8_t req[2] = { (uint8_t)(len & 0xFFu), (uint8_t)(len >> 8) };
+    uint16_t rlen = 0u;
+    return esp_ipc_cmd(c, JES_IPC_CMD_READ_ROM, offset, req, 2u, dst, len, &rlen) == CMD_OK && rlen == len;
+}
+
+bool esp_ipc_write_disk(esp_ipc_client_t *c, uint32_t offset, const uint8_t *src, uint16_t len) {
+    return esp_ipc_cmd(c, JES_IPC_CMD_WRITE_DISK, offset, src, len, NULL, 0u, NULL) == CMD_OK;
 }
 
 esp_ipc_sav_t esp_ipc_load_sav(esp_ipc_client_t *c, uint8_t rom_idx, uint8_t *wram_dst, size_t max_bytes) {

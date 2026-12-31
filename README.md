@@ -84,6 +84,12 @@ The shared Z80 chipset (`firmware/chipset/jes_chipset.c`) also implements TI-85 
 
 Press **`Q`** (`ON`) on a fresh TI-85 ROM to wake the calculator (`Mem cleared / Defaults set`), then **`F6`** (`GRAPH`) → **`F1`** (`y(x)=`) → type an equation → **`Enter`** → **`Alt`** (`2nd`) + **`F5`** (`GRAPH`). Back up your own physical TI-85 using `TiLP` + `ROM85` (`ticalc.org`) over a 2.5 mm TI-Graph Link cable; no copyrighted TI ROMs are included or linked in this repository.
 
+### Bonus Mode: Micronix, a Unix from 1983 (`JES_CPU_MODE_MICRONIX`, Zero Hardware Changes)
+
+The `Z84C00` can also run [Micronix 2.0](https://github.com/cm68/micronix), the Unix of the Morrow Decision I, with a C compiler, an 80-column screen and a network card. The firmware plays the rest of that computer, and a file on the microSD card is its hard disk. **[Try it in the browser](https://jes.quest/play/?cart=micronix)**, or see step 3 of [docs/flashing-and-bringup.md](docs/flashing-and-bringup.md) for the console. In the browser it reaches the internet (`ping`, `telnet`, `http`); the console's network card only reaches the console itself so far. It has run in simulation only, like everything else here, and the desktop simulator does not have it.
+
+The disk image is not in this repository. Its licenses are listed at [jes.quest/licenses/micronix.txt](https://jes.quest/licenses/micronix.txt), and `tools/make_micronix_card.py` packs your own.
+
 ---
 
 ## Repository Structure
@@ -110,5 +116,6 @@ Run `make test` to execute all virtual-cartridge (`16/16`), `MCP23S17`/dual-CPU/
 * **Software** (`firmware/`, `sim/`, `tools/`, `roms/`, and all scripts and the `Makefile`): [MIT](LICENSE)
 * **Hardware** (KiCad boards, fabrication files, enclosures): [CERN-OHL-P-2.0](LICENSE-HARDWARE)
 * **Media and documentation** (renders, promo video, Blender scene, docs): [CC BY 4.0](LICENSE-MEDIA)
+* **80-column font** (`firmware/chipset/jes_font_8x16.h`): Spleen by Frederic Cambus, BSD 2-Clause, with its license in the file
 
 Nintendo Entertainment System and Sega Master System are trademarks of their respective owners. JES is an independent hobby project and is not affiliated with or endorsed by Nintendo or Sega.

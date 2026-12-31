@@ -160,6 +160,9 @@ static void render_osd_common(const jes_osd_state_t *osd,
     if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
         cpu_banner = "CPU: Z84C00 Z80 4.00MHZ (SBC)";
         vid_banner = "VIDEO: HDMI 42X29 CRT TERM";
+    } else if (sys->cpu_mode == JES_CPU_MODE_MICRONIX) {
+        cpu_banner = "CPU: Z84C00 Z80 4.00MHZ (MNX)";
+        vid_banner = "VIDEO: HDMI 80X24 CRT TERM";
     } else if (sys->cpu_mode == JES_CPU_MODE_SMS) {
         cpu_banner = "CPU: Z84C00 Z80 3.58MHZ (SMS)";
         vid_banner = "VIDEO: SEGA 315-5124 VDP (64C)";

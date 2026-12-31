@@ -1,4 +1,6 @@
 #include "jes_chipset.h"
+#include "jes_micronix.h"
+#include "jes_term80.h"
 #include <string.h>
 
 #if defined(PICO_RP2350) || defined(PICO_ON_DEVICE)
@@ -195,10 +197,15 @@ void jes_sbc_term_clear(jes_system_t *sys) {
 
 void jes_sbc_term_cycle_theme(jes_system_t *sys) {
     sys->sbc_term_theme = (uint8_t)((sys->sbc_term_theme + 1u) % 3u);
+    if (sys->term80) jes_term80_set_theme(sys->term80, sys->sbc_term_theme);
 }
 
 uint8_t __not_in_flash_func(jes_keyboard_avail)(const jes_system_t *sys) {
     return (uint8_t)((sys->kbd_rx_head - sys->kbd_rx_tail) & (JES_KBD_FIFO_SIZE - 1u));
+}
+
+bool jes_keyboard_has_room(const jes_system_t *sys) {
+    return (uint8_t)((sys->kbd_rx_head + 1u) & (JES_KBD_FIFO_SIZE - 1u)) != sys->kbd_rx_tail;
 }
 
 bool jes_keyboard_push_ascii(jes_system_t *sys, uint8_t ch) {
@@ -330,6 +337,47 @@ static void sbc_term_putc(jes_system_t *sys, uint8_t ch) {
             }
         }
     }
+}
+
+/* --- Micronix: the machine is in jes_micronix.c, the picture in jes_term80.c. Its first serial port is the terminal. --- */
+static void __not_in_flash_func(mnx_tx)(void *user, unsigned line, uint8_t ch) {
+    jes_system_t *sys = (jes_system_t *)user;
+    if (line != 0u) return;
+    if (sys->uart_tx_cb) sys->uart_tx_cb(ch & 0x7Fu, sys->uart_tx_user_data);
+    if (jes_term80_putc(sys->term80, ch)) sys->sbc_bel_samples = (JES_AUDIO_RATE * 80u) / 1000u;
+}
+
+static int __not_in_flash_func(mnx_rx)(void *user, unsigned line) {
+    jes_system_t *sys = (jes_system_t *)user;
+    return (line == 0u && sys->kbd_rx_head != sys->kbd_rx_tail) ? jes_keyboard_pop_ascii(sys) : -1;
+}
+
+static void mnx_reply(void *user, uint8_t ch) {
+    (void)jes_keyboard_push_ascii((jes_system_t *)user, ch);
+}
+
+void jes_attach_micronix(jes_system_t *sys, struct jes_micronix *mnx, struct jes_term80 *term, uint8_t *ram,
+                         bool (*disk)(void *user, bool write, uint32_t sector, uint8_t *buf)) {
+    const jes_mnx_host_t host = { .user = sys, .tx = mnx_tx, .rx = mnx_rx, .disk = disk };
+    sys->mnx    = mnx;
+    sys->term80 = term;
+    jes_mnx_init(mnx, ram, sys->jpu_vram, &host);
+    jes_term80_init(term, sys->sbc_term_theme, mnx_reply, sys);
+}
+
+bool jes_load_micronix(jes_system_t *sys, const uint8_t *header, size_t size, uint64_t file_size) {
+    if (!sys->mnx || !header || !jes_mnx_load(sys->mnx, header, size, file_size)) return false;
+    sys->cpu_mode        = JES_CPU_MODE_MICRONIX;
+    sys->is_jes_rom      = false;
+    sys->native_unlocked = false;
+    sys->sys_ctrl        = 0u;
+    sys->jpu_ctrl        = 0u;
+    sys->z80_ctrl        = JES_Z80_RUN | JES_Z80_ACTIVE;
+    sys->z80_bank        = 0u;
+    sys->mapper_id       = 0u;
+    jes_reset(sys, true);
+    sys->z80_reset_req = true;
+    return true;
 }
 
 static inline void jes_audio_filter_stereo(jes_system_t *sys, int32_t in_l, int32_t in_r, int16_t *out_l, int16_t *out_r) {
@@ -576,6 +624,14 @@ void jes_reset(jes_system_t *sys, bool cold_boot) {
     if (cold_boot && sys->cpu_mode == JES_CPU_MODE_SMS) {
         memset(sys->jpu_vram, 0, 16384);
         memset(sys->sms_cram, 0, sizeof(sys->sms_cram));
+    }
+    if (sys->cpu_mode == JES_CPU_MODE_MICRONIX) {
+        sys->kbd_rx_head = 0u;
+        sys->kbd_rx_tail = 0u;
+        sys->sbc_bel_samples = 0u;
+        jes_mnx_reset(sys->mnx);
+        jes_term80_init(sys->term80, sys->sbc_term_theme, mnx_reply, sys);
+        jes_term80_set_bar(sys->term80, sys->mnx->title, "Z80 4 MHz  1 MB  JES-01");
     }
     if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
         sys->kbd_rx_head = 0u;
@@ -1550,6 +1606,10 @@ void __not_in_flash_func(jes_bus_write)(jes_system_t *sys, uint16_t addr, uint8_
 /* --- Scanline Video Engine (2C02 NES + 9-Bit RGB333 Native JPU) --- */
 void jes_begin_frame(jes_system_t *sys) {
     sys->jpu_scanline = 0;
+    if (sys->cpu_mode == JES_CPU_MODE_MICRONIX) {
+        jes_term80_frame(sys->term80);
+        return;
+    }
     if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
         sys->sbc_frame_cnt++;
         if (sys->kbd_rx_head != sys->kbd_rx_tail && sys->sbc_int_cooldown == 0u) {
@@ -1790,6 +1850,7 @@ void __not_in_flash_func(jes_line_prepare)(jes_system_t *sys, uint16_t y, jes_li
     switch (sys->cpu_mode) {
         case JES_CPU_MODE_TI85:    job->kind = JES_LINE_TI85; return;
         case JES_CPU_MODE_Z80_SBC: job->kind = JES_LINE_TERMINAL; return;
+        case JES_CPU_MODE_MICRONIX: job->kind = JES_LINE_BLANK; return;
         case JES_CPU_MODE_SMS:
             job->kind = JES_LINE_SMS;
             if (y == 24u) sys->sms_vscroll_latch = sys->sms_vdp_reg[9];
@@ -1824,6 +1885,7 @@ uint32_t __not_in_flash_func(jes_line_draw_565)(const jes_system_t *sys, const j
         case JES_LINE_NES: return draw_nes(sys, job, out, false);
         case JES_LINE_JPU: return draw_jpu(sys, job, out, false);
         case JES_LINE_SMS: return draw_sms(sys, job, out, false);
+        case JES_LINE_BLANK: memset(out, 0, JES_SCREEN_W * sizeof(out[0])); return 0u;
         default: break;
     }
     uint32_t argb[JES_SCREEN_W];
@@ -1852,12 +1914,16 @@ void jes_render_scanline(jes_system_t *sys, uint16_t y, uint32_t *argb_out_256) 
         case JES_LINE_JPU:  flags = draw_jpu(sys, &job, argb_out_256, true); break;
         case JES_LINE_SMS:  flags = draw_sms(sys, &job, argb_out_256, true); break;
         case JES_LINE_TI85: render_ti85_lcd_scanline(sys, y, argb_out_256); break;
+        case JES_LINE_BLANK:
+            for (uint32_t x = 0; x < JES_SCREEN_W; x++) argb_out_256[x] = 0xFF000000u;
+            break;
         default:            render_sbc_terminal_scanline(sys, y, argb_out_256); break;
     }
     jes_line_finish(sys, job.kind, flags);
 }
 
 void jes_end_scanline(jes_system_t *sys, uint16_t y) {
+    if (sys->cpu_mode == JES_CPU_MODE_MICRONIX) return; /* jes_mnx_poll() does it */
     if (sys->cpu_mode == JES_CPU_MODE_TI85) {
         /* 4 ticks per 60 Hz frame = 240 Hz TI-85 timer & [ON] edge IRQ */
         if (y == 0u || y == 65u || y == 130u || y == 195u) {
@@ -2025,6 +2091,7 @@ uint8_t __not_in_flash_func(jes_z80_mem_read)(jes_system_t *sys, uint16_t addr) 
             return sys->z80_ram[addr & 0x1FFFu]; /* 8KB Work RAM mirrored at $C000 & $E000 */
         }
     }
+    if (sys->cpu_mode == JES_CPU_MODE_MICRONIX) return jes_mnx_read(sys->mnx, addr, false);
 
     if (addr < 0x2000u) {
         if (sys->z80_ctrl & JES_Z80_RAMBOOT) {
@@ -2045,6 +2112,10 @@ uint8_t __not_in_flash_func(jes_z80_mem_read)(jes_system_t *sys, uint16_t addr) 
         uint32_t b = (uint32_t)(sys->bank_wram & 0x07u) * 8192u;
         return sys->wram[b + (addr - 0xE000u)];
     }
+}
+
+uint8_t jes_z80_mem_fetch(jes_system_t *sys, uint16_t addr) {
+    return (sys->cpu_mode == JES_CPU_MODE_MICRONIX) ? jes_mnx_read(sys->mnx, addr, true) : jes_z80_mem_read(sys, addr);
 }
 
 void __not_in_flash_func(jes_z80_mem_write)(jes_system_t *sys, uint16_t addr, uint8_t val) {
@@ -2090,6 +2161,10 @@ void __not_in_flash_func(jes_z80_mem_write)(jes_system_t *sys, uint16_t addr, ui
             else if (addr == 0xFFFEu) sys->sms_slot[1] = val;
             else if (addr == 0xFFFFu) sys->sms_slot[2] = val;
         }
+        return;
+    }
+    if (sys->cpu_mode == JES_CPU_MODE_MICRONIX) {
+        jes_mnx_write(sys->mnx, addr, val);
         return;
     }
 
@@ -2222,6 +2297,7 @@ uint8_t __not_in_flash_func(jes_z80_io_read)(jes_system_t *sys, uint16_t port) {
                 return 0xFFu;
         }
     }
+    if (sys->cpu_mode == JES_CPU_MODE_MICRONIX) return jes_mnx_in(sys->mnx, port);
 
     if (p < 0x80u) {
         return jes_bus_read(sys, (uint16_t)(0x4100u + p), false);
@@ -2353,6 +2429,10 @@ void __not_in_flash_func(jes_z80_io_write)(jes_system_t *sys, uint16_t port, uin
             default:
                 break;
         }
+        return;
+    }
+    if (sys->cpu_mode == JES_CPU_MODE_MICRONIX) {
+        jes_mnx_out(sys->mnx, port, val);
         return;
     }
 
@@ -2589,7 +2669,7 @@ void __not_in_flash_func(jes_audio_render_samples)(jes_system_t *sys, int16_t *s
         memset(stereo_lr_out, 0, frames * 2u * sizeof(int16_t));
         return;
     }
-    if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC) {
+    if (sys->cpu_mode == JES_CPU_MODE_Z80_SBC || sys->cpu_mode == JES_CPU_MODE_MICRONIX) {
         /* Silent terminal idle, or crisp 880 Hz square beep on ASCII BEL (0x07) */
         for (size_t s = 0; s < frames; s++) {
             int32_t v = 0;

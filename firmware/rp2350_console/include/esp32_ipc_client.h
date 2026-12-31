@@ -39,12 +39,17 @@ bool esp_ipc_poll_pads(esp_ipc_client_t *c, jes_ipc_pad_state_t *out_pads);
 /* Scan /sdcard/roms and populate sys->rom_dir[0..bios_rom_count-1]. False when there is no card or the list is not complete. */
 bool esp_ipc_scan_and_load_dir(esp_ipc_client_t *c, jes_system_t *sys);
 
-/* Stream ROM `rom_idx` from ESP32 microSD into `stage_buf`, load into `sys` */
+/* Stream ROM `rom_idx` from ESP32 microSD into `stage_buf`, load into `sys`. Of a .mnx file only the header is loaded. It stays
+ * open on the ESP32 as the disk of Micronix. */
 bool esp_ipc_load_rom(esp_ipc_client_t *c,
                       jes_system_t *sys,
                       uint8_t rom_idx,
                       uint8_t *stage_buf,
                       size_t stage_cap);
+
+/* Parts of the open .mnx file. False: it did not work, and after a write nobody knows what is there now. */
+bool esp_ipc_read_disk(esp_ipc_client_t *c, uint32_t offset, uint8_t *dst, uint16_t len);
+bool esp_ipc_write_disk(esp_ipc_client_t *c, uint32_t offset, const uint8_t *src, uint16_t len);
 
 /* Load/save 8 KB / 16 KB / 32 KB battery-backed WRAM (.sav) for `rom_idx`.
  * NONE and FAILED are not the same: after FAILED there may be a good save on the card, so the game must not write over it. */

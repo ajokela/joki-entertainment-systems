@@ -19,7 +19,8 @@ extern "C" {
  *   0x11000000 (2.0 MB): PRG-ROM arena
  *   0x11200000 (0.5 MB): CHR-ROM / CHR-RAM arena
  *   0x11280000 (3.0 MB): ROM streaming staging buffer (microSD / J_ACC Cart Dock)
- *   0x11580000 (2.5 MB): Reserved / future expansion
+ *   0x11580000 (1.25 MB): Memory of the Micronix computer and its network card
+ *   0x116C0000 (1.25 MB): Sectors of its disk that were read already
  */
 
 #define JES_PSRAM_CACHED_BASE   0x11000000u
@@ -30,6 +31,9 @@ extern "C" {
 #define JES_PSRAM_CHR_ADDR      (JES_PSRAM_CACHED_BASE + 0x200000u)
 #define JES_PSRAM_STAGE_ADDR    (JES_PSRAM_CACHED_BASE + 0x280000u)
 #define JES_PSRAM_STAGE_SIZE    (3u * 1024u * 1024u)
+#define JES_PSRAM_MNX_ADDR      (JES_PSRAM_CACHED_BASE + 0x580000u)
+#define JES_PSRAM_DISK_ADDR     (JES_PSRAM_CACHED_BASE + 0x6C0000u)
+#define JES_PSRAM_DISK_SIZE     (JES_PSRAM_SIZE - 0x6C0000u)
 
 typedef struct {
     bool    present;

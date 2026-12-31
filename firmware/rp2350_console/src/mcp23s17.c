@@ -383,6 +383,7 @@ uint8_t __not_in_flash_func(jes_hw_z80_handle_iorq_read)(jes_mcp23s17_t *m, jes_
     uint8_t gpiob = mcp_read_reg(m, MCP23S17_REG_GPIOB);
     if ((gpiob & MCP_BITB_Z80_M1_N) == 0u) {
         /* Hardware-exact Z84C00 INTACK (~M1 == 0 && ~IORQ == 0 && ~WR == 1) */
+        if (sys->cpu_mode == JES_CPU_MODE_MICRONIX) return jes_mnx_int_ack(sys->mnx); /* CALL nn, for IM 0 */
         sys->z80_int_pending = false;
         return 0xFFu; /* RST 38H vector for IM 0 / ignored in IM 1 */
     }

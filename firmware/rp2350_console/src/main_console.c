@@ -30,6 +30,9 @@
 #include "jes_painter.h"
 #include "jes_ipc_proto.h"
 #include "esp32_ipc_client.h"
+#include "jes_micronix.h"
+#include "jes_mnx_disk.h"
+#include "jes_term80.h"
 #include "jacc_cart_bridge.h"
 #include "jacc_pio_usb.h"
 
@@ -54,6 +57,7 @@ extern uint32_t  jes_hstx_audio_level(void);
 extern uint16_t *jes_hstx_framebuffer_rgb565(void);
 extern void      jes_hstx_set_aspect_4_3(bool wide_4_3);
 extern uint32_t  jes_hstx_frame_count(void);
+extern void      jes_hstx_show_terminal(const jes_term80_t *terminal);
 extern void      jes_usb_cdc_stdio_init(void);
 extern void      jes_usb_cdc_set_greeting(const char *text);
 extern void      jes_usb_cdc_task(void);
@@ -65,6 +69,9 @@ static jacc_cart_client_t g_jacc;
 static jes_osd_state_t    g_osd;
 static mutex_t            g_spi1_lock;
 static bool               g_psram_ok = false;
+static jes_micronix_t     g_mnx;      /* The computer for Micronix, its terminal and its disk */
+static jes_term80_t       g_term80;
+static jes_mnx_disk_t     g_mnx_disk;
 static char               g_selftest_text[JES_SELFTEST_TEXT_SIZE]; /* For the USB serial port */
 static char               g_selftest_line[JES_SELFTEST_LINE_SIZE]; /* For the on-screen menu */
 
@@ -186,6 +193,7 @@ static void configure_jes_clocks(void) {
 #define BUS_DATA_IN(all8) (g_sio->gpio_oe_clr = (all8))
 #define BUS_DATA_LEVEL(v) (g_sio->gpio_togl = (g_sio->gpio_out ^ (uint32_t)(v)) & 0xFFu)
 #define BUS_READY(x, n)   __asm volatile ("" : "+r" (x))
+#define BUS_LATER(x, n)   __asm volatile ("" : "+r" (x))
 #define BUS_HERE(x)       __asm volatile ("" : "+r" (x))
 /* Reads of a register that does nothing. Each takes a clock. A NOP may take none: the processor can drop it. */
 #define BUS_WAIT(n)       do { uint32_t t_; __asm volatile (".rept %c1\n ldr %0, [%2]\n .endr" \
@@ -341,6 +349,32 @@ static void __no_inline_not_in_flash_func(run_physical_z80_tstates)(uint32_t tst
     g_sys.z80_bus_active = false;
 }
 
+/* The same for Micronix, which has its own memory, traps and ports */
+static void __no_inline_not_in_flash_func(run_physical_micronix)(uint32_t tstates) {
+    jes_mcp_set_bus_owner(&g_mcp, JES_BUS_OWNER_Z80);
+    g_sys.z80_bus_active = true;
+    jes_bus_slice_micronix(&g_mcp, &g_sys, &g_z80_bus, tstates, hw_step_z80_bus_tstate);
+    g_sys.z80_bus_active = false;
+}
+
+/* The disk of Micronix. The Z80 has no clock meanwhile and waits. */
+static bool hw_mnx_disk_cb(void *user, bool write, uint32_t sector, uint8_t *buf) {
+    (void)user;
+    pause_core1_ipc(true);
+    const bool ok = jes_mnx_disk_access(&g_mnx_disk, write, sector, buf);
+    pause_core1_ipc(false);
+    return ok;
+}
+
+/* Micronix has a picture of its own, without the frame buffer. Everything else needs that, the menu too. */
+static void show_terminal(bool on) {
+    static bool shown = false;
+    if (on == shown) return;
+    jes_painter_finish(&g_painter);
+    jes_hstx_show_terminal(on ? &g_term80 : NULL);
+    shown = on;
+}
+
 /* ============================================================================
  * Hardware Bring-Up IC Self-Test (MCP23S17 + AP2171 + PSRAM + 65C02 + 3.3V Z80)
  * ============================================================================ */
@@ -447,8 +481,8 @@ static uint32_t wram_crc(void) {
 
 /* True when nothing gets lost if the game ends now */
 static bool save_active_wram_hw(void) {
-    if (g_sys.cpu_mode == JES_CPU_MODE_Z80_SBC ||
-        g_sys.cpu_mode == JES_CPU_MODE_TI85) return true;
+    if (g_sys.cpu_mode == JES_CPU_MODE_Z80_SBC || g_sys.cpu_mode == JES_CPU_MODE_TI85 ||
+        g_sys.cpu_mode == JES_CPU_MODE_MICRONIX) return true;
     if (g_active_rom_idx == -1) return true;
     const uint32_t crc = wram_crc();
     if (crc == g_saved_crc) return true;
@@ -525,7 +559,10 @@ static void launch_sdcard_rom_hw(uint8_t rom_idx) {
     esp_ipc_sav_t sav = ESP_IPC_SAV_NONE;
     pause_core1_ipc(true);
     bool ok = esp_ipc_load_rom(&g_esp, &g_sys, rom_idx, g_rom_stage_buf, JES_PSRAM_STAGE_SIZE);
-    if (ok && g_sys.cpu_mode != JES_CPU_MODE_Z80_SBC && g_sys.cpu_mode != JES_CPU_MODE_TI85) {
+    if (ok && g_sys.cpu_mode == JES_CPU_MODE_MICRONIX) {
+        jes_mnx_disk_start(&g_mnx_disk, g_mnx.cylinders * g_mnx.heads * g_mnx.sectors);
+        jes_mnx_set_time(&g_mnx, 0u); /* The console has no clock with a battery */
+    } else if (ok && g_sys.cpu_mode != JES_CPU_MODE_Z80_SBC && g_sys.cpu_mode != JES_CPU_MODE_TI85) {
         memset(g_sys.wram, 0, sizeof(g_sys.wram));
         size_t max_sav = (g_sys.cpu_mode == JES_CPU_MODE_SMS) ? 32768u : 8192u;
         sav = esp_ipc_load_sav(&g_esp, rom_idx, g_sys.wram, max_sav);
@@ -557,7 +594,8 @@ static void launch_sdcard_rom_hw(uint8_t rom_idx) {
     jes_bus_owner_t owner = (g_sys.cpu_mode == JES_CPU_MODE_Z80_SOLO ||
                              g_sys.cpu_mode == JES_CPU_MODE_SMS ||
                              g_sys.cpu_mode == JES_CPU_MODE_Z80_SBC ||
-                             g_sys.cpu_mode == JES_CPU_MODE_TI85)
+                             g_sys.cpu_mode == JES_CPU_MODE_TI85 ||
+                             g_sys.cpu_mode == JES_CPU_MODE_MICRONIX)
                           ? JES_BUS_OWNER_Z80
                           : JES_BUS_OWNER_65C02;
     jes_mcp_set_bus_owner(&g_mcp, owner);
@@ -711,6 +749,10 @@ int main(void) {
     g_sys.launch_user_data = NULL;
     g_sys.uart_tx_cb = hw_sbc_uart_tx_cb;
     g_sys.uart_tx_user_data = NULL;
+    if (g_psram_ok) { /* Without it no .mnx file is accepted */
+        jes_mnx_disk_init(&g_mnx_disk, &g_esp, (void *)JES_PSRAM_DISK_ADDR, JES_PSRAM_DISK_SIZE);
+        jes_attach_micronix(&g_sys, &g_mnx, &g_term80, (uint8_t *)JES_PSRAM_MNX_ADDR, hw_mnx_disk_cb);
+    }
 
     /* Initial microSD ROM directory probe (auto-rescanned below once ESP32 + SD mount complete!) */
     if (esp_ipc_scan_and_load_dir(&g_esp, &g_sys)) {
@@ -807,8 +849,8 @@ int main(void) {
         while (jacc_pio_usb_pop_key(&usb_ch)) {
             (void)jes_keyboard_push_ascii(&g_sys, usb_ch);
         }
-        if (g_sys.cpu_mode == JES_CPU_MODE_Z80_SBC && tud_cdc_connected()) {
-            while (tud_cdc_available() > 0u) {
+        if ((g_sys.cpu_mode == JES_CPU_MODE_Z80_SBC || g_sys.cpu_mode == JES_CPU_MODE_MICRONIX) && tud_cdc_connected()) {
+            while (tud_cdc_available() > 0u && jes_keyboard_has_room(&g_sys)) { /* The rest of a long paste waits */
                 char c = (char)tud_cdc_read_char();
                 if (c == '\n') c = '\r'; /* Normalize LF -> CR for RetroShield BASIC/Monitor */
                 (void)jes_keyboard_push_ascii(&g_sys, (uint8_t)c);
@@ -873,6 +915,7 @@ int main(void) {
                 jes_z80_bus_state_reset(&g_z80_bus);
                 set_data_bus_in();
                 jes_reset(&g_sys, false);
+                if (g_sys.cpu_mode == JES_CPU_MODE_MICRONIX) jes_mnx_set_time(&g_mnx, 0u);
                 jes_mcp_pulse_reset(&g_mcp, 5000u);
                 close_menu();
             } else if (act == JES_OSD_ACT_SAVE_WRAM) {
@@ -888,6 +931,7 @@ int main(void) {
                 g_osd.bt_pairing = pairing_now;
             }
 
+            show_terminal(false);
             jes_osd_render_rgb565(&g_osd, &g_sys, jes_hstx_framebuffer_rgb565());
             memset(g_audio_frame, 0, sizeof(g_audio_frame));
             (void)jes_hstx_push_audio(g_audio_frame, JES_AUDIO_RATE / 60u);
@@ -895,10 +939,12 @@ int main(void) {
         }
 
         /* Execute one full 262-scanline NTSC frame on physical silicon */
+        const bool micronix = g_sys.cpu_mode == JES_CPU_MODE_MICRONIX;
+        show_terminal(micronix);
         uint32_t frame_start_us = time_us_32();
         jes_begin_frame(&g_sys);
         bool turbo = g_sys.native_unlocked && ((g_sys.sys_ctrl & JES_SYS_TURBO_3M58) != 0);
-        const bool counts_cycles = g_sys.cpu_mode == JES_CPU_MODE_SMS ||
+        const bool counts_cycles = micronix || g_sys.cpu_mode == JES_CPU_MODE_SMS || /* Waiting for the disk is no reason */
                                    (g_sys.cpu_mode == JES_CPU_MODE_6502_SOLO && !g_sys.native_unlocked); /* and NES */
         if (counts_cycles) jes_pace_init(&g_pace);
 
@@ -910,7 +956,10 @@ int main(void) {
 
         uint32_t coop_z80_pending_ts = 0u;
         for (uint16_t y = 0; y < 262u; y++) {
-            if (g_sys.cpu_mode == JES_CPU_MODE_6502_SOLO) {
+            if (micronix) {
+                jes_mnx_poll(&g_mnx, time_us_32());
+                run_physical_micronix(254u);
+            } else if (g_sys.cpu_mode == JES_CPU_MODE_6502_SOLO) {
                 run_physical_65c02_cycles(turbo ? 227u : 114u, turbo);
             } else if (g_sys.cpu_mode == JES_CPU_MODE_Z80_SOLO ||
                        g_sys.cpu_mode == JES_CPU_MODE_SMS ||
@@ -940,7 +989,7 @@ int main(void) {
 
             if (g_pending_launch) break;
 
-            jes_painter_line(&g_painter, y);
+            if (!micronix) jes_painter_line(&g_painter, y);
             jes_end_scanline(&g_sys, y);
 
             /* 16 slices * 50 stereo frames = exact 800 samples/frame (48.000 kHz / 60.00 Hz)

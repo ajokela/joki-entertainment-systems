@@ -36,6 +36,7 @@
 
 #include "jes_esp_ipc.h"
 #include "jes_esp_save.h"
+#include "jes_esp_disk.h"
 
 static const char *TAG = "JES_ESP32";
 
@@ -78,6 +79,7 @@ static int cmp_names_ci(const void *a, const void *b) {
 static void unmount_microsd(void) {
     if (!g_sd_mounted) return;
     if (g_open_rom) { fclose(g_open_rom); g_open_rom = NULL; }
+    jes_disk_close();
     if (g_sd_card) {
         (void)esp_vfs_fat_sdcard_unmount("/sdcard", g_sd_card);
         g_sd_card = NULL;
@@ -174,7 +176,8 @@ static bool backend_scan_sd(void *ctx, uint8_t *out_count, bool *out_sd_ok) {
             strcasecmp(dot, ".nes") == 0 || strcasecmp(dot, ".sms") == 0 ||
             strcasecmp(dot, ".z80") == 0 || strcasecmp(dot, ".sbc") == 0 ||
             strcasecmp(dot, ".cpm") == 0 || strcasecmp(dot, ".85r") == 0 ||
-            strcasecmp(dot, ".ti85") == 0 || strcasecmp(dot, ".rom") == 0) {
+            strcasecmp(dot, ".ti85") == 0 || strcasecmp(dot, ".rom") == 0 ||
+            strcasecmp(dot, ".mnx") == 0) {
             snprintf(names[n_found], sizeof(names[0]), "%.127s", de->d_name);
             n_found++;
         }
@@ -208,16 +211,18 @@ static bool backend_scan_sd(void *ctx, uint8_t *out_count, bool *out_sd_ok) {
         bool is_jes = (memcmp(hdr, "JES\x1A", 4) == 0);
         bool is_jez = (memcmp(hdr, "JEZ\x1A", 4) == 0);
         bool is_nes = (memcmp(hdr, "NES\x1A", 4) == 0);
+        bool is_mnx = jes_disk_header_ok(hdr, (uint32_t)fsize); /* Micronix: a hard disk */
         /* Allow up to 512 KB for Z80 SBC / banked CP/M 2.2 disk images (e.g. 256 KB JES CP-M 2.2.z80) */
         if (is_sbc && fsize > 524288L) continue;
-        if (!is_ti85 && !is_sbc && !is_sms && !is_jes && !is_jez && !is_nes) continue;
+        if (!is_ti85 && !is_sbc && !is_sms && !is_jes && !is_jez && !is_nes && !is_mnx) continue;
 
         uint8_t idx = g_rom_count++;
         snprintf(g_rom_paths[idx], sizeof(g_rom_paths[0]), "%.159s", full);
 
         jes_dir_entry_t *e = &g_roms[idx];
         memset(e, 0, sizeof(*e));
-        if (is_ti85)     e->flags = JES_DIR_TI85;
+        if (is_mnx)      e->flags = JES_DIR_MICRONIX;
+        else if (is_ti85) e->flags = JES_DIR_TI85;
         else if (is_sbc) e->flags = JES_DIR_Z80_SBC;
         else if (is_sms) e->flags = JES_DIR_SMS;
         else if (is_jez) e->flags = JES_DIR_NATIVE | JES_DIR_Z80_SOLO;
@@ -232,6 +237,8 @@ static bool backend_scan_sd(void *ctx, uint8_t *out_count, bool *out_sd_ok) {
                        : is_sbc  ? (uint8_t)sbc_banks
                        : is_sms  ? 4u : (native ? hdr[5] : (uint8_t)(hdr[4] * 2u));
         e->chr_banks8k = (is_sms || is_sbc || is_ti85) ? 0u : (native ? hdr[6] : hdr[5]);
+
+        if (is_mnx) e->mapper_id = e->prg_banks8k = e->chr_banks8k = 0u;
 
         snprintf(e->title, sizeof(e->title), "%.59s", names[i]);
         char *ext = strrchr(e->title, '.');
@@ -255,21 +262,35 @@ static bool backend_get_dir_entry(void *ctx, uint8_t idx, jes_dir_entry_t *out_e
 static bool backend_open_rom(void *ctx, uint8_t idx, uint32_t *out_size, uint8_t *out_flags) {
     (void)ctx;
     if (g_open_rom) { fclose(g_open_rom); g_open_rom = NULL; }
+    jes_disk_close();
     if (idx >= g_rom_count) return false;
+    *out_flags = g_roms[idx].flags;
+    if (g_roms[idx].flags & JES_DIR_MICRONIX) return jes_disk_open(g_rom_paths[idx], out_size);
     g_open_rom = fopen(g_rom_paths[idx], "rb");
     if (!g_open_rom) return false;
     fseek(g_open_rom, 0, SEEK_END);
     *out_size = (uint32_t)ftell(g_open_rom);
     fseek(g_open_rom, 0, SEEK_SET);
-    *out_flags = g_roms[idx].flags;
     return true;
 }
 
 static uint16_t backend_read_rom(void *ctx, uint32_t offset, uint8_t *dst, uint16_t len) {
     (void)ctx;
+    if (jes_disk_is_open()) {
+        const int32_t got = jes_disk_read(offset, dst, len);
+        if (got < 0) forget_card_if_gone();
+        return (got > 0) ? (uint16_t)got : 0u;
+    }
     if (!g_open_rom) return 0u;
     fseek(g_open_rom, (long)offset, SEEK_SET);
     return (uint16_t)fread(dst, 1, len, g_open_rom);
+}
+
+static bool backend_write_disk(void *ctx, uint32_t offset, const uint8_t *src, uint16_t len) {
+    (void)ctx;
+    if (jes_disk_write(offset, src, len)) return true;
+    forget_card_if_gone();
+    return false;
 }
 
 /* The save files of a game without their ending. False when the card is gone or the list is not from this card. */
@@ -332,6 +353,7 @@ static void ipc_spi_slave_task(void *arg) {
         .load_sav      = backend_load_sav,
         .write_sav     = backend_write_sav,
         .finish_sav    = backend_finish_sav,
+        .write_disk    = backend_write_disk,
         .set_bt_pair   = backend_set_bt_pair,
         .ctx           = NULL,
     };

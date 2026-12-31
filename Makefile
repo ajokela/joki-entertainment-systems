@@ -3,7 +3,9 @@ SDL_CFLAGS := $(shell sdl2-config --cflags)
 SDL_LIBS   := $(shell sdl2-config --libs)
 CFLAGS   := -O2 -Wall -Wextra -std=c11 -Ifirmware/chipset $(SDL_CFLAGS)
 
-CHIPSET_SRCS := firmware/chipset/jes_chipset.c firmware/chipset/cpu_65c02.c firmware/chipset/cpu_z80.c firmware/chipset/jes_osd.c
+# The shared machine: jes_chipset.c and what it calls
+MACHINE_SRCS := firmware/chipset/jes_chipset.c firmware/chipset/jes_micronix.c firmware/chipset/jes_netcard.c firmware/chipset/jes_term80.c
+CHIPSET_SRCS := $(MACHINE_SRCS) firmware/chipset/cpu_65c02.c firmware/chipset/cpu_z80.c firmware/chipset/jes_osd.c
 SIM_BIN      := sim/jes_sim
 
 .PHONY: all roms sim run test fw-docks fw-console fw-esp32 fw-all enclosures clean
@@ -15,7 +17,7 @@ roms:
 
 sim: roms $(SIM_BIN)
 
-$(SIM_BIN): sim/jes_sim_sdl.c $(CHIPSET_SRCS) firmware/chipset/jes_chipset.h firmware/chipset/jes_osd.h firmware/chipset/cpu_65c02.h firmware/chipset/cpu_z80.h firmware/chipset/jes_bios_rom.h
+$(SIM_BIN): sim/jes_sim_sdl.c $(CHIPSET_SRCS) firmware/chipset/jes_chipset.h firmware/chipset/jes_micronix.h firmware/chipset/jes_netcard.h firmware/chipset/jes_term80.h firmware/chipset/jes_osd.h firmware/chipset/cpu_65c02.h firmware/chipset/cpu_z80.h firmware/chipset/jes_bios_rom.h
 	$(CC) $(CFLAGS) sim/jes_sim_sdl.c $(CHIPSET_SRCS) $(SDL_LIBS) -o $(SIM_BIN)
 
 run: all
@@ -34,24 +36,30 @@ test: roms
 	  firmware/rp2350_console/src/esp32_ipc_client.c \
 	  firmware/rp2350_console/src/jacc_cart_bridge.c firmware/esp32_coproc/src/jes_esp_ipc.c \
 	  firmware/cart_dock/src/dock_protocol.c firmware/cart_dock/src/nes_reader.c firmware/cart_dock/src/sms_reader.c \
-	  firmware/chipset/jes_chipset.c firmware/chipset/jes_osd.c firmware/chipset/cpu_65c02.c firmware/chipset/cpu_z80.c \
+	  $(MACHINE_SRCS) firmware/chipset/jes_osd.c firmware/chipset/cpu_65c02.c firmware/chipset/cpu_z80.c \
 	  firmware/rp2350_console/tests/test_console_fw.c \
 	  -o /tmp/jes_test_console_fw && /tmp/jes_test_console_fw && rm -f /tmp/jes_test_console_fw
 	$(CC) -O2 -Wall -Wextra -Werror -std=c11 \
 	  -Ifirmware/rp2350_console/include -Ifirmware/chipset -Ifirmware/common \
-	  firmware/rp2350_console/src/mcp23s17.c firmware/chipset/jes_chipset.c \
+	  firmware/rp2350_console/src/mcp23s17.c $(MACHINE_SRCS) \
 	  firmware/rp2350_console/tests/test_bus_loops.c \
 	  -o /tmp/jes_test_bus_loops && /tmp/jes_test_bus_loops && rm -f /tmp/jes_test_bus_loops
 	$(CC) -O2 -Wall -Wextra -Werror -std=c11 -pthread \
 	  -Ifirmware/rp2350_console/include -Ifirmware/chipset -Ifirmware/common \
-	  firmware/rp2350_console/src/jes_painter.c firmware/chipset/jes_chipset.c \
+	  firmware/rp2350_console/src/jes_painter.c $(MACHINE_SRCS) \
 	  firmware/rp2350_console/tests/test_painter.c \
 	  -o /tmp/jes_test_painter && /tmp/jes_test_painter && rm -f /tmp/jes_test_painter
 	$(CC) -O2 -Wall -Wextra -Werror -std=c11 \
 	  -Ifirmware/rp2350_console/include -Ifirmware/chipset -Ifirmware/common -Ifirmware/esp32_coproc/src \
-	  firmware/rp2350_console/src/esp32_ipc_client.c firmware/esp32_coproc/src/jes_esp_ipc.c \
-	  firmware/chipset/jes_chipset.c firmware/rp2350_console/tests/test_saves.c \
+	  firmware/rp2350_console/src/esp32_ipc_client.c firmware/rp2350_console/src/jes_mnx_disk.c firmware/esp32_coproc/src/jes_esp_ipc.c \
+	  $(MACHINE_SRCS) firmware/rp2350_console/tests/test_saves.c \
 	  -o /tmp/jes_test_saves && /tmp/jes_test_saves && rm -f /tmp/jes_test_saves
+	$(CC) -O2 -Wall -Wextra -Werror -std=c11 -Ifirmware/chipset \
+	  firmware/chipset/jes_micronix.c firmware/chipset/jes_netcard.c firmware/rp2350_console/tests/test_netcard.c \
+	  -o /tmp/jes_test_netcard && /tmp/jes_test_netcard && rm -f /tmp/jes_test_netcard
+	$(CC) -O2 -Wall -Wextra -Werror -std=c11 -Ifirmware/chipset -Ifirmware/rp2350_console/tests \
+	  firmware/chipset/jes_netwire.c firmware/chipset/jes_netcard.c firmware/rp2350_console/tests/test_netwire.c \
+	  -o /tmp/jes_test_netwire && /tmp/jes_test_netwire && rm -f /tmp/jes_test_netwire
 	/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3 hardware/verify_all_ics.py
 	/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3 hardware/test_factory_files.py
 	python3 enclosures/verify_cartridge_fit.py

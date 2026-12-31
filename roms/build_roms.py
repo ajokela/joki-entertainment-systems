@@ -946,10 +946,11 @@ draw_rom_list:
     ldx #3
     jsr set_bg0_xy
 
-    ; Print [JES], [Z80], [DUO], [SMS], [SBC], [T85], or [NES] badge based on entry flags byte (offset 0)
+    ; Print [JES], [Z80], [DUO], [SMS], [SBC], [T85], [MNX], or [NES] badge based on entry flags byte (offset 0)
     ldy #0
     lda (ptr_lo),y
     tax
+    bmi @mnx_badge       ; JES_DIR_MICRONIX is bit 7
     and #$40             ; JES_DIR_TI85
     bne @ti85_badge
     txa
@@ -971,6 +972,11 @@ draw_rom_list:
     ; [JES] in Warm Gold (Palette 2)
     lda #(2 << 2)
     ldx #0
+    bra @emit_badge5
+
+@mnx_badge:
+    lda #(2 << 2)
+    ldx #35
     bra @emit_badge5
 
 @ti85_badge:
@@ -1261,6 +1267,7 @@ badge_chars:
     .byte '['-32, 'S'-32, 'M'-32, 'S'-32, ']'-32
     .byte '['-32, 'S'-32, 'B'-32, 'C'-32, ']'-32
     .byte '['-32, 'T'-32, '8'-32, '5'-32, ']'-32
+    .byte '['-32, 'M'-32, 'N'-32, 'X'-32, ']'-32
 
 ; 8-step 9-Bit RGB333 ($0RGB) breathing tables for cursor & title sheen
 cursor_glow_lo: .byte $20, $30, $40, $51, $62, $51, $40, $30

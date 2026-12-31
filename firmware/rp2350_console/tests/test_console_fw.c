@@ -1951,7 +1951,7 @@ static void check_island_words(const uint32_t *sym, jes_hdmi_packet_t *pkt, bool
 }
 
 static void test_hdmi_dma_lines(void) {
-    static uint16_t fb[JES_SCREEN_H][JES_SCREEN_W];
+    static uint16_t fb[JES_SCREEN_H][JES_SCREEN_W] __attribute__((aligned(4)));
     static jes_hdmi_audio_ring_t ring;
     static jes_hdmi_lines_t l;
 
@@ -2093,6 +2093,116 @@ static void test_hdmi_dma_lines(void) {
 
     printf("  [PASS] HDMI lines: %u frames clock by clock, %u sound packets, interrupt up to 28 lines late, FIFO reserve %d clocks OK!\n",
            (unsigned)FRAMES, islands, (int)(h.min_slack / T_CLK));
+}
+
+/* The same list with the 80-column terminal. It comes and goes at any time, in the steps of jes_hstx_show_terminal(). Every
+ * frame must be of one kind from top to bottom, and nothing of the terminal may be seen as a picture. */
+static void term_types(jes_term80_t *t, uint32_t n) {
+    while (n--) (void)jes_term80_putc(t, (rnd32() % 60u == 0u) ? (uint8_t)'\n' : (uint8_t)(' ' + rnd32() % 95u));
+}
+
+static void test_hdmi_terminal_lines(void) {
+    static uint16_t fb[JES_SCREEN_H][JES_SCREEN_W] __attribute__((aligned(4)));
+    static jes_hdmi_audio_ring_t ring;
+    static jes_hdmi_lines_t l;
+    static jes_term80_t term;
+    enum { PICTURE, TO_TERMINAL, TERMINAL, TO_BLACK, TO_PICTURE } step = PICTURE;
+
+    for (uint32_t i = 0; i < JES_SCREEN_H * JES_SCREEN_W; i++) fb[0][i] = (uint16_t)(rnd32() | 1u);
+    jes_term80_init(&term, 0u, NULL, NULL);
+    term_types(&term, 3000u);
+    jes_hdmi_audio_ring_init(&ring);
+    hstx_sim_t h;
+    memset(&h, 0, sizeof(h));
+    h.l = &l;
+    h.min_slack = INT64_MAX;
+    h.loader = (uintptr_t)&l.seg[0];
+    const jes_hdmi_dma_t dma = {
+        .ctrl_words = DMA_WORDS, .ctrl_words_irq = DMA_WORDS_IRQ, .ctrl_pixels = DMA_PIXELS, .ctrl_restart = DMA_RESTART,
+        .fifo_addr = SIM_FIFO, .restart_addr = (uintptr_t)&h.restart_reg,
+    };
+    jes_hdmi_lines_init(&l, &dma, &fb[0][0], &ring);
+
+    enum { FRAMES = 90 };
+    static uint32_t line_sym[800u + 28u];
+    uint32_t before = 0u, kinds[3] = { 0u, 0u, 0u }, last_kind = JES_HDMI_PICTURE, shown = JES_HDMI_PICTURE, changes = 0u;
+    bool redraw = false;
+    for (uint32_t x = 0; x < 28u; x++) line_sym[x] = sync_symbol(0u, x);
+    h.out = line_sym;
+    h.out_n = 28u;
+    h.out_max = 828u;
+    for (uint32_t n = 0; n < FRAMES * 525u; n++) {
+        const uint32_t line = n % 525u;
+        /* Core 0 */
+        const bool new_frames = l.frames - before >= 2u;
+        if (step == PICTURE && rnd32() % 2000u == 0u) {
+            l.terminal = &term;
+            l.show = JES_HDMI_TERMINAL;
+            before = l.frames;
+            step = TO_TERMINAL;
+        } else if (step == TO_TERMINAL && new_frames) {
+            memset(fb[JES_HDMI_TERMINAL_ROWS], 0, sizeof(fb) - JES_HDMI_TERMINAL_ROWS * sizeof(fb[0]));
+            step = TERMINAL;
+        } else if (step == TERMINAL && rnd32() % 2000u == 0u) {
+            l.show = JES_HDMI_BLACK;
+            before = l.frames;
+            step = TO_BLACK;
+        } else if (step == TO_BLACK && new_frames) {
+            l.terminal = NULL;
+            memset(fb, 0, JES_HDMI_TERMINAL_ROWS * sizeof(fb[0]));
+            l.show = JES_HDMI_PICTURE;
+            before = l.frames;
+            step = TO_PICTURE;
+        } else if (step == TO_PICTURE && new_frames) {
+            step = PICTURE;
+            redraw = true;
+        }
+        if (line == 2u) { /* Nothing visible is prepared now, so the lines can be compared with these */
+            term_types(&term, rnd32() % 200u);
+            jes_term80_frame(&term);
+            if (redraw) for (uint32_t i = 0; i < JES_SCREEN_H * JES_SCREEN_W; i++) fb[0][i] = (uint16_t)(rnd32() | 1u);
+            redraw = false;
+            if (rnd32() % 4u == 0u) l.wide_4_3 = !l.wide_4_3;
+        }
+
+        while (!hstx_sim_block(&h)) {}
+        assert(!h.want_data && h.out_n == h.out_max);
+        for (uint32_t x = 0; x < ((line >= 45u) ? 150u : 160u); x++) assert(line_sym[x] == sync_symbol(line, x));
+        if (line >= 45u) {
+            const uint32_t y = line - 45u;
+            const uint32_t *got = &line_sym[160];
+            uint32_t text[320];
+            static const uint8_t five[5] = { 0, 0, 0, 1, 1 };
+            bool black = true, terminal = true, is11 = true, is43 = true;
+            for (uint32_t x = 150u; x < 158u; x++) assert(line_sym[x] == (0x2ABu | (0x0ABu << 10) | (0x354u << 20)));
+            for (uint32_t x = 158u; x < 160u; x++) assert(line_sym[x] == (0x2CCu | (0x133u << 10) | (0x2CCu << 20)));
+            jes_term80_draw(&term, y, text);
+            const uint16_t *src = fb[y / 2u];
+            for (uint32_t x = 0; x < 640u; x++) {
+                assert((got[x] & SIM_PIXEL) != 0u);
+                const uint32_t p = got[x] & 0xFFFFu;
+                if (p != 0u) black = false;
+                if (p != ((text[x / 2u] >> ((x & 1u) * 16u)) & 0xFFFFu)) terminal = false;
+                if (p != ((x < 64u || x >= 576u) ? 0u : src[(x - 64u) / 2u])) is11 = false;
+                if (p != src[x / 5u * 2u + five[x % 5u]]) is43 = false;
+            }
+            /* What this frame has to be: the handler decides that when it prepares line 0 */
+            if (y == 0u) {
+                shown = l.showing;
+                kinds[shown]++;
+                changes += shown != last_kind;
+                assert(shown == last_kind || shown == (last_kind + 1u) % 3u); /* Picture, terminal, black, picture */
+                last_kind = shown;
+            }
+            assert((shown == JES_HDMI_TERMINAL) ? terminal : (shown == JES_HDMI_BLACK) ? black : (is11 || is43));
+        }
+        memcpy(line_sym, &line_sym[800], 28u * sizeof(line_sym[0]));
+        h.out_n = 28u;
+    }
+    assert(kinds[JES_HDMI_PICTURE] > 10u && kinds[JES_HDMI_TERMINAL] > 10u && kinds[JES_HDMI_BLACK] >= 5u && changes > 15u);
+    assert(h.min_slack > 0);
+    printf("  [PASS] HDMI terminal: %u frames with 80 columns, %u with a picture, %u black, %u changes, FIFO reserve %d clocks OK!\n",
+           kinds[JES_HDMI_TERMINAL], kinds[JES_HDMI_PICTURE], kinds[JES_HDMI_BLACK], changes, (int)(h.min_slack / T_CLK));
 }
 
 /* ============================================================================
@@ -2275,6 +2385,7 @@ int main(void) {
     test_separate_nmi_lines();
     test_z80_first_opcode_after_reset();
     test_hdmi_dma_lines();
+    test_hdmi_terminal_lines();
     test_selftest_result_is_seen();
     test_pace();
     printf("=== ALL CONSOLE FIRMWARE TESTS PASSED! ===\n");

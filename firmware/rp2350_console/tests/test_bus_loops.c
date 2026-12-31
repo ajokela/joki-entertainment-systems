@@ -3,6 +3,7 @@
  *   1. The memory maps: every address gives the same byte as the slow functions
  *   2. W65C02S: clock widths, read set-up and hold, write data, interrupt lines, sprite DMA stall
  *   3. Z84C0010: the same, with opcode reads, port accesses, interrupt acknowledge, waits inside instructions
+ *   4. Z84C0010 with Micronix: also which reads are instruction fetches, traps, system calls, 4 KB pages, CALL from the 8259
  *
  * These are the loops of jes_bus_loops.h as they go into the console, with other macros for the pins. Time passes only as
  * jes_bus_loops.h promises: one clock per access, n per wait. That is the fastest the loops can ever be. A second run adds
@@ -17,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "jes_board_rev04.h"
+#include "jes_term80.h"
 
 static uint32_t rnd(void) {
     static uint32_t s = 88172645u;
@@ -161,6 +163,7 @@ static uint8_t cpu_takes_byte(int64_t setup_ns, int64_t hold_ns) {
 #define BUS_DATA_LEVEL(v)      bus_flip((pin.out ^ (uint32_t)(v)) & 0xFFu)
 #define BUS_WAIT(n)            pass(n)
 #define BUS_READY(x, n)        do { (void)(x); pass(n); } while (0)
+#define BUS_LATER(x, n)        do { (void)(x); pass(n); } while (0)
 #include "jes_bus_loops.h"
 
 /* ============================================================================
@@ -194,9 +197,48 @@ static void two_consoles(jes_cpu_mode_t mode, uint32_t rom_size, uint8_t mapper,
     ref.chr_mem = chr_ref;
 }
 
+/* The second machine for Micronix, and its memory and disk */
+#define MNX_CYLINDERS 4u
+#define MNX_HEADS     4u
+#define MNX_SECTORS   17u
+static jes_micronix_t mnx, mnx_ref;
+static jes_term80_t   term, term_ref;
+static uint8_t        mnx_ram[JES_MNX_MEM_SIZE], mnx_ram_ref[JES_MNX_MEM_SIZE];
+static uint8_t        mnx_disk[2][MNX_CYLINDERS * MNX_HEADS * MNX_SECTORS * JES_MNX_SECTOR];
+
+static bool disk_access(void *user, bool write, uint32_t sector, uint8_t *buf) {
+    uint8_t *at = &mnx_disk[user == &ref][sector * JES_MNX_SECTOR];
+    if (sector % 50u == 49u) return false; /* A bad one */
+    if (write) memcpy(at, buf, JES_MNX_SECTOR);
+    else       memcpy(buf, at, JES_MNX_SECTOR);
+    return true;
+}
+
+static void check_same_micronix(const char *when) {
+    static jes_micronix_t want;
+    memcpy(&want, &mnx_ref, sizeof(want));
+    want.map  = (const jes_mnx_map_t *)((uintptr_t)mnx_ref.map - (uintptr_t)&mnx_ref + (uintptr_t)&mnx);
+    want.none = mnx.none;
+    want.ram  = mnx.ram;
+    want.host = mnx.host;
+    want.net.mem = mnx.net.mem;
+    for (uint32_t t = 0; t <= 16u; t++) {
+        jes_mnx_map_t *map = (t < 16u) ? &want.maps[t] : &want.closed;
+        for (uint32_t i = 0; i < JES_MNX_PAGES; i++) {
+            map->rd[i] = (map->rd[i] == mnx_ref.none) ? mnx.none : map->rd[i] - (uintptr_t)mnx_ram_ref + (uintptr_t)mnx_ram;
+            map->wr[i] = (map->wr[i] == mnx_ref.none) ? mnx.none : map->wr[i] - (uintptr_t)mnx_ram_ref + (uintptr_t)mnx_ram;
+        }
+    }
+    const uint8_t *a = (const uint8_t *)&want, *b = (const uint8_t *)&mnx;
+    for (size_t i = 0; i < sizeof(want); i++) CHECK(a[i] == b[i], "%s: the two Micronix machines differ at byte %zu", when, i);
+    CHECK(memcmp(mnx_ram, mnx_ram_ref, sizeof(mnx_ram)) == 0, "%s: the memory of Micronix differs", when);
+}
+
 static void check_same(const char *when) {
     static jes_system_t want;
     memcpy(&want, &ref, sizeof(want));
+    want.mnx       = sys.mnx;
+    want.term80    = sys.term80;
     want.prg_rom   = sys.prg_rom;
     want.chr_mem   = sys.chr_mem;
     want.map_65c02 = sys.map_65c02;
@@ -421,6 +463,33 @@ static struct {
     uint8_t  olatb;
 } z;
 
+/* Addresses and ports that do something on the cards of Micronix, more often than chance would find them */
+static void micronix_cycle(void) {
+    static const uint8_t ports[] = { 0x48, 0x49, 0x4A, 0x4C, 0x4D, 0x4F, 0x4F, 0x54, 0x55, 0x24, 0x10, 0x48, 0x4D, 0x4C };
+    const bool super = (mnx_ref.task & 15u) == 0u;
+    z.addr = (uint16_t)rnd();
+    if (super && z.addr < 0x1000u && rnd() % 8u != 0u) z.addr |= 0x1000u;
+    if (z.kind == WRITE && super && rnd() % 5u == 0u) {
+        switch (rnd() % 3u) {
+            case 0u: z.addr = 0x402u; z.value &= (rnd() % 16u != 0u) ? 0x0Fu : 0x1Fu; break;
+            case 1u: z.addr = 0x403u; z.value = (uint8_t)((rnd() & 0x24u) | (rnd() % 8u ? 0x10u : 0u)); break;
+            default:
+                z.addr = (uint16_t)(0x600u | (rnd() & 0x1FFu));
+                if ((z.addr & 1u) != 0u) z.value = (rnd() % 8u != 0u) ? 3u : (uint8_t)(rnd() & 7u);
+                break;
+        }
+    }
+    /* The last thing before an interrupt: interrupts are switched off. The Z80 has seen it already and answers it. */
+    if (z.kind == WRITE && super && z.left == 0u && mnx_ref.int_line && rnd() % 2u) { z.addr = 0x403u; z.value = 0x30u; }
+    if (z.kind == IN_PORT || z.kind == OUT_PORT) {
+        z.addr = (uint16_t)((rnd() & 0xFF00u) | ports[rnd() % sizeof(ports)]);
+        if ((z.addr & 0xFFu) == 0x4Fu && rnd() % 2u) z.value &= 0xFCu;
+        if ((z.addr & 0xFFu) == 0x4Du) z.value &= (uint8_t)rnd();                                  /* Most lines may interrupt */
+        if ((z.addr & 0xFFu) == 0x4Cu) z.value = (rnd() % 4u != 0u) ? 0x20u : (uint8_t)rnd();      /* End of interrupt */
+        if ((z.addr & 0xFFu) == 0x55u && rnd() % 8u != 0u) z.addr ^= 1u;                           /* The disk, but not always */
+    }
+}
+
 static void z80_next_cycle(void) {
     static const uint8_t ports[]   = { 0xBE, 0xBF, 0xBF, 0x7E, 0x7F, 0xDC, 0x05, 0x06, 0x34, 0x00, 0x01 };
     static const uint16_t banks[]  = { 0xFFFC, 0xFFFD, 0xFFFE, 0xFFFF, 0x8000, 0xE000 };
@@ -442,6 +511,7 @@ static void z80_next_cycle(void) {
     if (z.kind == WRITE) z.addr = (rnd() % 8u == 0u) ? banks[rnd() % 6u] : (uint16_t)(0xC000u | rnd());
     if (z.kind >= IN_PORT) z.addr = (uint16_t)((rnd() & 0xFF00u) | ports[rnd() % 11u]);
     if (z.kind == OUT_PORT && rnd() % 2u) { z.addr = 0xBFu; if (rnd() & 1u) z.value = (uint8_t)(0x80u | (rnd() & 1u)); }
+    if (ref.cpu_mode == JES_CPU_MODE_MICRONIX) micronix_cycle();
     z.count[z.kind]++;
 }
 
@@ -461,7 +531,7 @@ static void z80_rise(void) {
         z.m1_n = !(z.kind == M1 || z.kind == INT_ACK);
     }
     if (z.kind == M1 && z.t == 3u) {
-        z80_takes(0, jes_z80_mem_read(&ref, z.addr));
+        z80_takes(0, jes_z80_mem_fetch(&ref, z.addr));
         wire_change(&pin.mreq_n, 1u, 0, 55 + GATES);
         wire_change(&pin.addr, rnd() & 0xFFFFu, 0, 65 + GATES); /* Refresh */
         z.m1_n = true;
@@ -471,8 +541,12 @@ static void z80_rise(void) {
         if (z.kind == OUT_PORT) wire_change(&pin.wr_n, 0u, 0, 50 + GATES);
     }
     if (z.kind == INT_ACK && z.t == 5u) {
-        z80_takes(0, 0xFFu);
-        ref.z80_int_pending = false;
+        if (ref.cpu_mode == JES_CPU_MODE_MICRONIX) {
+            z80_takes(0, jes_mnx_int_ack(&mnx_ref));
+        } else {
+            z80_takes(0, 0xFFu);
+            ref.z80_int_pending = false;
+        }
         wire_change(&pin.iorq_n, 1u, 0, 55 + GATES);
         z.m1_n = true;
     }
@@ -591,6 +665,111 @@ static void test_z80_loop(bool slow, jes_cpu_mode_t mode, uint8_t mapper, uint32
            slow ? ", slow memory" : "", z.count[M1], z.count[READ], z.count[WRITE], z.count[IN_PORT], z.count[OUT_PORT], z.count[INT_ACK]);
 }
 
+/* ============================================================================
+ * 4. Micronix
+ * ============================================================================ */
+static void fill_program(uint8_t *p, size_t n) {
+    static const uint8_t special[] = { 0x76, 0x76, 0xCB, 0xDD, 0xED, 0xFD }; /* System calls and prefixes */
+    while (n--) *p++ = (rnd() % 12u == 0u) ? special[rnd() % 6u] : (uint8_t)rnd();
+}
+
+static void test_micronix_loop(bool slow, uint32_t slices) {
+    static uint8_t header[JES_MNX_HEADER_SIZE];
+    memset(&pin, 0, sizeof(pin));
+    memset(&z, 0, sizeof(z));
+    slow_code = slow;
+    two_consoles(JES_CPU_MODE_6502_SOLO, 262144u, 0u, false);
+
+    fill_program(header, sizeof(header));
+    memcpy(header, "JESMNX\x1A\x01", 8);
+    header[8]  = MNX_CYLINDERS;
+    header[9]  = 0u;
+    header[10] = MNX_HEADS;
+    header[11] = MNX_SECTORS;
+    header[12] = 1u;
+    memset(&header[48], 0, 4);
+    fill_random(mnx_disk[0], sizeof(mnx_disk[0]));
+    memcpy(mnx_disk[1], mnx_disk[0], sizeof(mnx_disk[0]));
+    for (int i = 0; i < 2; i++) {
+        jes_system_t *s = i ? &ref : &sys;
+        jes_attach_micronix(s, i ? &mnx_ref : &mnx, i ? &term_ref : &term, i ? mnx_ram_ref : mnx_ram, disk_access);
+        CHECK(jes_load_micronix(s, header, sizeof(header), JES_MNX_HEADER_SIZE + sizeof(mnx_disk[0])), "the header is not accepted");
+        s->z80_reset_req = false;
+    }
+    fill_program(mnx_ram, sizeof(mnx_ram));
+    memcpy(mnx_ram_ref, mnx_ram, sizeof(mnx_ram));
+    for (uint32_t i = 0; i < 512u; i++) { /* The pages of all tasks */
+        const uint8_t v = (i & 1u) ? ((rnd() % 8u != 0u) ? 3u : (uint8_t)(rnd() & 7u)) : (uint8_t)rnd();
+        jes_mnx_write_slow(&mnx, (uint16_t)(0x600u | i), v);
+        jes_mnx_write_slow(&mnx_ref, (uint16_t)(0x600u | i), v);
+    }
+
+    pin.z80       = true;
+    pin.level     = JES_BIT(JES_PIN_CPU_IRQB) | JES_BIT(JES_PIN_CPU_NMIB);
+    pin.mreq_n.is = pin.iorq_n.is = pin.wr_n.is = 1u;
+    pin.taken     = now - NS(1000);
+    z.m1_n  = true;
+    z.olatb = 0x40u;
+    jes_mcp_init(&mcp, u10_spi, u10_delay, NULL);
+    mcp.olatb |= 0x40u;
+    jes_z80_bus_state_reset(&bus);
+    sys.z80_bus_active = ref.z80_bus_active = true;
+    pass(100);
+
+    uint64_t asked = 0u;
+    uint32_t tasks = 0u, late_acks = 0u;
+    for (uint32_t i = 0; i < slices; i++) {
+        const uint32_t k = i % 5u; /* Two very short slices in a row: an answer to an interrupt can take longer than both */
+        const uint32_t n = (k == 1u) ? 1u + rnd() % 30u : (k >= 3u) ? 1u + rnd() % 3u : 254u;
+        /* The clock, typed characters, and now and then a serial port that may interrupt */
+        const uint32_t us = (uint32_t)(now / NS(1000));
+        if (rnd() % 8u == 0u) {
+            const uint8_t ch = (uint8_t)rnd();
+            CHECK(jes_keyboard_push_ascii(&sys, ch) == jes_keyboard_push_ascii(&ref, ch), "keyboard");
+        }
+        if (rnd() % 16u == 0u) {
+            const uint32_t line = rnd() % 8u;
+            mnx.pic.irr |= (uint8_t)(1u << line);
+            mnx_ref.pic.irr |= (uint8_t)(1u << line);
+        }
+        if (rnd() % 64u == 0u) { mnx.pic.isr = mnx_ref.pic.isr = 0u; mnx.pic.state = mnx_ref.pic.state = 0u; }
+        if (rnd() % 16u == 0u) mnx.mask = mnx_ref.mask = (uint8_t)(0x10u | (rnd() & 0x24u)); /* Else a task could run for ever */
+        if (rnd() % 16u == 0u) { /* A command for the disk, where the controller looks for the next one */
+            const uint32_t at = rnd() & 0xFFFF0u, sector = rnd() % (MNX_CYLINDERS * MNX_HEADS * MNX_SECTORS), to = rnd() & 0xFFFFFu;
+            const uint8_t  cmd[16] = { 0u, 0u, 0u, 0x5Cu, (uint8_t)to, (uint8_t)(to >> 8), (uint8_t)(to >> 16),
+                                       (uint8_t)(sector / (MNX_HEADS * MNX_SECTORS)), 0u, (uint8_t)(sector / MNX_SECTORS % MNX_HEADS),
+                                       (uint8_t)(sector % MNX_SECTORS), (uint8_t)(rnd() & 1u), 0u, (uint8_t)at, (uint8_t)(at >> 8),
+                                       (uint8_t)(at >> 16) };
+            memcpy(&mnx_ram[at], cmd, sizeof(cmd));
+            memcpy(&mnx_ram_ref[at], cmd, sizeof(cmd));
+            mnx.channel    = mnx_ref.channel    = at;
+            mnx.disk_reset = mnx_ref.disk_reset = false;
+        }
+        /* An instruction ended with the last slice and the interrupt line is low: the Z80 has seen it. Then the line may go off. */
+        if (z.left == 0u && z.t == z.len && (pin.level & JES_BIT(JES_PIN_CPU_IRQB)) == 0u) z.take_int = true;
+        if (z.take_int && (rnd() & 1u)) mnx.mask = mnx_ref.mask = 0x30u;
+        jes_mnx_poll(&mnx, us);
+        jes_mnx_poll(&mnx_ref, us);
+        z.int_on = (rnd() & 1u) != 0u;
+        late_acks += z.take_int && !mnx_ref.int_line;
+        asked += n;
+        jes_bus_slice_micronix(&mcp, &sys, &bus, n, z80_step);
+        CHECK(!pin.oe && !bus.driving_data && (pin.level & JES_BIT(JES_PIN_Z80_CLK)) == 0u, "a slice ends in the middle of a read");
+        CHECK(z.tstates == asked + bus.tstate_overrun, "%u T-states instead of %llu", z.tstates, (unsigned long long)asked);
+        tasks |= 1u << (mnx_ref.task & 15u);
+        check_same("after a Micronix slice");
+        check_same_micronix("after a Micronix slice");
+    }
+    CHECK(memcmp(mnx_disk[0], mnx_disk[1], sizeof(mnx_disk[0])) == 0, "the disks differ");
+    CHECK(mnx_ref.count_calls > 100u && mnx_ref.count_faults > 100u && mnx_ref.count_reads > 5u && mnx_ref.count_writes > 5u &&
+          z.count[INT_ACK] > 50u && tasks == 0xFFFFu && late_acks > 10u,
+          "the test does not reach everything: %u calls, %u faults, %u and %u sectors, %u interrupts, tasks %04X, %u late", mnx_ref.count_calls,
+          mnx_ref.count_faults, mnx_ref.count_reads, mnx_ref.count_writes, z.count[INT_ACK], tasks, late_acks);
+    printf("  [PASS] Z84C0010 with Micronix%s: %u fetches, %u other reads, %u writes, %u system calls, %u page faults, %u interrupts OK!\n",
+           slow ? ", slow memory" : "", z.count[M1], z.count[READ], z.count[WRITE], mnx_ref.count_calls, mnx_ref.count_faults,
+           z.count[INT_ACK]);
+}
+
 int main(void) {
     printf("=== JES-01 processor bus loops at %u MHz ===\n", JES_SYS_MHZ);
     test_memory_maps();
@@ -602,6 +781,7 @@ int main(void) {
         test_z80_loop(slow, JES_CPU_MODE_SMS, 1u, 600u);
         test_z80_loop(slow, JES_CPU_MODE_DUAL_COOP, 4u, 1500u);
         test_z80_loop(slow, JES_CPU_MODE_TI85, 0u, 2000u);
+        test_micronix_loop(slow, 40000u);
     }
     printf("=== ALL BUS LOOP TESTS PASSED! ===\n");
     return 0;

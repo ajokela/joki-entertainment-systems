@@ -137,6 +137,7 @@ static void __not_in_flash_func(prepare_line)(jes_hdmi_lines_t *l) {
         set_seg(&s[0], k_hsync_rest[vsync], WORDS(k_hsync_rest[0]));
     }
 
+    if (line == 0u) l->showing = l->show; /* The blank lines give the last ones of the old frame time to go out */
     if (line < JES_HDMI_V_BLANK) {
         if (line < INFO_LINES) set_seg(&s[1], g_info_left[line], WORDS(g_info_left[0]));
         else                   set_seg(&s[1], k_blank_left[vsync], WORDS(k_blank_left[0]));
@@ -146,15 +147,23 @@ static void __not_in_flash_func(prepare_line)(jes_hdmi_lines_t *l) {
     } else {
         const uint32_t  y   = line - JES_HDMI_V_BLANK;
         const uint32_t  row = y >> 1; /* Every row is shown on two lines */
-        const uint16_t *src = &l->fb[row * JES_SCREEN_W];
-        if ((y & 1u) == 0u) {
-            l->row_is_wide = l->wide_4_3; /* Only between rows, so that both lines of a row look the same */
-            if (l->row_is_wide) stretch_row(l->wide[row % JES_HDMI_WIDE_ROWS], src);
+        const uint16_t *src = &l->fb[((l->showing == JES_HDMI_BLACK) ? JES_SCREEN_H - 1u : row) * JES_SCREEN_W];
+        const uint32_t *full = NULL;  /* 640 pixels, two in each word */
+        if (l->showing == JES_HDMI_TERMINAL) {
+            uint32_t *words = (uint32_t *)(void *)l->fb + slot * (JES_HDMI_H_ACTIVE / 2u);
+            jes_term80_draw(l->terminal, y, words);
+            full = words;
+        } else {
+            if ((y & 1u) == 0u) {
+                l->row_is_wide = l->wide_4_3; /* Only between rows, so that both lines of a row look the same */
+                if (l->row_is_wide) stretch_row(l->wide[row % JES_HDMI_WIDE_ROWS], src);
+            }
+            if (l->row_is_wide) full = l->wide[row % JES_HDMI_WIDE_ROWS];
         }
-        if (l->row_is_wide) {
+        if (full != NULL) {
             set_seg(&s[1], k_active_left, ACTIVE_HEAD);
             s[2].ctrl = l->dma.ctrl_words;
-            set_seg(&s[2], l->wide[row % JES_HDMI_WIDE_ROWS], JES_HDMI_H_ACTIVE / 2u);
+            set_seg(&s[2], full, JES_HDMI_H_ACTIVE / 2u);
             set_seg(&s[3], &k_active_right[BORDER_WORDS], WORDS(k_active_right) - BORDER_WORDS);
         } else {
             set_seg(&s[1], k_active_left, WORDS(k_active_left));
@@ -189,7 +198,7 @@ void __not_in_flash_func(jes_hdmi_lines_refill)(jes_hdmi_lines_t *l, uintptr_t l
 }
 
 void jes_hdmi_lines_init(jes_hdmi_lines_t *l, const jes_hdmi_dma_t *dma,
-                         const uint16_t *fb, jes_hdmi_audio_ring_t *audio) {
+                         uint16_t *fb, jes_hdmi_audio_ring_t *audio) {
     l->fb          = fb;
     l->audio       = audio;
     l->dma         = *dma;
@@ -198,6 +207,9 @@ void jes_hdmi_lines_init(jes_hdmi_lines_t *l, const jes_hdmi_dma_t *dma,
     l->sound_due   = 0u;
     l->row_is_wide = false;
     l->wide_4_3    = false;
+    l->showing     = JES_HDMI_PICTURE;
+    l->show        = JES_HDMI_PICTURE;
+    l->terminal    = NULL;
     l->frames      = 0u;
     jes_hdmi_audio_tables_init();
 

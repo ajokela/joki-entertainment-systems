@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include "jes_chipset.h"
+#include "jes_micronix.h"
 
 /* ============================================================================
  * JES-01 Rev 0.7 Motherboard — Exact Verified Pin Map
@@ -164,7 +165,8 @@ static inline bool jes_hw_65c02_step_nmi(jes_system_t *sys, uint8_t *nmi_hold_cn
 
 static inline bool jes_hw_z80_irq_low(const jes_system_t *sys) {
     return sys->z80_int_pending ||
-           (sys->cpu_mode == JES_CPU_MODE_SMS && sys->irq_line_low);
+           (sys->cpu_mode == JES_CPU_MODE_SMS && sys->irq_line_low) ||
+           (sys->cpu_mode == JES_CPU_MODE_MICRONIX && sys->mnx->int_line);
 }
 
 /* Send a pending Z80 NMI (Master System Pause button or co-op port $4136), one pulse per request */
@@ -191,6 +193,7 @@ typedef struct {
     uint8_t  latched_read;
     bool     int_low;       /* Level that the shared interrupt line was last set to for the Z80 */
     bool     int_seen;      /* It was low at some time in this slice or at the end of the last one */
+    bool     int_ended;     /* Micronix: it went high again in this slice. The Z80 may still answer in the next one. */
     uint32_t tstate_overrun;
 } jes_z80_bus_state_t;
 
@@ -201,6 +204,7 @@ static inline void jes_z80_bus_state_reset(jes_z80_bus_state_t *st) {
     st->latched_read   = 0xFFu;
     st->int_low        = true;
     st->int_seen       = true;
+    st->int_ended      = false;
     st->tstate_overrun = 0u;
 }
 

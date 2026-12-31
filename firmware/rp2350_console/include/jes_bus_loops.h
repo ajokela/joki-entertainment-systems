@@ -4,7 +4,7 @@
 #include "jes_board_rev04.h"
 
 /*
- * The two loops that run the game processors. Every clock counts here: at 3.58 MHz one 65C02 cycle has 40 clocks, and
+ * The loops that run the game processors. Every clock counts here: at 3.58 MHz one 65C02 cycle has 40 clocks, and
  * drawing, sound and the port accesses need some of them.
  *
  * The file that includes this one defines how to reach the pins:
@@ -22,8 +22,9 @@
  *   BUS_WAIT(n)     at least n clocks, n is a constant
  *   BUS_READY(x, n) nothing. x is worked out here and not later, and that took at least n clocks: memory reads that need
  *                   each other's result, which the processor cannot do at the same time.
+ *   BUS_LATER(x, n) nothing. x is looked at after this and not before, and to compare it and jump takes at least n clocks
  * Every access takes at least one clock. The waits are worked out from that alone. All other instructions come on top,
- * so a better compiler cannot make the pins too fast. test_console_fw.c runs these loops against models of both
+ * so a better compiler cannot make the pins too fast. test_bus_loops.c runs these loops against models of both
  * processors that answer as late as their data sheets allow.
  */
 /* W65C02S at 3.3 V (table 6-3, 8 MHz column): PHI2 low 63 ns, high 62 ns, address valid 40 ns after PHI2 falls, read data
@@ -301,6 +302,176 @@ static inline __attribute__((always_inline)) void jes_bus_slice_z80(jes_mcp23s17
         t++;
     }
     jes_hw_z80_record_slice_end(st, target, t);
+}
+
+/*
+ * Run the Z84C00 with Micronix for `tstates` T-states. Like the loop above, with one addition.
+ *
+ * Micronix needs to know if a read is an instruction fetch: a HALT that is fetched is a system call, one that is loaded is a
+ * byte. ~M1 says so, but it is on the slow port expander. The Z80 also shows it in another way. It ends a fetch when the clock
+ * rises for T3, and every other read half a clock later. So for the few reads where it matters, the byte for a fetch goes on the bus
+ * first. After the rise of T3 ~MREQ tells what it was. If it was no fetch, there is time to change the byte before the clock
+ * falls, because this loop makes the clock.
+ *
+ * It matters for 5 of the 256 byte values, for the fetch behind a prefix, and where the pages are closed (jes_micronix.h).
+ * A slice can end in the middle of a bus cycle. That is no problem, because no other processor runs in this mode.
+ */
+#define Z80_WHICH JES_CLOCKS(85u) /* Clock rises for T3 -> ~MREQ is high again after a fetch: 55 ns, 15 ns, 14 ns as above */
+
+static inline __attribute__((always_inline)) void jes_bus_slice_micronix(jes_mcp23s17_t *mcp, jes_system_t *sys,
+                                                                          jes_z80_bus_state_t *st, uint32_t tstates,
+                                                                          bool (*step)(void)) {
+    BUS_BEGIN;
+    jes_micronix_t *const m = sys->mnx;
+    const uint32_t clk     = BUS_KEEP(JES_BIT(JES_PIN_Z80_CLK));
+    const uint32_t strobes = JES_BIT(JES_PIN_Z80_MREQ_QUAL_N) | JES_BIT(JES_PIN_Z80_IORQ_N);
+#define all8 0xFFu        /* Here it is quicker to make it anew: there are not enough registers */
+#define IS_NONE(page) (((page) & 1u) != 0u) /* No page has an odd address, only `none` */
+    const uint32_t target  = jes_hw_z80_budget_for_slice(st, tstates);
+    if (target == 0u) return;
+    jes_hw_z80_begin_slice(st);
+    st->int_seen |= st->int_ended;
+    if (target > 16u) st->int_ended = false; /* After a shorter slice the answer can still be on its way */
+
+    int32_t  left    = (int32_t)target;
+    uint32_t d       = 0u;
+    uint32_t history = m->history;
+    uint32_t prefix  = m->prefix;
+    const jes_mnx_map_t *map;
+    /* After every call that can change the pages or the interrupts */
+#define MNX_AGAIN() do { \
+        const bool was_low = st->int_low; \
+        map = m->map; \
+        if (jes_hw_z80_note_int(st, sys)) { \
+            BUS_CLR(JES_BIT(JES_PIN_CPU_IRQB)); \
+        } else { \
+            BUS_SET(JES_BIT(JES_PIN_CPU_IRQB)); \
+            st->int_ended |= was_low; \
+        } \
+    } while (0)
+    BUS_DATA_LEVEL(0u);
+    MNX_AGAIN();
+
+    /* Every way through the loop has its own wait at the end, so that a T-state in which nothing happens is short */
+    BUS_WAIT(Z80_LOW);
+    do {
+        BUS_SET(clk);
+        const uint32_t  addr = BUS_ADDR();
+        const uintptr_t page = map->rd[addr >> 12];
+        uint32_t        v    = *(const uint8_t *)(page + addr);
+        uint32_t        kind = k_jes_mnx_kind[v];
+        BUS_READY(kind, 3u);
+        BUS_WAIT(Z80_LOOK - 5u);
+        uint32_t in = BUS_IN();
+        BUS_CLR(clk);
+        BUS_LATER(in, 2u);
+        if (__builtin_expect(in >= strobes, 1)) { /* Both are high: nothing happens in a third of all T-states */
+            left--;
+            BUS_WAIT(Z80_LOW - 5u);
+            BUS_LATER(left, 2u);
+            continue;
+        }
+        const bool memory = (in & JES_BIT(JES_PIN_Z80_MREQ_QUAL_N)) == 0u;
+        if (__builtin_expect(memory && (in & JES_BIT(JES_PIN_BUS_RW_N)) != 0u, 1)) {
+            if (__builtin_expect(!IS_NONE(page) && (kind | prefix) == 0u, 1)) { /* The same byte for every kind of read */
+                BUS_DATA_OUT(d ^ v, all8);
+                history = history << 16 | addr;
+                BUS_WAIT(Z80_SETUP);
+                BUS_SET(clk); /* T3 */
+                BUS_WAIT(Z80_HIGH - 1u);
+                BUS_CLR(clk);
+            } else {
+                const bool look = IS_NONE(page) || (kind == JES_MNX_KIND_HALT && prefix == 0u);
+                uint32_t   other = v;
+                if (look) {
+                    m->history = history;
+                    m->prefix  = (uint8_t)prefix;
+                    const uint32_t offer = jes_mnx_offer(m, (uint16_t)addr);
+                    v     = offer & 0xFFu;
+                    other = offer >> 8;
+                }
+                BUS_DATA_OUT(d ^ v, all8);
+                BUS_WAIT(Z80_SETUP);
+                BUS_SET(clk); /* T3: a fetch takes its byte now */
+                BUS_WAIT(Z80_WHICH);
+                const bool fetch = (BUS_IN() & JES_BIT(JES_PIN_Z80_MREQ_QUAL_N)) != 0u;
+                if (!fetch && other != v) {
+                    BUS_DATA_OUT(v ^ other, all8);
+                    v = other;
+                    BUS_WAIT(Z80_SETUP);
+                }
+                BUS_CLR(clk); /* Every other read takes its byte now */
+                if (look) {
+                    jes_mnx_took(m, (uint16_t)addr, fetch);
+                    history = m->history;
+                    prefix  = m->prefix;
+                    MNX_AGAIN();
+                } else {
+                    history = history << 16 | addr;
+                    prefix  = jes_mnx_next_prefix(prefix, kind, fetch);
+                }
+            }
+            d = v;
+            BUS_WAIT(Z80_LOW - 1u);
+            BUS_SET(clk); /* T4 or T1 */
+            BUS_WAIT(Z80_RELEASE - 1u);
+            BUS_DATA_IN(all8);
+            BUS_WAIT(Z80_HIGH - Z80_RELEASE - 1u);
+            BUS_CLR(clk);
+            left -= 3;
+            BUS_WAIT(Z80_LOW - 3u);
+            BUS_LATER(left, 2u);
+            continue;
+        }
+        if (memory) {
+            const uintptr_t to = map->wr[addr >> 12];
+            if (__builtin_expect(!IS_NONE(to), 1)) {
+                *(uint8_t *)(to + addr) = (uint8_t)in;
+                history = history << 16 | addr;
+            } else {
+                m->history = history;
+                jes_mnx_write_slow(m, (uint16_t)addr, (uint8_t)in);
+                history = m->history;
+                MNX_AGAIN();
+            }
+            BUS_WAIT(Z80_LOW - 1u);
+            BUS_SET(clk); /* T1 */
+            BUS_WAIT(Z80_HIGH - 1u);
+            BUS_CLR(clk);
+            left -= 2;
+            BUS_WAIT(Z80_LOW - 3u);
+            BUS_LATER(left, 2u);
+            continue;
+        }
+
+        /* ~IORQ */
+        BUS_WAIT(Z80_PORT);
+        const uint32_t now = BUS_IN();
+        m->history = history;
+        jes_hw_z80_on_clk_high(st, mcp, sys, true, false, (now & JES_BIT(JES_PIN_BUS_RW_N)) != 0u, (uint16_t)BUS_ADDR(),
+                               (uint8_t)now);
+        if (st->driving_data) BUS_DATA_OUT(d ^ st->latched_read, all8);
+        BUS_WAIT(Z80_LOW);
+        left--;
+        bool idle;
+        uint32_t n = 0u;
+        do {
+            idle = step();
+            left--;
+        } while (!idle && ++n < 16u); /* A strobe that is stuck must not stop the console */
+        BUS_DATA_LEVEL(0u); /* step() may have left other bits there */
+        d       = 0u;
+        history = m->history;
+        prefix  = m->prefix;
+        MNX_AGAIN();
+        BUS_WAIT(Z80_LOW);
+    } while (left > 0);
+#undef MNX_AGAIN
+#undef IS_NONE
+#undef all8
+    m->history = history;
+    m->prefix  = (uint8_t)prefix;
+    jes_hw_z80_record_slice_end(st, target, (uint32_t)((int32_t)target - left));
 }
 
 #endif /* JES_BUS_LOOPS_H */

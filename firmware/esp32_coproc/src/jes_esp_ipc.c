@@ -167,6 +167,12 @@ void jes_esp_slave_handle_rx(jes_esp_slave_t *s, const uint8_t *rx_buf, size_t r
             }
             break;
         }
+        case JES_IPC_CMD_WRITE_DISK: {
+            if (!s->backend.write_disk || !s->backend.write_disk(s->backend.ctx, arg32, req_pl, plen)) {
+                status = JES_IPC_STAT_IO_ERR;
+            }
+            break;
+        }
         case JES_IPC_CMD_BT_PAIR: {
             bool pairing = false;
             if (s->backend.set_bt_pair && s->backend.set_bt_pair(s->backend.ctx, (uint8_t)arg32, &pairing)) {

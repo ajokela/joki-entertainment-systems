@@ -1,6 +1,6 @@
-# JES-01 firmware: what is still open (2026-12-26)
+# JES-01 firmware: what is still open (2026-12-31)
 
-**None of these points stops the board order.** Each one is fixed in firmware, and the boards already have every connection the fixes need. The three that would have shown up on the first day (1, 2 and 3) were fixed on 2026-12-26: the HDMI picture that broke because of the sound packets, the Z80 programs that started wrong, and the self-test text that never appeared. They are tested in simulation only. The saved games (4), the game speed (5) and the NES dock (7 and 8) followed on the same day.
+**None of these points stops the board order.** Each one is fixed in firmware, and the boards already have every connection the fixes need. The three that would have shown up on the first day (1, 2 and 3) were fixed on 2026-12-26: the HDMI picture that broke because of the sound packets, the Z80 programs that started wrong, and the self-test text that never appeared. They are tested in simulation only. The saved games (4), the game speed (5) and the NES dock (7 and 8) followed on the same day. Micronix (10) is new since 2026-12-31.
 
 Nothing here was measured on a board, because none has been made yet. Points 5 and 6 are calculated, and the times in point 4 are estimates. The others were read in the code and in reference documents. Each point says which.
 
@@ -60,6 +60,7 @@ Paths are inside `firmware/` in the repo. Build everything with `make fw-all` be
 | `.jes` games (65C02 at 3.58 MHz) | 94 % | full, but close to the limit |
 | TI-85 (Z80 at 6 MHz) | 119 % | about 80 % |
 | Both processors (`Dual-CPU 6502+Z80 Co-Op.jes`) | 168 % | about half |
+| Micronix (Z80 at 4 MHz), slow PSRAM reads included | 93 to 103 % | 3.9 to 4 MHz |
 
 - **Where:** `rp2350_console/include/jes_bus_loops.h`, `jes_pace.h` and `jes_painter.h`, `rp2350_console/src/jes_painter.c` and `main_console.c`, `chipset/jes_draw.h`.
 - **How it was tested:** `make test` runs both loops against models of the processor pins with the limits from the data sheets, once as fast as the chip could ever run them and once with random delays, and compares all memory with a second console. The drawing was compared with the old code on more than a million random lines. In the emulator, the program for both processors still moves in every frame at half speed.
@@ -91,6 +92,21 @@ Paths are inside `firmware/` in the repo. Build everything with `make fw-all` be
 - **Where:** `cart_dock/src/dock_hal_rp2350.c`, `sms_assert_region_enables()`.
 - **Fix:** call `gpio_put(SMS_PIN_CE_N, 0)` for every address. Keep `/MC-F` low from `$C000` up, as it is now.
 - **How it was found:** read in the code and in the signal list on SMS Power. Nobody has shown which cartridges need it, so the effect is not proven.
+
+## Micronix
+
+### 10. Micronix runs from the microSD card (new, not tried on a board)
+- **What it is:** Micronix is the Unix of the Morrow Decision I from 1983. The Z80 on the board runs it, and the firmware plays the rest of that computer: the memory switching of its processor card, the interrupts and serial ports, and the hard disk. No board change is needed. It is the same code that runs on [jes.quest](https://jes.quest/play/?cart=micronix).
+- **How to use it:** `flashing-and-bringup.md`, step 3.
+- **The hardest part:** a `HALT` instruction is a system call in Micronix, but the same byte can also be data. The board has no quick signal for that. So the firmware holds the clock high for 85 ns and looks whether `~MREQ` has gone away. After an instruction it has, after data it has not.
+- **The disk:** the ESP32 reads and writes sectors in the `.mnx` file. 1.25 MB of PSRAM keep what was read. Every write goes to the card at once, but Micronix itself waits a while before it writes, so type `sync` before you leave. Leaving, a reset and a power cut are all the same to it.
+- **The screen:** 80 columns and 24 lines at 640x480. There is not enough memory for such a picture, so core 1 draws each line just before the HDMI output needs it. The same text goes to the USB serial port, and what a PC sends there counts as typed.
+- **The network:** Micronix finds a network card with eight sockets, as its own `NET.md` describes it. `netstat` and `rcp` came with Micronix. `ping`, `telnet` and `http` are new and need two small additions to the card, a ping and a name lookup. On the web page the card reaches the internet through the relay that the JES-68K already uses (`jes_netwire.c` does the TCP). **On the console it only reaches itself (127.0.0.1) for now.** The ESP32 has Wi-Fi, but its firmware does not carry network traffic yet.
+- **Where:** `chipset/jes_micronix.c`, `jes_netcard.c` and `jes_term80.c` (`jes_netwire.c` is for the web page only); `rp2350_console/include/jes_bus_loops.h`, `src/jes_mnx_disk.c`, `jes_hdmi_lines.c` and `main_console.c`; `esp32_coproc/src/jes_esp_disk.c`.
+- **How it was tested:** `make test` runs the bus loop against a model of the Z80 pins with the limits from the data sheet, the 80 columns through the model of the HDMI output, the disk with lost frames, card errors and a card that is taken out, and the network with a made-up relay that is slow, loses frames and hangs up. Outside of `make test`, Micronix 2.0 started on the same bus loop, compiled a C program with its own compiler and ran it.
+- **The speed is calculated** from the compiled code. A slow read from the PSRAM was taken as 60 to 100 clocks. If that is too good, Micronix gets slower and nothing else happens, because it takes its time from the clock of the console.
+- **Look at this first on a real board:** the start should reach the `#` in about 20 seconds. If it stops early, the 85 ns (`Z80_WHICH`) are the first thing to check with an oscilloscope: GPIO30 against the Z80 clock. The hardware menu shows `TIME USED`.
+- **Flash both chips together.** An older ESP32 firmware does not show `.mnx` files.
 
 ## Too small to matter, do them when you have the file open
 - `esp32_coproc/sdkconfig.defaults.esp32`: replace `CONFIG_XTAL_FREQ_AUTO=y` with `CONFIG_XTAL_FREQ_40=y`. The module always has a 40 MHz crystal, so there is no need to guess it at every start.

@@ -36,10 +36,14 @@ add_executable(jes_phase0_console
     src/jes_painter.c
     src/jes_hdmi_audio.c
     src/esp32_ipc_client.c
+    src/jes_mnx_disk.c
     src/jacc_cart_bridge.c
     src/jacc_pio_usb.c
     ${PICO_TINYUSB_PATH}/src/portable/raspberrypi/pio_usb/hcd_pio_usb.c
     ../chipset/jes_chipset.c
+    ../chipset/jes_micronix.c
+    ../chipset/jes_netcard.c
+    ../chipset/jes_term80.c
     ../chipset/jes_osd.c
 )
 

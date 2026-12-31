@@ -27,6 +27,7 @@ typedef struct {
     int32_t (*load_sav)(void *ctx, uint8_t rom_idx, uint16_t offset, uint8_t *dst, uint16_t len); /* 0 = no more, -1 = error */
     uint16_t (*write_sav)(void *ctx, uint8_t rom_idx, uint16_t offset, const uint8_t *src, uint16_t len);
     bool (*finish_sav)(void *ctx, uint8_t rom_idx, uint32_t size, uint32_t crc);
+    bool (*write_disk)(void *ctx, uint32_t offset, const uint8_t *src, uint16_t len);
     bool (*set_bt_pair)(void *ctx, uint8_t mode, bool *out_pairing);
     void *ctx;
 } jes_esp_backend_t;

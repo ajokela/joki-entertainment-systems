@@ -1,4 +1,5 @@
 #include "cpu_z80.h"
+#include "jes_micronix.h"
 #include <string.h>
 
 /* Z80 Flag Bits: S(7) Z(6) Y(5) H(4) X(3) P/V(2) N(1) C(0) */
@@ -54,14 +55,18 @@ static inline void wr16(jes_system_t *sys, uint16_t a, uint16_t v) {
 static inline uint8_t fetch8(cpu_z80_t *c, jes_system_t *sys) {
     return rd8(sys, c->pc++);
 }
+/* The first byte of an instruction, and the byte after a prefix */
+static inline uint8_t fetch_op(cpu_z80_t *c, jes_system_t *sys) {
+    return jes_z80_mem_fetch(sys, c->pc++);
+}
 static inline uint16_t fetch16(cpu_z80_t *c, jes_system_t *sys) {
     uint8_t lo = fetch8(c, sys);
     uint8_t hi = fetch8(c, sys);
     return (uint16_t)lo | ((uint16_t)hi << 8);
 }
 static inline void push16(cpu_z80_t *c, jes_system_t *sys, uint16_t v) {
-    c->sp = (uint16_t)(c->sp - 2u);
-    wr16(sys, c->sp, v);
+    wr8(sys, --c->sp, (uint8_t)(v >> 8)); /* The Z80 writes the upper half first */
+    wr8(sys, --c->sp, (uint8_t)v);
 }
 static inline uint16_t pop16(cpu_z80_t *c, jes_system_t *sys) {
     uint16_t v = rd16(sys, c->sp);
@@ -218,7 +223,7 @@ void cpu_z80_reset(cpu_z80_t *cpu) {
 
 static uint32_t exec_cb(cpu_z80_t *c, jes_system_t *sys, bool indexed, uint16_t idx_base) {
     int8_t disp = indexed ? (int8_t)fetch8(c, sys) : 0;
-    uint8_t op = fetch8(c, sys);
+    uint8_t op = indexed ? fetch8(c, sys) : fetch_op(c, sys); /* Behind DD CB d it is a plain read */
     if (!indexed) inc_r(c);
 
     uint16_t ea = indexed ? (uint16_t)(idx_base + disp) : get_hl(c);
@@ -267,7 +272,7 @@ static uint32_t exec_cb(cpu_z80_t *c, jes_system_t *sys, bool indexed, uint16_t 
 }
 
 static uint32_t exec_ed(cpu_z80_t *c, jes_system_t *sys) {
-    uint8_t op = fetch8(c, sys);
+    uint8_t op = fetch_op(c, sys);
     inc_r(c);
 
     switch (op) {
@@ -476,13 +481,26 @@ uint32_t cpu_z80_step(cpu_z80_t *c, jes_system_t *sys) {
     /* 2. Maskable Interrupt (/INT -> $0038 in IM 0/1, vector table in IM 2) */
     bool irq_line = sys->z80_int_pending
                  || ((sys->cpu_mode == JES_CPU_MODE_Z80_SOLO || sys->cpu_mode == JES_CPU_MODE_SMS)
-                     && sys->irq_line_low);
+                     && sys->irq_line_low)
+                 || (sys->cpu_mode == JES_CPU_MODE_MICRONIX && sys->mnx->int_line);
     if (c->iff1 && !c->ei_delay && irq_line) {
         sys->z80_int_pending = false;
         c->halted = false;
         c->iff1 = false;
         c->iff2 = false;
         inc_r(c);
+        if (sys->cpu_mode == JES_CPU_MODE_MICRONIX && c->im == 0) { /* The 8259 puts CALL nn on the bus */
+            uint32_t to = c->pc;
+            if (jes_mnx_int_ack(sys->mnx) == 0xCDu) {
+                to = rd8(sys, c->pc);
+                to |= (uint32_t)rd8(sys, c->pc) << 8;
+                push16(c, sys, c->pc);
+            }
+            c->pc = (uint16_t)to;
+            c->total_tstates += 19;
+            sys->z80_bus_active = false;
+            return 19;
+        }
         push16(c, sys, c->pc);
         uint32_t ts = 13;
         if (c->im == 2) {
@@ -507,7 +525,7 @@ uint32_t cpu_z80_step(cpu_z80_t *c, jes_system_t *sys) {
     }
 
     /* 3. Optional DD (IX) / FD (IY) Index Prefix Loop */
-    uint8_t op = fetch8(c, sys);
+    uint8_t op = fetch_op(c, sys);
     inc_r(c);
 
     bool indexed = false;
@@ -518,7 +536,7 @@ uint32_t cpu_z80_step(cpu_z80_t *c, jes_system_t *sys) {
         indexed = true;
         use_iy  = (op == 0xFDu);
         prefix_ts += 4;
-        op = fetch8(c, sys);
+        op = fetch_op(c, sys);
         inc_r(c);
     }
 
@@ -801,7 +819,8 @@ uint32_t cpu_z80_step(cpu_z80_t *c, jes_system_t *sys) {
             }
             case 0xE3: { /* EX (SP), HL/IX/IY */
                 uint16_t top = rd16(sys, c->sp);
-                wr16(sys, c->sp, hl_like);
+                wr8(sys, (uint16_t)(c->sp + 1u), (uint8_t)(hl_like >> 8)); /* Upper half first */
+                wr8(sys, c->sp, (uint8_t)hl_like);
                 hl_like = top;
                 ts = 19;
                 break;

@@ -61,6 +61,7 @@ extern "C" {
 #define JES_DIR_SMS         (1u << 4)
 #define JES_DIR_Z80_SBC     (1u << 5) /* Raw .z80/.sbc RetroShield Z80 Computer ROM */
 #define JES_DIR_TI85        (1u << 6) /* Texas Instruments TI-85 128KB Z80 Calculator ROM */
+#define JES_DIR_MICRONIX    (1u << 7) /* .mnx: a Micronix disk with the ROMs that start it (jes_micronix.h) */
 
 /* RetroShield Z80 SBC HDMI CRT Terminal Geometry & Keyboard RX FIFO */
 #define JES_SBC_TERM_COLS   42u
@@ -78,7 +79,8 @@ typedef enum {
     JES_CPU_MODE_DUAL_COOP = 2,
     JES_CPU_MODE_SMS       = 3,  /* Sega Master System (Z84C00 @ 3.58MHz + VDP + SN76489) */
     JES_CPU_MODE_Z80_SBC   = 4,  /* RetroShield Z80 Computer (64KB flat ROM/RAM + 8251/6850 + CRT) */
-    JES_CPU_MODE_TI85      = 5   /* Texas Instruments TI-85 (Z84C00 @ 6MHz, 128KB ROM, 32KB RAM, 128x64 LCD) */
+    JES_CPU_MODE_TI85      = 5,  /* Texas Instruments TI-85 (Z84C00 @ 6MHz, 128KB ROM, 32KB RAM, 128x64 LCD) */
+    JES_CPU_MODE_MICRONIX  = 6   /* Morrow Decision 1 (Z84C00 @ 4MHz, 1MB RAM in 4KB pages, hard disk, 80x24 terminal) */
 } jes_cpu_mode_t;
 
 /* Nametable mirroring modes */
@@ -357,7 +359,7 @@ struct jes_system {
     uint8_t  sbc_int_cooldown;    /* Scanline pacing for multi-byte paste into IM 1 ISR */
     uint8_t  sbc_term_col;        /* 0..JES_SBC_TERM_COLS-1 */
     uint8_t  sbc_term_row;        /* 0..JES_SBC_TERM_ROWS-1 */
-    uint8_t  sbc_term_theme;      /* JES_TERM_THEME_AMBER / GREEN / NAVY */
+    uint8_t  sbc_term_theme;      /* JES_TERM_THEME_AMBER / GREEN / NAVY, for the 80-column terminal too */
     uint8_t  sbc_ansi_state;      /* 0=normal, 1=ESC, 2=CSI */
     uint8_t  sbc_ansi_param;      /* Numeric CSI parameter accumulator */
     uint16_t sbc_bel_samples;     /* Remaining 48 kHz samples for 880 Hz terminal BEL beep */
@@ -384,13 +386,17 @@ struct jes_system {
     uint8_t  ti85_keys[8];        /* 8 return-bit columns (BIT0..BIT7) x 7 scan rows (1 = pressed) */
     bool     ti85_on_pressed;     /* Live [ON] key state (Port $03 bit 3 is active-low) */
     bool     ti85_on_prev;        /* Previous timer tick [ON] state for rising-edge IRQ */
+
+    /* Micronix. Both are 0 until jes_attach_micronix(). */
+    struct jes_micronix *mnx;
+    struct jes_term80   *term80;
 };
 
 /*
  * One picture line. jes_line_prepare() copies the registers and colours that the line needs, so it can be drawn later or
  * on another core. Tiles, maps and sprites are read live while drawing.
  */
-enum { JES_LINE_NES = 0, JES_LINE_JPU, JES_LINE_SMS, JES_LINE_TERMINAL, JES_LINE_TI85 };
+enum { JES_LINE_NES = 0, JES_LINE_JPU, JES_LINE_SMS, JES_LINE_TERMINAL, JES_LINE_TI85, JES_LINE_BLANK };
 #define JES_LINE_SPR0_HIT      0x40u /* NES: as in $2002 */
 #define JES_LINE_SPR_OVERFLOW  0x20u /* NES: as in $2002. Master System: more than 8 sprites */
 #define JES_LINE_SPR_COLLISION 0x80u /* Master System */
@@ -420,6 +426,13 @@ void jes_sms_set_mapper(jes_system_t *sys, uint8_t mapper_id); /* 0 = Sega ($FFF
 bool jes_load_z80_sbc_rom(jes_system_t *sys, const uint8_t *data, size_t size);
 bool jes_load_ti85_rom(jes_system_t *sys, const uint8_t *data, size_t size);
 void jes_load_bios(jes_system_t *sys, const uint8_t *bios_32k, size_t size);
+
+/* Micronix needs memory that the other modes do not have: the machine, its terminal, JES_MNX_MEM_SIZE bytes of RAM (can be
+ * PSRAM), and somebody who reads and writes the disk in blocks of 512 bytes. `header` is the first 8 KB of the .mnx file.
+ * The picture comes from jes_term80_draw(), not from the lines below. */
+void jes_attach_micronix(jes_system_t *sys, struct jes_micronix *mnx, struct jes_term80 *term, uint8_t *ram,
+                         bool (*disk)(void *user, bool write, uint32_t sector, uint8_t *buf));
+bool jes_load_micronix(jes_system_t *sys, const uint8_t *header, size_t size, uint64_t file_size);
 void jes_populate_rom_dir_wram(jes_system_t *sys, uint8_t page64);
 
 /* TI-85 7x8 Matrix Keypad & [ON] Key Control */
@@ -429,6 +442,7 @@ void jes_ti85_clear_keys(jes_system_t *sys);
 
 /* Keyboard RX FIFO & RetroShield Z80 SBC Terminal Helpers */
 bool    jes_keyboard_push_ascii(jes_system_t *sys, uint8_t ch);
+bool    jes_keyboard_has_room(const jes_system_t *sys);
 uint8_t jes_keyboard_avail(const jes_system_t *sys);
 uint8_t jes_keyboard_pop_ascii(jes_system_t *sys);
 void    jes_sbc_term_clear(jes_system_t *sys);
@@ -440,6 +454,7 @@ void    jes_bus_write(jes_system_t *sys, uint16_t addr, uint8_t val);
 
 /* Z80 Shared-Bus Memory & ~IORQ Port Interface */
 uint8_t jes_z80_mem_read(jes_system_t *sys, uint16_t addr);
+uint8_t jes_z80_mem_fetch(jes_system_t *sys, uint16_t addr); /* The same for the first byte of an instruction (~M1 is low) */
 void    jes_z80_mem_write(jes_system_t *sys, uint16_t addr, uint8_t val);
 uint8_t jes_z80_io_read(jes_system_t *sys, uint16_t port);
 void    jes_z80_io_write(jes_system_t *sys, uint16_t port, uint8_t val);

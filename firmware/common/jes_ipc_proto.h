@@ -44,6 +44,7 @@ typedef enum {
     JES_IPC_CMD_WRITE_SAV     = 0x07, /* arg=(rom_idx<<16)|off, payload=bytes -> [written:u16]. Not the save yet */
     JES_IPC_CMD_BT_PAIR       = 0x08, /* arg=1 enable / 0 disable / 2 forget keys -> [pairing:u8] */
     JES_IPC_CMD_FINISH_SAV    = 0x09, /* arg=rom_idx<<16, payload=[size:u32, crc32:u32]. The parts become the save */
+    JES_IPC_CMD_WRITE_DISK    = 0x0A, /* arg=offset, payload=whole sectors. Into the open .mnx file, on the card at once */
 } jes_ipc_cmd_t;
 
 #define JES_IPC_STAT_OK          0x00u
